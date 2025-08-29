@@ -1,8 +1,9 @@
 # Makefile for building the pokey chess engine and its unit tests
 
 # Compiler and flags
-CC = gcc
-CFLAGS = -Wall -Wextra -std=c99 -O2
+# Prefer clang on macOS and enable a slightly stricter warning set and lightweight hardening
+CC = clang
+CFLAGS = -Wall -Wextra -Wpedantic -Wshadow -Wcast-align -Wstrict-prototypes -std=c99 -O2 -fno-common -fstack-protector-strong
 TARGET = pokey
 LDFLAGS = -pthread
 # Source files
@@ -31,7 +32,7 @@ unit_tests_asan: clean
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -f $(OBJECTS) $(TARGET) unit_tests
+	rm -f $(OBJECTS) $(TARGET) unit_tests unit_tests_asan
 
 test: $(TARGET) unit_tests
 	sh test_uci.sh

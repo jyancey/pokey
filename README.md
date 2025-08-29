@@ -59,3 +59,27 @@ Notes & implementation details
 	- Pinned-piece smoke test
 	- Pawn promotion generation
 	- Discovered-check smoke test
+
+		Developer notes (2025-08-29)
+
+		- API change: `make_move` and `unmake_move` now take a pointer to a `Move` (`MakeMove(Move *m)` / `unmake_move(Move *m)`).
+
+			- `make_move()` stores the previous special-state (`castling_rights` and `en_passant_sq`) into the `Move`'s `prev_*` fields so `unmake_move()` can restore them reliably.
+
+			- This change is internal and the test runner and UCI plumbing have been updated accordingly.
+
+		- Constants and clarity:
+
+			- Added named castling bitmask macros to `board.h`: `CASTLE_WHITE_KING`, `CASTLE_WHITE_QUEEN`, `CASTLE_BLACK_KING`, `CASTLE_BLACK_QUEEN`.
+
+			- Added `EP_NONE` as the sentinel value for no en-passant target (replaces raw `-1`).
+
+		- Move generation safety:
+
+			- `movegen.c` now uses a small `push_move()` helper to safely append moves into `MoveList` with bounds checking to avoid accidental overflows.
+
+			- `movegen.c` also consistently uses the `BOARD(...)` / `CURRENT_PLAYER` indirection so thread-local board copies behave correctly.
+
+		- Tests and verification:
+
+			- The unit tests were updated and all existing tests pass locally (`make test`).

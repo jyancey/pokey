@@ -166,6 +166,271 @@ void init_board(void)
     set_active_board(NULL, NULL);
 }
 
+/* Initialize a Board struct to the starting position (does not touch globals) */
+void board_init(Board *b)
+{
+    if (!b)
+        return;
+    for (int r = 0; r < BOARD_SIZE; r++)
+        for (int c = 0; c < BOARD_SIZE; c++)
+            b->squares[r][c] = EMPTY;
+
+    for (int i = 0; i < BOARD_SIZE; i++)
+    {
+        b->squares[1][i] = BLACK_PAWN;
+        b->squares[6][i] = WHITE_PAWN;
+    }
+
+    b->squares[0][0] = BLACK_ROOK;
+    b->squares[0][1] = BLACK_KNIGHT;
+    b->squares[0][2] = BLACK_BISHOP;
+    b->squares[0][3] = BLACK_QUEEN;
+    b->squares[0][4] = BLACK_KING;
+    b->squares[0][5] = BLACK_BISHOP;
+    b->squares[0][6] = BLACK_KNIGHT;
+    b->squares[0][7] = BLACK_ROOK;
+
+    b->squares[7][0] = WHITE_ROOK;
+    b->squares[7][1] = WHITE_KNIGHT;
+    b->squares[7][2] = WHITE_BISHOP;
+    b->squares[7][3] = WHITE_QUEEN;
+    b->squares[7][4] = WHITE_KING;
+    b->squares[7][5] = WHITE_BISHOP;
+    b->squares[7][6] = WHITE_KNIGHT;
+    b->squares[7][7] = WHITE_ROOK;
+
+    b->current_player = WHITE;
+    b->castling_rights = CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN | CASTLE_BLACK_KING | CASTLE_BLACK_QUEEN;
+    b->en_passant_sq = EP_NONE;
+    b->halfmove_clock = 0;
+    b->fullmove_number = 1;
+}
+
+/* Parse a FEN into a Board struct (does not modify globals). Returns 0 on success, -1 on parse error. */
+int board_from_fen(Board *b, const char *fen)
+{
+    if (!b || !fen)
+        return -1;
+    /* Clear board */
+    for (int r = 0; r < BOARD_SIZE; r++)
+        for (int c = 0; c < BOARD_SIZE; c++)
+            b->squares[r][c] = EMPTY;
+
+    int row = 0, col = 0;
+    const char *p = fen;
+
+    /* Pieces */
+    while (*p && *p != ' ')
+    {
+        if (*p == '/')
+        {
+            row++;
+            col = 0;
+        }
+        else if (isdigit(*p))
+        {
+            col += (*p - '0');
+        }
+        else if (isalpha(*p))
+        {
+            if (row < BOARD_SIZE && col < BOARD_SIZE)
+            {
+                int piece = EMPTY;
+                switch (*p)
+                {
+                case 'p': piece = BLACK_PAWN; break;
+                case 'n': piece = BLACK_KNIGHT; break;
+                case 'b': piece = BLACK_BISHOP; break;
+                case 'r': piece = BLACK_ROOK; break;
+                case 'q': piece = BLACK_QUEEN; break;
+                case 'k': piece = BLACK_KING; break;
+                case 'P': piece = WHITE_PAWN; break;
+                case 'N': piece = WHITE_KNIGHT; break;
+                case 'B': piece = WHITE_BISHOP; break;
+                case 'R': piece = WHITE_ROOK; break;
+                case 'Q': piece = WHITE_QUEEN; break;
+                case 'K': piece = WHITE_KING; break;
+                }
+                b->squares[row][col] = piece;
+                col++;
+            }
+        }
+        p++;
+    }
+
+    /* Advance to active color */
+    while (*p && *p != ' ') p++;
+    while (*p == ' ') p++;
+
+    if (*p == 'w') b->current_player = WHITE;
+    else if (*p == 'b') b->current_player = BLACK;
+
+    while (*p && *p != ' ') p++;
+    while (*p == ' ') p++;
+
+    /* Castling */
+    b->castling_rights = 0;
+    if (*p != '-')
+    {
+        while (*p && *p != ' ')
+        {
+            switch (*p)
+            {
+            case 'K': b->castling_rights |= CASTLE_WHITE_KING; break;
+            case 'Q': b->castling_rights |= CASTLE_WHITE_QUEEN; break;
+            case 'k': b->castling_rights |= CASTLE_BLACK_KING; break;
+            case 'q': b->castling_rights |= CASTLE_BLACK_QUEEN; break;
+            }
+            p++;
+        }
+    }
+    else if (*p == '-')
+    {
+        p++;
+    }
+
+    while (*p && *p != ' ') p++;
+    while (*p == ' ') p++;
+
+    /* En-passant */
+    b->en_passant_sq = EP_NONE;
+    if (*p != '-' && isalpha(*p))
+    {
+        char file = *p;
+        char rank = *(p + 1);
+        if (file >= 'a' && file <= 'h' && rank >= '1' && rank <= '8')
+        {
+            int col_idx = file - 'a';
+            int row_idx = 8 - (rank - '0');
+            b->en_passant_sq = row_idx * 8 + col_idx;
+        }
+        p += 2;
+    }
+    else if (*p == '-')
+    {
+        p++;
+    }
+
+    while (*p && *p != ' ') p++;
+    while (*p == ' ') p++;
+
+    /* Fullmove number */
+    if (*p)
+    {
+        int fullmove_number = atoi(p);
+        b->fullmove_number = (fullmove_number > 0) ? fullmove_number : 1;
+        b->halfmove_clock = 0; /* not parsed here */
+    }
+    else
+    {
+        b->fullmove_number = 1;
+        b->halfmove_clock = 0;
+    }
+
+    return 0;
+}
+
+/* Copy one Board struct to another */
+void board_copy(Board *dst, const Board *src)
+{
+    if (!dst || !src)
+        return;
+    for (int r = 0; r < BOARD_SIZE; r++)
+        for (int c = 0; c < BOARD_SIZE; c++)
+            dst->squares[r][c] = src->squares[r][c];
+    dst->current_player = src->current_player;
+    dst->castling_rights = src->castling_rights;
+    dst->en_passant_sq = src->en_passant_sq;
+    dst->halfmove_clock = src->halfmove_clock;
+    dst->fullmove_number = src->fullmove_number;
+}
+
+/* Copy current global state into dst Board */
+void board_from_globals(Board *dst)
+{
+    if (!dst)
+        return;
+    for (int r = 0; r < BOARD_SIZE; r++)
+        for (int c = 0; c < BOARD_SIZE; c++)
+            dst->squares[r][c] = board[r][c];
+    dst->current_player = current_player;
+    dst->castling_rights = castling_rights;
+    dst->en_passant_sq = en_passant_sq;
+    dst->halfmove_clock = 0;
+    dst->fullmove_number = 1;
+}
+
+/* Helper: set active pointers to a Board instance (or reset to globals) */
+static void set_active_board_from_Board(Board *b)
+{
+    if (b)
+    {
+        /* point board_ptr to the Board.squares and current_player_ptr to its field */
+        board_ptr = (int (*)[BOARD_SIZE])b->squares;
+        current_player_ptr = &b->current_player;
+    }
+    else
+    {
+        set_active_board(NULL, NULL);
+    }
+}
+
+/* Canonical Board-aware make/unmake that operate on a provided Board object.
+ * For now these functions temporarily switch the active pointers to the
+ * provided Board, call the existing global make_move/unmake_move logic, then
+ * copy back any special state into the Board structure. This keeps behavior
+ * identical while we incrementally migrate internals.
+ */
+void board_make_move(Board *b, Move *move)
+{
+    if (!b)
+        return;
+    /* Save global special state so we can restore it after operating on b */
+    int saved_castling = castling_rights;
+    int saved_ep = en_passant_sq;
+
+    /* Set globals required by existing move code to the Board's state */
+    castling_rights = b->castling_rights;
+    en_passant_sq = b->en_passant_sq;
+
+    /* Point the BOARD/CURRENT_PLAYER macros at the Board's fields */
+    set_active_board_from_Board(b);
+
+    /* Call existing make_move implementation which will operate via BOARD/CURRENT_PLAYER */
+    make_move(move);
+
+    /* Update the Board struct with possibly-changed special state */
+    b->castling_rights = castling_rights;
+    b->en_passant_sq = en_passant_sq;
+
+    /* Restore global pointers and special state */
+    set_active_board(NULL, NULL);
+    castling_rights = saved_castling;
+    en_passant_sq = saved_ep;
+}
+
+void board_unmake_move(Board *b, Move *move)
+{
+    if (!b)
+        return;
+
+    int saved_castling = castling_rights;
+    int saved_ep = en_passant_sq;
+
+    castling_rights = b->castling_rights;
+    en_passant_sq = b->en_passant_sq;
+
+    set_active_board_from_Board(b);
+    unmake_move(move);
+
+    b->castling_rights = castling_rights;
+    b->en_passant_sq = en_passant_sq;
+
+    set_active_board(NULL, NULL);
+    castling_rights = saved_castling;
+    en_passant_sq = saved_ep;
+}
+
 /* Load a position from a FEN string */
 void load_fen(const char *fen)
 {
@@ -353,98 +618,105 @@ void print_board(void)
 }
 
 /* Make a move on the board */
-void make_move(Move move)
+void make_move(Move *move)
 {
-    int piece_to_move = move.piece;
-    if (move.promotion != 0)
+    if (!move)
+        return;
+
+    /* Save previous special state into the move so unmake can restore it */
+    move->prev_castling_rights = castling_rights;
+    move->prev_en_passant_sq = en_passant_sq;
+
+    int piece_to_move = move->piece;
+    if (move->promotion != 0)
     {
         /* Handle promotion */
-        piece_to_move = move.promotion | get_piece_color(move.piece);
+        piece_to_move = move->promotion | get_piece_color(move->piece);
     }
 
     /* Handle en-passant capture */
-    if (get_piece_type(move.piece) == PAWN && move.to_row * 8 + move.to_col == en_passant_sq && move.from_col != move.to_col)
+    if (get_piece_type(move->piece) == PAWN && (move->to_row * 8 + move->to_col) == en_passant_sq && move->from_col != move->to_col)
     {
         /* The captured pawn is on the same row as the moving pawn, at the target column. Remove it. */
-        int cap_row = move.from_row;
-        BOARD(cap_row, move.to_col) = EMPTY;
+        int cap_row = move->from_row;
+        BOARD(cap_row, move->to_col) = EMPTY;
     }
 
     /* Handle castling: move rook if king moves two squares horizontally */
-    if (get_piece_type(move.piece) == KING && abs(move.to_col - move.from_col) == 2)
+    if (get_piece_type(move->piece) == KING && abs(move->to_col - move->from_col) == 2)
     {
         /* King-side castling */
-        if (move.to_col > move.from_col)
+        if (move->to_col > move->from_col)
         {
             /* Move rook from h-file to f-file */
-            int rook_row = move.from_row;
+            int rook_row = move->from_row;
             BOARD(rook_row, 5) = BOARD(rook_row, 7);
             BOARD(rook_row, 7) = EMPTY;
         }
         else
         {
             /* Queen-side: move rook from a-file to d-file */
-            int rook_row = move.from_row;
+            int rook_row = move->from_row;
             BOARD(rook_row, 3) = BOARD(rook_row, 0);
             BOARD(rook_row, 0) = EMPTY;
         }
     }
 
-    BOARD(move.to_row, move.to_col) = piece_to_move;
-    BOARD(move.from_row, move.from_col) = EMPTY;
+    BOARD(move->to_row, move->to_col) = piece_to_move;
+    BOARD(move->from_row, move->from_col) = EMPTY;
 
     /* Update castling rights: if king or rook moved/captured remove rights */
-    if (get_piece_type(move.piece) == KING)
+    if (get_piece_type(move->piece) == KING)
     {
         if (CURRENT_PLAYER == WHITE)
         {
-            castling_rights &= ~(1 | 2);
+            castling_rights &= ~(CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN);
         }
         else
         {
-            castling_rights &= ~(4 | 8);
+            castling_rights &= ~(CASTLE_BLACK_KING | CASTLE_BLACK_QUEEN);
         }
     }
-    if (get_piece_type(move.piece) == ROOK)
+    if (get_piece_type(move->piece) == ROOK)
     {
         if (CURRENT_PLAYER == WHITE)
         {
-            if (move.from_row == 7 && move.from_col == 0)
-                castling_rights &= ~2;
-            if (move.from_row == 7 && move.from_col == 7)
-                castling_rights &= ~1;
+            if (move->from_row == 7 && move->from_col == 0)
+                castling_rights &= ~CASTLE_WHITE_QUEEN;
+            if (move->from_row == 7 && move->from_col == 7)
+                castling_rights &= ~CASTLE_WHITE_KING;
         }
         else
         {
-            if (move.from_row == 0 && move.from_col == 0)
-                castling_rights &= ~8;
-            if (move.from_row == 0 && move.from_col == 7)
-                castling_rights &= ~4;
+            if (move->from_row == 0 && move->from_col == 0)
+                castling_rights &= ~CASTLE_BLACK_QUEEN;
+            if (move->from_row == 0 && move->from_col == 7)
+                castling_rights &= ~CASTLE_BLACK_KING;
         }
     }
     /* If a rook was captured, clear its castling rights */
-    if (move.captured_piece != EMPTY && get_piece_type(move.captured_piece) == ROOK)
+    if (move->captured_piece != EMPTY && get_piece_type(move->captured_piece) == ROOK)
     {
-        int cap_r = move.to_row, cap_c = move.to_col;
+        int cap_r = move->to_row, cap_c = move->to_col;
         if (cap_r == 7 && cap_c == 0)
-            castling_rights &= ~2;
+            castling_rights &= ~CASTLE_WHITE_QUEEN;
         if (cap_r == 7 && cap_c == 7)
-            castling_rights &= ~1;
+            castling_rights &= ~CASTLE_WHITE_KING;
         if (cap_r == 0 && cap_c == 0)
-            castling_rights &= ~8;
+            castling_rights &= ~CASTLE_BLACK_QUEEN;
         if (cap_r == 0 && cap_c == 7)
-            castling_rights &= ~4;
+            castling_rights &= ~CASTLE_BLACK_KING;
     }
 
     /* Update en-passant target: if pawn moved two squares, set target; otherwise clear */
-    if (get_piece_type(move.piece) == PAWN && abs(move.to_row - move.from_row) == 2)
+    if (get_piece_type(move->piece) == PAWN && abs(move->to_row - move->from_row) == 2)
     {
-        int ep_row = (move.from_row + move.to_row) / 2;
-        en_passant_sq = ep_row * 8 + move.to_col;
+        int ep_row = (move->from_row + move->to_row) / 2;
+        en_passant_sq = ep_row * 8 + move->to_col;
     }
     else
     {
-        en_passant_sq = -1;
+        en_passant_sq = EP_NONE;
     }
 
     CURRENT_PLAYER = (CURRENT_PLAYER == WHITE) ? BLACK : WHITE;
@@ -452,46 +724,49 @@ void make_move(Move move)
 }
 
 /* Unmake a move (reverse it) */
-void unmake_move(Move move)
+void unmake_move(Move *move)
 {
+    if (!move)
+        return;
+
     /* Restore side to move */
     CURRENT_PLAYER = (CURRENT_PLAYER == WHITE) ? BLACK : WHITE;
 
     /* Undo the move */
-    BOARD(move.from_row, move.from_col) = move.piece;
-    BOARD(move.to_row, move.to_col) = move.captured_piece;
+    BOARD(move->from_row, move->from_col) = move->piece;
+    BOARD(move->to_row, move->to_col) = move->captured_piece;
 
     /* Restore captured pawn for en-passant undo. The generic undo places the captured
      * piece on the 'to' square, which is wrong for en-passant. We must move it to
      * its original square. */
-    if (get_piece_type(move.piece) == PAWN && move.from_col != move.to_col && move.to_row * 8 + move.to_col == move.prev_en_passant_sq)
+    if (get_piece_type(move->piece) == PAWN && move->from_col != move->to_col && move->to_row * 8 + move->to_col == move->prev_en_passant_sq)
     {
-        BOARD(move.to_row, move.to_col) = EMPTY; /* The 'to' square should be empty */
+        BOARD(move->to_row, move->to_col) = EMPTY; /* The 'to' square should be empty */
         /* If captured_piece is not in the move (e.g. from UCI), deduce it. */
-        int captured_pawn = (move.captured_piece != EMPTY) ? move.captured_piece : ((CURRENT_PLAYER == WHITE) ? BLACK_PAWN : WHITE_PAWN);
-        BOARD(move.from_row, move.to_col) = captured_pawn;
+        int captured_pawn = (move->captured_piece != EMPTY) ? move->captured_piece : ((CURRENT_PLAYER == WHITE) ? BLACK_PAWN : WHITE_PAWN);
+        BOARD(move->from_row, move->to_col) = captured_pawn;
     }
 
     /* Undo castling rook move if king moved two squares */
-    if (get_piece_type(move.piece) == KING && abs(move.to_col - move.from_col) == 2)
+    if (get_piece_type(move->piece) == KING && abs(move->to_col - move->from_col) == 2)
     {
-        if (move.to_col > move.from_col)
+        if (move->to_col > move->from_col)
         {
-            int rook_row = move.from_row;
+            int rook_row = move->from_row;
             BOARD(rook_row, 7) = BOARD(rook_row, 5);
             BOARD(rook_row, 5) = EMPTY;
         }
         else
         {
-            int rook_row = move.from_row;
+            int rook_row = move->from_row;
             BOARD(rook_row, 0) = BOARD(rook_row, 3);
             BOARD(rook_row, 3) = EMPTY;
         }
     }
 
     /* Restore previous castling rights and en-passant square */
-    castling_rights = move.prev_castling_rights;
-    en_passant_sq = move.prev_en_passant_sq;
+    castling_rights = move->prev_castling_rights;
+    en_passant_sq = move->prev_en_passant_sq;
 
     move_count--;
 }

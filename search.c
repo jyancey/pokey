@@ -81,13 +81,13 @@ SearchResult alphabeta(int depth, int alpha, int beta)
             result.best_move = best_move;
             return result;
         }
-        make_move(move_list.moves[i]);
+    make_move(&move_list.moves[i]);
         /* Recursive call for the other player. The returned score is from their perspective,
          * so we negate it to get it back to our perspective.
          */
         SearchResult sub_result = alphabeta(depth - 1, -beta, -alpha);
         int eval = -sub_result.score;
-        unmake_move(move_list.moves[i]);
+    unmake_move(&move_list.moves[i]);
 
         if (eval > max_eval)
         {

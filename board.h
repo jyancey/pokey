@@ -28,6 +28,36 @@
 #define BLACK_QUEEN (QUEEN | BLACK)
 #define BLACK_KING (KING | BLACK)
 
+/* Castling rights bit masks */
+#define CASTLE_WHITE_KING  1 /* white king-side */
+#define CASTLE_WHITE_QUEEN 2 /* white queen-side */
+#define CASTLE_BLACK_KING  4 /* black king-side */
+#define CASTLE_BLACK_QUEEN 8 /* black queen-side */
+
+/* En-passant sentinel */
+#define EP_NONE (-1)
+
+/* Board structure to hold the full board state. Step 1 of refactor: add type
+ * and small API while keeping existing globals for backward compatibility.
+ */
+typedef struct Board {
+    int squares[BOARD_SIZE][BOARD_SIZE];
+    int current_player;
+    int castling_rights;
+    int en_passant_sq;
+    int halfmove_clock;
+    int fullmove_number;
+} Board;
+
+/* Basic board API (wrappers and utilities). Implementations will be added
+ * incrementally; existing globals remain in place for now.
+ */
+void board_init(Board *b);
+int board_from_fen(Board *b, const char *fen);
+void board_copy(Board *dst, const Board *src);
+/* Copy current global board state into a Board struct */
+void board_from_globals(Board *dst);
+
 typedef struct
 {
     int from_row, from_col;
@@ -39,6 +69,13 @@ typedef struct
     int prev_castling_rights;
     int prev_en_passant_sq;
 } Move;
+
+/* Board-aware make/unmake: operate on a specific Board instance. These are the
+ * canonical APIs we will migrate to. Old make_move/unmake_move wrappers are
+ * kept for compatibility and forward to the global implementation.
+ */
+void board_make_move(Board *b, Move *move);
+void board_unmake_move(Board *b, Move *move);
 
 extern int board[BOARD_SIZE][BOARD_SIZE];
 extern int current_player;
@@ -65,8 +102,8 @@ extern int *current_player_ptr;
 void init_board(void);
 void load_fen(const char *fen);
 void print_board(void);
-void make_move(Move move);
-void unmake_move(Move move);
+void make_move(Move *move);
+void unmake_move(Move *move);
 void sprint_board(char *buffer, size_t buffer_size);
 int evaluate_position(void);
 int is_valid_position(int row, int col);
@@ -78,6 +115,11 @@ int is_black_piece(int piece);
 void log_message(const char *format, ...);
 
 /* Attack / king helpers */
+/* Board-aware helpers */
+int is_square_attacked_board(const Board *b, int row, int col, int by_color);
+int find_king_position_board(const Board *b, int color, int *row, int *col);
+
+/* Backwards-compatible wrappers that operate on the active/global board */
 int is_square_attacked(int row, int col, int by_color);
 int find_king_position(int color, int *row, int *col);
 

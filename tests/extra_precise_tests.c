@@ -25,9 +25,9 @@ static int king_moves_into_attacked_square_for_fen(const char *fen)
     {
       int tr = m.to_row, tc = m.to_col;
       /* After simulating the king move it's opponent to move; check if the king square is attacked by opponent */
-      make_move(m);
-      int attacked = is_square_attacked(tr, tc, CURRENT_PLAYER);
-      unmake_move(m);
+  make_move(&m);
+  int attacked = is_square_attacked(tr, tc, CURRENT_PLAYER);
+  unmake_move(&m);
       if (attacked)
         return 1; /* found a king move that leads to attacked square */
     }

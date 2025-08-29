@@ -11,6 +11,14 @@
 #include <stdlib.h>
 #include "movegen.h"
 
+/* Safe append to MoveList with simple bounds checking */
+static void push_move(MoveList *ml, Move m)
+{
+    if (ml->count >= (int)(sizeof(ml->moves) / sizeof(ml->moves[0])))
+        return; /* drop overflow moves silently for now */
+    ml->moves[ml->count++] = m;
+}
+
 void generate_moves(MoveList *move_list)
 {
     /* First generate all pseudo-legal moves into a temporary list. */
@@ -61,33 +69,38 @@ void generate_moves(MoveList *move_list)
     {
         Move m = pseudo.moves[i];
 
+        /* Copy current global board into a temporary Board and simulate on it */
+    Board tmp;
+    board_from_globals(&tmp);
+
         /* Remember side to move before making the move */
         int moving_side = CURRENT_PLAYER;
 
-        /* Apply move and test king safety */
-        make_move(m);
+        /* Apply move and test king safety on the temp board */
+        board_make_move(&tmp, &m);
 
         int king_r = -1, king_c = -1;
-        int found = find_king_position(moving_side, &king_r, &king_c);
         int attacked = 0;
+
+        /* Make the tmp board active for king search and attack tests */
+        set_active_board((int (*)[BOARD_SIZE])tmp.squares, &tmp.current_player);
+        int found = find_king_position(moving_side, &king_r, &king_c);
         if (found)
         {
-            /* After make_move the CURRENT_PLAYER is the opponent, so check
-             * whether the king of the moving side is attacked by CURRENT_PLAYER.
-             */
+            /* CURRENT_PLAYER on tmp is the opponent after the move */
             attacked = is_square_attacked(king_r, king_c, CURRENT_PLAYER);
         }
         else
         {
-            /* No king found; treat as illegal to be safe. */
             attacked = 1;
         }
+        set_active_board(NULL, NULL);
 
-        unmake_move(m);
+        /* No need to unmake since we operated on a copy */
 
         if (!attacked)
         {
-            move_list->moves[move_list->count++] = m;
+            push_move(move_list, m);
         }
     }
 }

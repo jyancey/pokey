@@ -278,7 +278,7 @@ void handle_position(const char *command)
             Move move = {
                 .from_row = from_row, .from_col = from_col, .to_row = to_row, .to_col = to_col, .piece = BOARD(from_row, from_col), .captured_piece = BOARD(to_row, to_col), .promotion = promotion_piece_type, .prev_castling_rights = castling_rights, .prev_en_passant_sq = en_passant_sq};
 
-            make_move(move);
+            make_move(&move);
             move_token = strtok(NULL, " \t\n");
         }
         log_board_state();
