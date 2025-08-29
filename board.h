@@ -1,0 +1,88 @@
+#ifndef BOARD_H
+#define BOARD_H
+
+#include <stdio.h>
+
+#define BOARD_SIZE 8
+#define EMPTY 0
+#define WHITE 0x08
+#define BLACK 0x10
+#define PAWN 1
+#define KNIGHT 2
+#define BISHOP 3
+#define ROOK 4
+#define QUEEN 5
+#define KING 6
+
+#define WHITE_PAWN (PAWN | WHITE)
+#define WHITE_KNIGHT (KNIGHT | WHITE)
+#define WHITE_BISHOP (BISHOP | WHITE)
+#define WHITE_ROOK (ROOK | WHITE)
+#define WHITE_QUEEN (QUEEN | WHITE)
+#define WHITE_KING (KING | WHITE)
+
+#define BLACK_PAWN (PAWN | BLACK)
+#define BLACK_KNIGHT (KNIGHT | BLACK)
+#define BLACK_BISHOP (BISHOP | BLACK)
+#define BLACK_ROOK (ROOK | BLACK)
+#define BLACK_QUEEN (QUEEN | BLACK)
+#define BLACK_KING (KING | BLACK)
+
+typedef struct {
+    int from_row, from_col;
+    int to_row, to_col;
+    int piece;
+    int captured_piece;
+    int promotion;
+    /* Previous state for undo: castling rights and en-passant square */
+    int prev_castling_rights;
+    int prev_en_passant_sq;
+} Move;
+
+extern int board[BOARD_SIZE][BOARD_SIZE];
+extern int current_player;
+extern int move_count;
+
+/* Castling rights encoded as bits: 1 = white king-side, 2 = white queen-side,
+ * 4 = black king-side, 8 = black queen-side
+ */
+extern int castling_rights;
+
+/* En-passant target square encoded as row*8 + col, or -1 if none */
+extern int en_passant_sq;
+
+/* Indirectable board and player pointers to allow thread-local board copies. */
+extern int (*board_ptr)[BOARD_SIZE];
+extern int *current_player_ptr;
+
+/* Access macros used throughout the codebase. Use these instead of direct
+ * references to the global arrays when reading/writing the active board.
+ */
+#define BOARD(r,c) (board_ptr[(r)][(c)])
+#define CURRENT_PLAYER (*(current_player_ptr))
+
+void init_board(void);
+void load_fen(const char* fen);
+void print_board(void);
+void make_move(Move move);
+void unmake_move(Move move);
+void sprint_board(char* buffer, size_t buffer_size);
+int evaluate_position(void);
+int is_valid_position(int row, int col);
+int is_empty(int row, int col);
+int get_piece_color(int piece);
+int get_piece_type(int piece);
+int is_white_piece(int piece);
+int is_black_piece(int piece);
+void log_message(const char* format, ...);
+
+/* Attack / king helpers */
+int is_square_attacked(int row, int col, int by_color);
+int find_king_position(int color, int *row, int *col);
+
+/* Thread-local board helpers */
+int (*copy_board(void))[BOARD_SIZE];
+int* copy_current_player(void);
+void set_active_board(int (*bptr)[BOARD_SIZE], int *player_ptr);
+
+#endif
