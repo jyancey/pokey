@@ -8,32 +8,35 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <time.h>
-#include "movegen.h"
-#include "board.h"
 #include <stdatomic.h>
 #include <string.h>
+#include "movegen.h"
+#include "board.h"
+#include "search.h"
 
 volatile long nodes_searched = 0;
-#include "search.h"
 
 /* Alpha-Beta search using the negamax framework. */
 /* The score is always from the perspective of the current player. */
-SearchResult alphabeta(int depth, int alpha, int beta) {
+SearchResult alphabeta(int depth, int alpha, int beta)
+{
     SearchResult result;
     result.depth = depth;
     result.score = INT_MIN;
     result.best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, castling_rights, en_passant_sq};
 
     /* Base case: evaluate position */
-    if (depth == 0) {
-    /* The evaluation function now returns a score from the current player's perspective */
+    if (depth == 0)
+    {
+        /* The evaluation function now returns a score from the current player's perspective */
         result.score = evaluate_position();
         return result;
     }
 
     /* Check for external stop request */
     extern volatile int stop_search;
-    if (stop_search) {
+    if (stop_search)
+    {
         result.score = evaluate_position();
         return result;
     }
@@ -43,13 +46,14 @@ SearchResult alphabeta(int depth, int alpha, int beta) {
     /* Account for the node we just entered */
     extern volatile long nodes_searched;
     nodes_searched++;
-    
+
     /* Handle terminal nodes (checkmate or stalemate) */
-    if (move_list.count == 0) {
-    /* A proper implementation would check if the king is under attack to distinguish
-     * checkmate (very bad score) from stalemate (0 score).
-     * For now, we assume stalemate.
-     */
+    if (move_list.count == 0)
+    {
+        /* A proper implementation would check if the king is under attack to distinguish
+         * checkmate (very bad score) from stalemate (0 score).
+         * For now, we assume stalemate.
+         */
         result.score = 0;
         return result;
     }
@@ -58,44 +62,52 @@ SearchResult alphabeta(int depth, int alpha, int beta) {
     Move best_move = move_list.moves[0]; /* Default to first move */
     SearchResult best_result_child = {0};
 
-    for (int i = 0; i < move_list.count; i++) {
-    /* Check for external stop request periodically */
-        if (stop_search) {
+    for (int i = 0; i < move_list.count; i++)
+    {
+        /* Check for external stop request periodically */
+        if (stop_search)
+        {
             /* Return a conservative evaluation so the caller can pick a move */
             result.score = max_eval == INT_MIN ? evaluate_position() : max_eval;
             result.best_move = best_move;
             return result;
         }
-    make_move(move_list.moves[i]);
-    nodes_searched++;
-    /* Recursive call for the other player. The returned score is from their perspective,
-     * so we negate it to get it back to our perspective.
-     */
+        make_move(move_list.moves[i]);
+        nodes_searched++;
+        /* Recursive call for the other player. The returned score is from their perspective,
+         * so we negate it to get it back to our perspective.
+         */
         SearchResult sub_result = alphabeta(depth - 1, -beta, -alpha);
         int eval = -sub_result.score;
         unmake_move(move_list.moves[i]);
 
-        if (eval > max_eval) {
+        if (eval > max_eval)
+        {
             max_eval = eval;
             best_move = move_list.moves[i];
             best_result_child = sub_result;
         }
 
         alpha = (alpha > eval) ? alpha : eval;
-    if (beta <= alpha) break;  /* Alpha-beta pruning */
+        if (beta <= alpha)
+            break; /* Alpha-beta pruning */
     }
 
     result.score = max_eval;
     result.best_move = best_move;
     /* Build PV: current best move followed by child's PV */
     result.pv_length = 0;
-    if (best_move.from_row != -1) {
+    if (best_move.from_row != -1)
+    {
         result.pv[0] = best_move;
         result.pv_length = 1;
-        if (best_result_child.pv_length > 0) {
+        if (best_result_child.pv_length > 0)
+        {
             int copy_len = best_result_child.pv_length;
-            for (int k = 0; k < copy_len; k++) {
-                if (result.pv_length < (int)(sizeof(result.pv)/sizeof(result.pv[0]))) {
+            for (int k = 0; k < copy_len; k++)
+            {
+                if (result.pv_length < (int)(sizeof(result.pv) / sizeof(result.pv[0])))
+                {
                     result.pv[result.pv_length++] = best_result_child.pv[k];
                 }
             }
@@ -105,45 +117,53 @@ SearchResult alphabeta(int depth, int alpha, int beta) {
 }
 
 /* Find the best move using advanced search */
-Move find_best_move(int depth) {
+Move find_best_move(int depth)
+{
     /* Iterative deepening: perform increasing depth searches so we can report
-     * intermediate best moves and be responsive to stop_search.
-     */
+     * intermediate best moves and be responsive to stop_search. */
     extern volatile int stop_search;
     extern volatile long nodes_searched;
 
-    Move best = (Move){-1,-1,-1,-1,EMPTY,EMPTY,0, castling_rights, en_passant_sq};
+    Move best = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, castling_rights, en_passant_sq};
 
-    for (int d = 1; d <= depth; d++) {
+    for (int d = 1; d <= depth; d++)
+    {
         nodes_searched = 0;
         SearchResult res = alphabeta(d, INT_MIN, INT_MAX);
-        if (res.best_move.from_row != -1) best = res.best_move;
+        if (res.best_move.from_row != -1)
+            best = res.best_move;
 
-    /* Build PV string */
+        /* Build PV string */
         char pvbuf[256] = {0};
         char tmp[16];
         size_t pvpos = 0;
-        for (int i = 0; i < res.pv_length; i++) {
+        for (int i = 0; i < res.pv_length; i++)
+        {
             Move m = res.pv[i];
-            if (m.from_row == -1) break;
+            if (m.from_row == -1)
+                break;
             int n = snprintf(tmp, sizeof(tmp), "%c%d%c%d",
                              'a' + m.from_col, '8' - m.from_row,
                              'a' + m.to_col, '8' - m.to_row);
-            if (n <= 0) continue;
-            if (pvpos + (size_t)n + 2 >= sizeof(pvbuf)) break;
+            if (n <= 0)
+                continue;
+            if (pvpos + (size_t)n + 2 >= sizeof(pvbuf))
+                break;
             memcpy(pvbuf + pvpos, tmp, (size_t)n);
             pvpos += (size_t)n;
-            if (i < res.pv_length - 1) {
+            if (i < res.pv_length - 1)
+            {
                 pvbuf[pvpos++] = ' ';
             }
             pvbuf[pvpos] = '\0';
         }
 
-    /* Report info: depth, nodes, score, pv */
+        /* Report info: depth, nodes, score, pv */
         printf("info depth %d nodes %ld score %d pv %s\n", d, nodes_searched, res.score, pvbuf);
         fflush(stdout);
 
-        if (stop_search) break;
+        if (stop_search)
+            break;
     }
     return best;
 }

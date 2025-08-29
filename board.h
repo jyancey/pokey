@@ -28,7 +28,8 @@
 #define BLACK_QUEEN (QUEEN | BLACK)
 #define BLACK_KING (KING | BLACK)
 
-typedef struct {
+typedef struct
+{
     int from_row, from_col;
     int to_row, to_col;
     int piece;
@@ -58,15 +59,15 @@ extern int *current_player_ptr;
 /* Access macros used throughout the codebase. Use these instead of direct
  * references to the global arrays when reading/writing the active board.
  */
-#define BOARD(r,c) (board_ptr[(r)][(c)])
+#define BOARD(r, c) (board_ptr[(r)][(c)])
 #define CURRENT_PLAYER (*(current_player_ptr))
 
 void init_board(void);
-void load_fen(const char* fen);
+void load_fen(const char *fen);
 void print_board(void);
 void make_move(Move move);
 void unmake_move(Move move);
-void sprint_board(char* buffer, size_t buffer_size);
+void sprint_board(char *buffer, size_t buffer_size);
 int evaluate_position(void);
 int is_valid_position(int row, int col);
 int is_empty(int row, int col);
@@ -74,7 +75,7 @@ int get_piece_color(int piece);
 int get_piece_type(int piece);
 int is_white_piece(int piece);
 int is_black_piece(int piece);
-void log_message(const char* format, ...);
+void log_message(const char *format, ...);
 
 /* Attack / king helpers */
 int is_square_attacked(int row, int col, int by_color);
@@ -82,7 +83,7 @@ int find_king_position(int color, int *row, int *col);
 
 /* Thread-local board helpers */
 int (*copy_board(void))[BOARD_SIZE];
-int* copy_current_player(void);
+int *copy_current_player(void);
 void set_active_board(int (*bptr)[BOARD_SIZE], int *player_ptr);
 
 #endif

@@ -1,11 +1,15 @@
+# Makefile for building the pokey chess engine and its unit tests
+
+# Compiler and flags
 CC = gcc
 CFLAGS = -Wall -Wextra -std=c99 -O2
 TARGET = pokey
 LDFLAGS = -pthread
-
+# Source files
 SOURCES = main.c board.c movegen.c search.c uci.c
 OBJECTS = $(SOURCES:.c=.o)
 
+# Build the main pokey executable
 $(TARGET): $(OBJECTS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
 

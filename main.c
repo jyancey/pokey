@@ -7,7 +7,8 @@
 #include "uci.h"
 #include "board.h"
 
-int main(void) {
+int main(void)
+{
     init_board();
     uci_loop();
     return 0;

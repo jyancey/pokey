@@ -4,7 +4,8 @@
 #include "board.h"
 #include "movegen.h"
 
-typedef struct {
+typedef struct
+{
     int depth;
     int score;
     Move best_move;
