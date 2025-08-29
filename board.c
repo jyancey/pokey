@@ -929,35 +929,24 @@ int is_black_piece(int piece)
     return (piece & BLACK);
 }
 
-/* Find king position for specified color. Returns 1 if found, 0 otherwise. */
-int find_king_position(int color, int *row, int *col)
-{
-    int king_piece = (color == WHITE) ? WHITE_KING : BLACK_KING;
-    for (int r = 0; r < BOARD_SIZE; r++)
-    {
-        for (int c = 0; c < BOARD_SIZE; c++)
-        {
-            if (BOARD(r, c) == king_piece)
-            {
-                *row = r;
-                *col = c;
-                return 1;
-            }
-        }
-    }
-    return 0;
-}
-
-/* Return 1 if square (row,col) is attacked by side 'by_color' (WHITE or BLACK). */
-int is_square_attacked(int row, int col, int by_color)
+/* Board-aware variant: operate on the given Board struct without touching globals */
+int is_square_attacked_board(const Board *b, int row, int col, int by_color)
 {
     /* Pawns */
     int dir = (by_color == WHITE) ? -1 : 1;
     int pr = row + dir;
-    if (is_valid_position(pr, col - 1) && BOARD(pr, col - 1) == (by_color == WHITE ? WHITE_PAWN : BLACK_PAWN))
-        return 1;
-    if (is_valid_position(pr, col + 1) && BOARD(pr, col + 1) == (by_color == WHITE ? WHITE_PAWN : BLACK_PAWN))
-        return 1;
+    if (pr >= 0 && pr < BOARD_SIZE && col - 1 >= 0)
+    {
+        int p = b->squares[pr][col - 1];
+        if (p == (by_color == WHITE ? WHITE_PAWN : BLACK_PAWN))
+            return 1;
+    }
+    if (pr >= 0 && pr < BOARD_SIZE && col + 1 < BOARD_SIZE)
+    {
+        int p = b->squares[pr][col + 1];
+        if (p == (by_color == WHITE ? WHITE_PAWN : BLACK_PAWN))
+            return 1;
+    }
 
     /* Knights */
     int knight_moves[8][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2}, {1, -2}, {1, 2}, {2, -1}, {2, 1}};
@@ -965,13 +954,14 @@ int is_square_attacked(int row, int col, int by_color)
     {
         int r2 = row + knight_moves[i][0];
         int c2 = col + knight_moves[i][1];
-        if (!is_valid_position(r2, c2))
+        if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE)
             continue;
-        if (BOARD(r2, c2) == (by_color == WHITE ? WHITE_KNIGHT : BLACK_KNIGHT))
+        int p = b->squares[r2][c2];
+        if (p == (by_color == WHITE ? WHITE_KNIGHT : BLACK_KNIGHT))
             return 1;
     }
 
-    /* Sliding pieces: rook/queen (orthogonal) */
+    /* Rook/Queen orthogonal */
     int rook_dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
     for (int d = 0; d < 4; d++)
     {
@@ -979,9 +969,9 @@ int is_square_attacked(int row, int col, int by_color)
         {
             int r2 = row + rook_dirs[d][0] * i;
             int c2 = col + rook_dirs[d][1] * i;
-            if (!is_valid_position(r2, c2))
+            if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE)
                 break;
-            int p = BOARD(r2, c2);
+            int p = b->squares[r2][c2];
             if (p == EMPTY)
                 continue;
             if ((by_color == WHITE && is_white_piece(p)) || (by_color == BLACK && is_black_piece(p)))
@@ -996,7 +986,7 @@ int is_square_attacked(int row, int col, int by_color)
         }
     }
 
-    /* Sliding pieces: bishop/queen (diagonal) */
+    /* Bishop/Queen diagonal */
     int bishop_dirs[4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
     for (int d = 0; d < 4; d++)
     {
@@ -1004,9 +994,9 @@ int is_square_attacked(int row, int col, int by_color)
         {
             int r2 = row + bishop_dirs[d][0] * i;
             int c2 = col + bishop_dirs[d][1] * i;
-            if (!is_valid_position(r2, c2))
+            if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE)
                 break;
-            int p = BOARD(r2, c2);
+            int p = b->squares[r2][c2];
             if (p == EMPTY)
                 continue;
             if ((by_color == WHITE && is_white_piece(p)) || (by_color == BLACK && is_black_piece(p)))
@@ -1028,11 +1018,42 @@ int is_square_attacked(int row, int col, int by_color)
             if (dr == 0 && dc == 0)
                 continue;
             int r2 = row + dr, c2 = col + dc;
-            if (!is_valid_position(r2, c2))
+            if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE)
                 continue;
-            if (BOARD(r2, c2) == (by_color == WHITE ? WHITE_KING : BLACK_KING))
+            int p = b->squares[r2][c2];
+            if (p == (by_color == WHITE ? WHITE_KING : BLACK_KING))
                 return 1;
         }
 
     return 0;
+}
+
+/* Board-aware king finder */
+int find_king_position_board(const Board *b, int color, int *row, int *col)
+{
+    int king_piece = (color == WHITE) ? WHITE_KING : BLACK_KING;
+    for (int r = 0; r < BOARD_SIZE; r++)
+    {
+        for (int c = 0; c < BOARD_SIZE; c++)
+        {
+            if (b->squares[r][c] == king_piece)
+            {
+                *row = r;
+                *col = c;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Backwards-compatible wrappers that use the active/global board */
+int is_square_attacked(int row, int col, int by_color)
+{
+    return is_square_attacked_board((Board *)board_ptr, row, col, by_color);
+}
+
+int find_king_position(int color, int *row, int *col)
+{
+    return find_king_position_board((Board *)board_ptr, color, row, col);
 }

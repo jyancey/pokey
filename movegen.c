@@ -82,19 +82,16 @@ void generate_moves(MoveList *move_list)
         int king_r = -1, king_c = -1;
         int attacked = 0;
 
-        /* Make the tmp board active for king search and attack tests */
-        set_active_board((int (*)[BOARD_SIZE])tmp.squares, &tmp.current_player);
-        int found = find_king_position(moving_side, &king_r, &king_c);
+        /* Use Board-aware helpers on the tmp board */
+        int found = find_king_position_board(&tmp, moving_side, &king_r, &king_c);
         if (found)
         {
-            /* CURRENT_PLAYER on tmp is the opponent after the move */
-            attacked = is_square_attacked(king_r, king_c, CURRENT_PLAYER);
+            attacked = is_square_attacked_board(&tmp, king_r, king_c, tmp.current_player);
         }
         else
         {
             attacked = 1;
         }
-        set_active_board(NULL, NULL);
 
         /* No need to unmake since we operated on a copy */
 
@@ -321,47 +318,47 @@ void generate_king_moves(int row, int col, MoveList *move_list)
      * and that the king does not pass through or into check. This generates fully
      * legal castling moves directly. */
     extern int castling_rights;
-    if (get_piece_type(BOARD(row, col)) == KING)
+        if (get_piece_type(BOARD(row, col)) == KING)
     {
         if (CURRENT_PLAYER == WHITE)
         {
             /* White king at row 7 */
-            if ((castling_rights & 1) && is_empty(7, 5) && is_empty(7, 6))
+            if ((castling_rights & CASTLE_WHITE_KING) && is_empty(7, 5) && is_empty(7, 6))
             {
                 /* squares king passes through: e1(7,4), f1(7,5), g1(7,6) */
-                if (!is_square_attacked(7, 4, BLACK) && !is_square_attacked(7, 5, BLACK) && !is_square_attacked(7, 6, BLACK))
+                if (!is_square_attacked_board((Board *)board_ptr, 7, 4, BLACK) && !is_square_attacked_board((Board *)board_ptr, 7, 5, BLACK) && !is_square_attacked_board((Board *)board_ptr, 7, 6, BLACK))
                 {
                     Move kside = {7, 4, 7, 6, BOARD(7, 4), EMPTY, 0, castling_rights, en_passant_sq};
-                    move_list->moves[move_list->count++] = kside;
+                    push_move(move_list, kside);
                 }
             }
-            if ((castling_rights & 2) && is_empty(7, 1) && is_empty(7, 2) && is_empty(7, 3))
+            if ((castling_rights & CASTLE_WHITE_QUEEN) && is_empty(7, 1) && is_empty(7, 2) && is_empty(7, 3))
             {
                 /* squares e1(7,4), d1(7,3), c1(7,2) */
-                if (!is_square_attacked(7, 4, BLACK) && !is_square_attacked(7, 3, BLACK) && !is_square_attacked(7, 2, BLACK))
+                if (!is_square_attacked_board((Board *)board_ptr, 7, 4, BLACK) && !is_square_attacked_board((Board *)board_ptr, 7, 3, BLACK) && !is_square_attacked_board((Board *)board_ptr, 7, 2, BLACK))
                 {
                     Move qside = {7, 4, 7, 2, BOARD(7, 4), EMPTY, 0, castling_rights, en_passant_sq};
-                    move_list->moves[move_list->count++] = qside;
+                    push_move(move_list, qside);
                 }
             }
         }
         else
         {
             /* Black king at row 0 */
-            if ((castling_rights & 4) && is_empty(0, 5) && is_empty(0, 6))
+            if ((castling_rights & CASTLE_BLACK_KING) && is_empty(0, 5) && is_empty(0, 6))
             {
-                if (!is_square_attacked(0, 4, WHITE) && !is_square_attacked(0, 5, WHITE) && !is_square_attacked(0, 6, WHITE))
+                if (!is_square_attacked_board((Board *)board_ptr, 0, 4, WHITE) && !is_square_attacked_board((Board *)board_ptr, 0, 5, WHITE) && !is_square_attacked_board((Board *)board_ptr, 0, 6, WHITE))
                 {
                     Move kside = {0, 4, 0, 6, BOARD(0, 4), EMPTY, 0, castling_rights, en_passant_sq};
-                    move_list->moves[move_list->count++] = kside;
+                    push_move(move_list, kside);
                 }
             }
-            if ((castling_rights & 8) && is_empty(0, 1) && is_empty(0, 2) && is_empty(0, 3))
+            if ((castling_rights & CASTLE_BLACK_QUEEN) && is_empty(0, 1) && is_empty(0, 2) && is_empty(0, 3))
             {
-                if (!is_square_attacked(0, 4, WHITE) && !is_square_attacked(0, 3, WHITE) && !is_square_attacked(0, 2, WHITE))
+                if (!is_square_attacked_board((Board *)board_ptr, 0, 4, WHITE) && !is_square_attacked_board((Board *)board_ptr, 0, 3, WHITE) && !is_square_attacked_board((Board *)board_ptr, 0, 2, WHITE))
                 {
                     Move qside = {0, 4, 0, 2, BOARD(0, 4), EMPTY, 0, castling_rights, en_passant_sq};
-                    move_list->moves[move_list->count++] = qside;
+                    push_move(move_list, qside);
                 }
             }
         }
