@@ -60,7 +60,7 @@ Notes & implementation details
 	- Pawn promotion generation
 	- Discovered-check smoke test
 
-		Developer notes (2025-08-29)
+Developer notes (2025-08-29)
 
 		- API change: `make_move` and `unmake_move` now take a pointer to a `Move` (`MakeMove(Move *m)` / `unmake_move(Move *m)`).
 

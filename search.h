@@ -15,8 +15,8 @@ typedef struct
 } SearchResult;
 
 /* Note: minimax function was removed as it was unused and had a similar logical structure to the old alphabeta */
-SearchResult alphabeta(int depth, int alpha, int beta);
-Move find_best_move(int depth);
+SearchResult alphabeta(Board *b, int depth, int alpha, int beta);
+Move find_best_move(Board *b, int depth);
 
 /* Node counter for reporting */
 extern volatile long nodes_searched;

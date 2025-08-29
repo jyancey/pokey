@@ -18,12 +18,12 @@ volatile long nodes_searched = 0;
 
 /* Alpha-Beta search using the negamax framework. */
 /* The score is always from the perspective of the current player. */
-SearchResult alphabeta(int depth, int alpha, int beta)
+SearchResult alphabeta(Board *b, int depth, int alpha, int beta)
 {
     SearchResult result;
     result.depth = depth;
     result.score = INT_MIN;
-    result.best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, castling_rights, en_passant_sq};
+    result.best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, b->castling_rights, b->en_passant_sq};
 
     /* Base case: evaluate position */
     if (depth == 0)
@@ -37,10 +37,17 @@ SearchResult alphabeta(int depth, int alpha, int beta)
     extern volatile int stop_search;
     if (stop_search)
     {
+        /* Ensure active board is set so evaluation uses the correct position */
+        set_active_board((int (*)[BOARD_SIZE])b->squares, &b->current_player);
         result.score = evaluate_position();
+        set_active_board(NULL, NULL);
         return result;
     }
 
+    /* Ensure active pointers point to this Board for helpers and evaluation */
+    set_active_board((int (*)[BOARD_SIZE])b->squares, &b->current_player);
+
+    /* Generate moves using the active board */
     MoveList move_list;
     generate_moves(&move_list);
     /* Account for the node we just entered */
@@ -52,8 +59,8 @@ SearchResult alphabeta(int depth, int alpha, int beta)
     {
         /* Check if the king is in check to distinguish checkmate from stalemate. */
         int king_r, king_c;
-        if (find_king_position_board((Board *)board_ptr, CURRENT_PLAYER, &king_r, &king_c) &&
-            is_square_attacked_board((Board *)board_ptr, king_r, king_c, (CURRENT_PLAYER == WHITE) ? BLACK : WHITE))
+        if (find_king_position_board(b, b->current_player, &king_r, &king_c) &&
+            is_square_attacked_board(b, king_r, king_c, (b->current_player == WHITE) ? BLACK : WHITE))
         {
             /* Checkmate: a large negative score from the current player's perspective.
              * Add depth to the score to prefer mates at a shallower depth. */
@@ -64,7 +71,8 @@ SearchResult alphabeta(int depth, int alpha, int beta)
             /* Stalemate */
             result.score = 0;
         }
-        return result;
+    set_active_board(NULL, NULL);
+    return result;
     }
 
     int max_eval = INT_MIN;
@@ -79,15 +87,18 @@ SearchResult alphabeta(int depth, int alpha, int beta)
             /* Return a conservative evaluation so the caller can pick a move */
             result.score = max_eval == INT_MIN ? evaluate_position() : max_eval;
             result.best_move = best_move;
+            set_active_board(NULL, NULL);
             return result;
         }
-    make_move(&move_list.moves[i]);
+
+        /* Apply move to the board copy using board_make_move/unmake_move */
+        board_make_move(b, &move_list.moves[i]);
         /* Recursive call for the other player. The returned score is from their perspective,
          * so we negate it to get it back to our perspective.
          */
-        SearchResult sub_result = alphabeta(depth - 1, -beta, -alpha);
+        SearchResult sub_result = alphabeta(b, depth - 1, -beta, -alpha);
         int eval = -sub_result.score;
-    unmake_move(&move_list.moves[i]);
+        board_unmake_move(b, &move_list.moves[i]);
 
         if (eval > max_eval)
         {
@@ -121,11 +132,12 @@ SearchResult alphabeta(int depth, int alpha, int beta)
             }
         }
     }
+    set_active_board(NULL, NULL);
     return result;
 }
 
 /* Find the best move using advanced search */
-Move find_best_move(int depth)
+Move find_best_move(Board *root_board, int depth)
 {
     /* Iterative deepening: perform increasing depth searches so we can report
      * intermediate best moves and be responsive to stop_search. */
@@ -137,27 +149,34 @@ Move find_best_move(int depth)
     for (int d = 1; d <= depth; d++)
     {
         nodes_searched = 0;
-        SearchResult res = alphabeta(d, INT_MIN, INT_MAX);
+        /* Make a temporary board copy for this depth search so we can safely
+         * operate without changing the caller's Board. alphabeta expects the
+         * active board pointer to be set to the board passed in for move gen
+         * and other helpers; we will set it temporarily inside alphabeta.
+         */
+        Board tmp;
+        board_copy(&tmp, root_board);
+        SearchResult res = alphabeta(&tmp, d, INT_MIN, INT_MAX);
         if (res.best_move.from_row != -1)
             best = res.best_move;
 
         /* Build PV string */
         char pvbuf[256] = {0};
-        char tmp[16];
+        char tmpstr[16];
         size_t pvpos = 0;
         for (int i = 0; i < res.pv_length; i++)
         {
             Move m = res.pv[i];
             if (m.from_row == -1)
                 break;
-            int n = snprintf(tmp, sizeof(tmp), "%c%d%c%d",
+            int n = snprintf(tmpstr, sizeof(tmpstr), "%c%d%c%d",
                              'a' + m.from_col, '8' - m.from_row,
                              'a' + m.to_col, '8' - m.to_row);
             if (n <= 0)
                 continue;
             if (pvpos + (size_t)n + 2 >= sizeof(pvbuf))
                 break;
-            memcpy(pvbuf + pvpos, tmp, (size_t)n);
+            memcpy(pvbuf + pvpos, tmpstr, (size_t)n);
             pvpos += (size_t)n;
             if (i < res.pv_length - 1)
             {

@@ -52,7 +52,21 @@ static void *search_thread_func(void *arg)
 
     log_message("Search thread started (depth=%d)", params.depth);
 
-    Move best_move = find_best_move(params.depth);
+    /* Construct a Board struct that corresponds to the thread-local active pointers */
+    Board thread_board_struct;
+    /* If set_active_board was used to point at a heap copy, board_ptr points to that copy.
+     * We will copy the current active pointer contents into a Board struct and pass it to the search.
+     */
+    for (int r = 0; r < BOARD_SIZE; r++)
+        for (int c = 0; c < BOARD_SIZE; c++)
+            thread_board_struct.squares[r][c] = board_ptr[r][c];
+    thread_board_struct.current_player = *current_player_ptr;
+    thread_board_struct.castling_rights = castling_rights;
+    thread_board_struct.en_passant_sq = en_passant_sq;
+    thread_board_struct.halfmove_clock = 0;
+    thread_board_struct.fullmove_number = 1;
+
+    Move best_move = find_best_move(&thread_board_struct, params.depth);
 
     if (!stop_search)
     {
