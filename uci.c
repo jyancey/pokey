@@ -8,6 +8,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include <ctype.h>
+#include <strings.h>
 #include <time.h>
 #include <pthread.h>
 #include "uci.h"
@@ -16,7 +17,6 @@
 
 /* Global variable to track search status */
 static int search_active = 0;
-static clock_t start_time;
 volatile int stop_search = 0;
 static pthread_t search_thread;
 static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -24,6 +24,13 @@ static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 /* Engine options (example) */
 static int option_hash = 16;
 static int option_threads = 1;
+
+/* Suppress warnings about unused engine options until they are implemented. */
+static void use_engine_options(void)
+{
+    (void)option_hash;
+    (void)option_threads;
+}
 
 /* Structure to pass parameters into the search thread */
 typedef struct
@@ -50,41 +57,28 @@ static void *search_thread_func(void *arg)
     if (!stop_search)
     {
         char uci_move[7];
-        if (best_move.from_row != -1)
+        if (best_move.from_row == -1)
         {
-            uci_move[0] = 'a' + best_move.from_col;
-            uci_move[1] = '8' - best_move.from_row;
-            uci_move[2] = 'a' + best_move.to_col;
-            uci_move[3] = '8' - best_move.to_row;
-            if (best_move.promotion != 0)
-            {
-                char promo = 'q';
-                switch (best_move.promotion & 0x07)
-                {
-                case ROOK:
-                    promo = 'r';
-                    break;
-                case BISHOP:
-                    promo = 'b';
-                    break;
-                case KNIGHT:
-                    promo = 'n';
-                    break;
-                case QUEEN:
-                    promo = 'q';
-                    break;
-                }
-                uci_move[4] = promo;
-                uci_move[5] = '\0';
-            }
-            else
-            {
-                uci_move[4] = '\0';
-            }
+            strcpy(uci_move, "none");
         }
         else
         {
-            strcpy(uci_move, "none");
+            char promo_char = '\0';
+            if (best_move.promotion != 0)
+            {
+                switch (best_move.promotion & 0x07)
+                {
+                case ROOK: promo_char = 'r'; break;
+                case BISHOP: promo_char = 'b'; break;
+                case KNIGHT: promo_char = 'n'; break;
+                case QUEEN: promo_char = 'q'; break;
+                }
+            }
+
+            if (promo_char != '\0')
+                snprintf(uci_move, sizeof(uci_move), "%c%c%c%c%c", 'a' + best_move.from_col, '8' - best_move.from_row, 'a' + best_move.to_col, '8' - best_move.to_row, promo_char);
+            else
+                snprintf(uci_move, sizeof(uci_move), "%c%c%c%c", 'a' + best_move.from_col, '8' - best_move.from_row, 'a' + best_move.to_col, '8' - best_move.to_row);
         }
 
         log_message("Search thread best move: %s", uci_move);
@@ -171,6 +165,8 @@ void handle_uci(void)
     printf("option name Hash type spin default %d min 1 max 1024\n", option_hash);
     printf("option name Threads type spin default %d min 1 max 32\n", option_threads);
     printf("uciok\n");
+    /* Suppress unused variable warnings until options are implemented. */
+    use_engine_options();
     fflush(stdout);
 }
 
@@ -318,7 +314,6 @@ void handle_go(const char *command)
     /* Launch search in a background thread */
     search_active = 1;
     stop_search = 0;
-    start_time = clock();
 
     log_message("Starting search (background) with depth %d", depth);
 

@@ -5,6 +5,67 @@
 #include <ctype.h>
 #include "board.h"
 
+/* Piece-Square Tables (from white's perspective) */
+static const int pawn_pst[64] = {
+    0, 0, 0, 0, 0, 0, 0, 0,
+    50, 50, 50, 50, 50, 50, 50, 50,
+    10, 10, 20, 30, 30, 20, 10, 10,
+    5, 5, 10, 25, 25, 10, 5, 5,
+    0, 0, 0, 20, 20, 0, 0, 0,
+    5, -5, -10, 0, 0, -10, -5, 5,
+    5, 10, 10, -20, -20, 10, 10, 5,
+    0, 0, 0, 0, 0, 0, 0, 0};
+
+static const int knight_pst[64] = {
+    -50, -40, -30, -30, -30, -30, -40, -50,
+    -40, -20, 0, 0, 0, 0, -20, -40,
+    -30, 0, 10, 15, 15, 10, 0, -30,
+    -30, 5, 15, 20, 20, 15, 5, -30,
+    -30, 0, 15, 20, 20, 15, 0, -30,
+    -30, 5, 10, 15, 15, 10, 5, -30,
+    -40, -20, 0, 5, 5, 0, -20, -40,
+    -50, -40, -30, -30, -30, -30, -40, -50};
+
+static const int bishop_pst[64] = {
+    -20, -10, -10, -10, -10, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 5, 10, 10, 5, 0, -10,
+    -10, 5, 5, 10, 10, 5, 5, -10,
+    -10, 0, 10, 10, 10, 10, 0, -10,
+    -10, 10, 10, 10, 10, 10, 10, -10,
+    -10, 5, 0, 0, 0, 0, 5, -10,
+    -20, -10, -10, -10, -10, -10, -10, -20};
+
+static const int rook_pst[64] = {
+    0, 0, 0, 0, 0, 0, 0, 0,
+    5, 10, 10, 10, 10, 10, 10, 5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    0, 0, 0, 5, 5, 0, 0, 0};
+
+static const int queen_pst[64] = {
+    -20, -10, -10, -5, -5, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 5, 5, 5, 5, 0, -10,
+    -5, 0, 5, 5, 5, 5, 0, -5,
+    0, 0, 5, 5, 5, 5, 0, -5,
+    -10, 5, 5, 5, 5, 5, 0, -10,
+    -10, 0, 5, 0, 0, 0, 0, -10,
+    -20, -10, -10, -5, -5, -10, -10, -20};
+
+static const int king_pst[64] = {
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -20, -30, -30, -40, -40, -30, -30, -20,
+    -10, -20, -20, -20, -20, -20, -20, -10,
+    20, 20, 0, 0, 0, 0, 20, 20,
+    20, 30, 10, 0, 0, 10, 30, 20};
+
 int board[BOARD_SIZE][BOARD_SIZE];
 int current_player = WHITE;
 int move_count = 0;
@@ -300,20 +361,12 @@ void make_move(Move move)
         /* Handle promotion */
         piece_to_move = move.promotion | get_piece_color(move.piece);
     }
-    /* Save previous special state into move for undo */
-    move.prev_castling_rights = castling_rights;
-    move.prev_en_passant_sq = en_passant_sq;
 
     /* Handle en-passant capture */
-    if (get_piece_type(move.piece) == PAWN && move.to_row * 8 + move.to_col == en_passant_sq && move.from_col != move.to_col && move.captured_piece == EMPTY)
+    if (get_piece_type(move.piece) == PAWN && move.to_row * 8 + move.to_col == en_passant_sq && move.from_col != move.to_col)
     {
-        /* captured pawn is behind the to-square relative to moving pawn */
+        /* The captured pawn is on the same row as the moving pawn, at the target column. Remove it. */
         int cap_row = move.from_row;
-        if (CURRENT_PLAYER == WHITE)
-            cap_row = move.to_row + 1;
-        else
-            cap_row = move.to_row - 1;
-        move.captured_piece = BOARD(cap_row, move.to_col);
         BOARD(cap_row, move.to_col) = EMPTY;
     }
 
@@ -408,16 +461,15 @@ void unmake_move(Move move)
     BOARD(move.from_row, move.from_col) = move.piece;
     BOARD(move.to_row, move.to_col) = move.captured_piece;
 
-    /* Restore captured pawn for en-passant undo if needed */
-    if (get_piece_type(move.piece) == PAWN && move.from_col != move.to_col && move.captured_piece == EMPTY && move.prev_en_passant_sq != -1)
+    /* Restore captured pawn for en-passant undo. The generic undo places the captured
+     * piece on the 'to' square, which is wrong for en-passant. We must move it to
+     * its original square. */
+    if (get_piece_type(move.piece) == PAWN && move.from_col != move.to_col && move.to_row * 8 + move.to_col == move.prev_en_passant_sq)
     {
-        /* an en-passant capture had removed the captured pawn; put it back */
-        int cap_row;
-        if (CURRENT_PLAYER == WHITE)
-            cap_row = move.to_row + 1;
-        else
-            cap_row = move.to_row - 1;
-        BOARD(cap_row, move.to_col) = (CURRENT_PLAYER == WHITE) ? BLACK_PAWN : WHITE_PAWN;
+        BOARD(move.to_row, move.to_col) = EMPTY; /* The 'to' square should be empty */
+        /* If captured_piece is not in the move (e.g. from UCI), deduce it. */
+        int captured_pawn = (move.captured_piece != EMPTY) ? move.captured_piece : ((CURRENT_PLAYER == WHITE) ? BLACK_PAWN : WHITE_PAWN);
+        BOARD(move.from_row, move.to_col) = captured_pawn;
     }
 
     /* Undo castling rook move if king moved two squares */
@@ -457,35 +509,44 @@ int evaluate_position(void)
             if (piece != EMPTY)
             {
                 int piece_value = 0;
+                int pst_value = 0;
+                int square_index = r * 8 + c;
+
                 switch (get_piece_type(piece))
                 {
                 case PAWN:
                     piece_value = 100;
+                    pst_value = pawn_pst[is_white_piece(piece) ? square_index : 63 - square_index];
                     break;
                 case KNIGHT:
                     piece_value = 320;
+                    pst_value = knight_pst[is_white_piece(piece) ? square_index : 63 - square_index];
                     break;
                 case BISHOP:
                     piece_value = 330;
+                    pst_value = bishop_pst[is_white_piece(piece) ? square_index : 63 - square_index];
                     break;
                 case ROOK:
                     piece_value = 500;
+                    pst_value = rook_pst[is_white_piece(piece) ? square_index : 63 - square_index];
                     break;
                 case QUEEN:
                     piece_value = 900;
+                    pst_value = queen_pst[is_white_piece(piece) ? square_index : 63 - square_index];
                     break;
                 case KING:
                     piece_value = 20000;
+                    pst_value = king_pst[is_white_piece(piece) ? square_index : 63 - square_index];
                     break;
                 }
 
                 if (is_white_piece(piece))
                 {
-                    score += piece_value;
+                    score += piece_value + pst_value;
                 }
                 else
                 {
-                    score -= piece_value;
+                    score -= (piece_value + pst_value);
                 }
             }
         }

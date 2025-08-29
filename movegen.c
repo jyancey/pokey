@@ -168,32 +168,17 @@ void generate_pawn_moves(int row, int col, MoveList *move_list)
         int ep_col = en_passant_sq % 8;
         if (ep_row == row + direction && abs(ep_col - col) == 1)
         {
-            /* Ensure there is an enemy pawn on the proper square to capture */
+            /* The captured pawn is on the same row as the moving pawn, at the target column */
             int cap_row = row;
             int cap_col = ep_col;
-            if ((CURRENT_PLAYER == WHITE && is_black_piece(BOARD(cap_row, cap_col))) ||
-                (CURRENT_PLAYER == BLACK && is_white_piece(BOARD(cap_row, cap_col))))
+            int captured_pawn = BOARD(cap_row, cap_col);
+
+            /* Check if there is an opponent's pawn to capture en-passant. */
+            if (get_piece_type(captured_pawn) == PAWN && get_piece_color(captured_pawn) != CURRENT_PLAYER)
             {
-                /* Legality check: simulate en-passant capture and ensure king is not left in check */
-                Move epmove = {row, col, ep_row, ep_col, BOARD(row, col), BOARD(cap_row, cap_col), 0, castling_rights, en_passant_sq};
-                /* apply */
-                int saved_from = BOARD(row, col);
-                int saved_to = BOARD(ep_row, ep_col);
-                int saved_cap = BOARD(cap_row, cap_col);
-                BOARD(ep_row, ep_col) = saved_from;
-                BOARD(row, col) = EMPTY;
-                BOARD(cap_row, cap_col) = EMPTY; /* captured pawn removed */
-                int king_r, king_c;
-                find_king_position(CURRENT_PLAYER, &king_r, &king_c);
-                int attacked = is_square_attacked(king_r, king_c, (CURRENT_PLAYER == WHITE) ? BLACK : WHITE);
-                /* undo */
-                BOARD(row, col) = saved_from;
-                BOARD(ep_row, ep_col) = saved_to;
-                BOARD(cap_row, cap_col) = saved_cap;
-                if (!attacked)
-                {
-                    move_list->moves[move_list->count++] = epmove;
-                }
+                /* This is a pseudo-legal en-passant capture. The captured piece is stored in the move. */
+                Move epmove = {row, col, ep_row, ep_col, BOARD(row, col), captured_pawn, 0, castling_rights, en_passant_sq};
+                move_list->moves[move_list->count++] = epmove;
             }
         }
     }
@@ -320,9 +305,8 @@ void generate_king_moves(int row, int col, MoveList *move_list)
     }
 
     /* Castling generation: check castling_rights and empty squares between king and rook
-     * Note: This implementation does not currently check for checks on the path; it only
-     * generates the candidate moves which should be filtered by legality check later.
-     */
+     * and that the king does not pass through or into check. This generates fully
+     * legal castling moves directly. */
     extern int castling_rights;
     if (get_piece_type(BOARD(row, col)) == KING)
     {

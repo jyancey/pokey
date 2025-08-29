@@ -50,11 +50,20 @@ SearchResult alphabeta(int depth, int alpha, int beta)
     /* Handle terminal nodes (checkmate or stalemate) */
     if (move_list.count == 0)
     {
-        /* A proper implementation would check if the king is under attack to distinguish
-         * checkmate (very bad score) from stalemate (0 score).
-         * For now, we assume stalemate.
-         */
-        result.score = 0;
+        /* Check if the king is in check to distinguish checkmate from stalemate. */
+        int king_r, king_c;
+        if (find_king_position(CURRENT_PLAYER, &king_r, &king_c) &&
+            is_square_attacked(king_r, king_c, (CURRENT_PLAYER == WHITE) ? BLACK : WHITE))
+        {
+            /* Checkmate: a large negative score from the current player's perspective.
+             * Add depth to the score to prefer mates at a shallower depth. */
+            result.score = -20000 - depth;
+        }
+        else
+        {
+            /* Stalemate */
+            result.score = 0;
+        }
         return result;
     }
 
@@ -73,7 +82,6 @@ SearchResult alphabeta(int depth, int alpha, int beta)
             return result;
         }
         make_move(move_list.moves[i]);
-        nodes_searched++;
         /* Recursive call for the other player. The returned score is from their perspective,
          * so we negate it to get it back to our perspective.
          */
