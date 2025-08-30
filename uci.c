@@ -65,10 +65,18 @@ static void *search_thread_func(void *arg)
             {
                 switch (best_move.promotion & 0x07)
                 {
-                case ROOK: promo_char = 'r'; break;
-                case BISHOP: promo_char = 'b'; break;
-                case KNIGHT: promo_char = 'n'; break;
-                case QUEEN: promo_char = 'q'; break;
+                case ROOK:
+                    promo_char = 'r';
+                    break;
+                case BISHOP:
+                    promo_char = 'b';
+                    break;
+                case KNIGHT:
+                    promo_char = 'n';
+                    break;
+                case QUEEN:
+                    promo_char = 'q';
+                    break;
                 }
             }
 
@@ -273,9 +281,7 @@ void handle_position(const char *command)
             board_from_globals(&cur);
 
             Move move = {
-                .from_row = from_row, .from_col = from_col, .to_row = to_row, .to_col = to_col,
-                .piece = cur.squares[from_row][from_col], .captured_piece = cur.squares[to_row][to_col], .promotion = promotion_piece_type,
-                .prev_castling_rights = cur.castling_rights, .prev_en_passant_sq = cur.en_passant_sq};
+                .from_row = from_row, .from_col = from_col, .to_row = to_row, .to_col = to_col, .piece = cur.squares[from_row][from_col], .captured_piece = cur.squares[to_row][to_col], .promotion = promotion_piece_type, .prev_castling_rights = cur.castling_rights, .prev_en_passant_sq = cur.en_passant_sq};
 
             /* Apply the move to a temporary Board copy and then copy the updated
              * state back into the global arrays so the rest of the program sees

@@ -25,12 +25,12 @@ static int king_moves_into_attacked_square_for_fen(const char *fen)
     {
       int tr = m.to_row, tc = m.to_col;
       /* After simulating the king move it's opponent to move; check if the king square is attacked by opponent */
-  /* Simulate move on a temporary Board to avoid touching globals */
-  Board tmp;
-  board_from_globals(&tmp);
-  board_make_move(&tmp, &m);
-  int attacked = is_square_attacked_board(&tmp, tr, tc, tmp.current_player);
-  /* no need to unmake since we used a copy */
+      /* Simulate move on a temporary Board to avoid touching globals */
+      Board tmp;
+      board_from_globals(&tmp);
+      board_make_move(&tmp, &m);
+      int attacked = is_square_attacked_board(&tmp, tr, tc, tmp.current_player);
+      /* no need to unmake since we used a copy */
       if (attacked)
         return 1; /* found a king move that leads to attacked square */
     }

@@ -102,8 +102,14 @@ extern int *current_player_ptr;
 void init_board(void);
 void load_fen(const char *fen);
 void print_board(void);
-void make_move(Move *move);
-void unmake_move(Move *move);
+/* Deprecated: legacy global wrappers removed. Use board_make_move/board_unmake_move
+ * and board_copy_to_globals() to sync local Boards back to global state when
+ * necessary.
+ */
+/* void make_move(Move *move); */
+/* void unmake_move(Move *move); */
+/* Copy a Board's state back into the global board arrays and globals. */
+void board_copy_to_globals(const Board *b);
 void sprint_board(char *buffer, size_t buffer_size);
 int evaluate_position(void);
 int evaluate_board(const Board *b);

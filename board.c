@@ -238,18 +238,42 @@ int board_from_fen(Board *b, const char *fen)
                 int piece = EMPTY;
                 switch (*p)
                 {
-                case 'p': piece = BLACK_PAWN; break;
-                case 'n': piece = BLACK_KNIGHT; break;
-                case 'b': piece = BLACK_BISHOP; break;
-                case 'r': piece = BLACK_ROOK; break;
-                case 'q': piece = BLACK_QUEEN; break;
-                case 'k': piece = BLACK_KING; break;
-                case 'P': piece = WHITE_PAWN; break;
-                case 'N': piece = WHITE_KNIGHT; break;
-                case 'B': piece = WHITE_BISHOP; break;
-                case 'R': piece = WHITE_ROOK; break;
-                case 'Q': piece = WHITE_QUEEN; break;
-                case 'K': piece = WHITE_KING; break;
+                case 'p':
+                    piece = BLACK_PAWN;
+                    break;
+                case 'n':
+                    piece = BLACK_KNIGHT;
+                    break;
+                case 'b':
+                    piece = BLACK_BISHOP;
+                    break;
+                case 'r':
+                    piece = BLACK_ROOK;
+                    break;
+                case 'q':
+                    piece = BLACK_QUEEN;
+                    break;
+                case 'k':
+                    piece = BLACK_KING;
+                    break;
+                case 'P':
+                    piece = WHITE_PAWN;
+                    break;
+                case 'N':
+                    piece = WHITE_KNIGHT;
+                    break;
+                case 'B':
+                    piece = WHITE_BISHOP;
+                    break;
+                case 'R':
+                    piece = WHITE_ROOK;
+                    break;
+                case 'Q':
+                    piece = WHITE_QUEEN;
+                    break;
+                case 'K':
+                    piece = WHITE_KING;
+                    break;
                 }
                 b->squares[row][col] = piece;
                 col++;
@@ -259,14 +283,20 @@ int board_from_fen(Board *b, const char *fen)
     }
 
     /* Advance to active color */
-    while (*p && *p != ' ') p++;
-    while (*p == ' ') p++;
+    while (*p && *p != ' ')
+        p++;
+    while (*p == ' ')
+        p++;
 
-    if (*p == 'w') b->current_player = WHITE;
-    else if (*p == 'b') b->current_player = BLACK;
+    if (*p == 'w')
+        b->current_player = WHITE;
+    else if (*p == 'b')
+        b->current_player = BLACK;
 
-    while (*p && *p != ' ') p++;
-    while (*p == ' ') p++;
+    while (*p && *p != ' ')
+        p++;
+    while (*p == ' ')
+        p++;
 
     /* Castling */
     b->castling_rights = 0;
@@ -276,10 +306,18 @@ int board_from_fen(Board *b, const char *fen)
         {
             switch (*p)
             {
-            case 'K': b->castling_rights |= CASTLE_WHITE_KING; break;
-            case 'Q': b->castling_rights |= CASTLE_WHITE_QUEEN; break;
-            case 'k': b->castling_rights |= CASTLE_BLACK_KING; break;
-            case 'q': b->castling_rights |= CASTLE_BLACK_QUEEN; break;
+            case 'K':
+                b->castling_rights |= CASTLE_WHITE_KING;
+                break;
+            case 'Q':
+                b->castling_rights |= CASTLE_WHITE_QUEEN;
+                break;
+            case 'k':
+                b->castling_rights |= CASTLE_BLACK_KING;
+                break;
+            case 'q':
+                b->castling_rights |= CASTLE_BLACK_QUEEN;
+                break;
             }
             p++;
         }
@@ -289,8 +327,10 @@ int board_from_fen(Board *b, const char *fen)
         p++;
     }
 
-    while (*p && *p != ' ') p++;
-    while (*p == ' ') p++;
+    while (*p && *p != ' ')
+        p++;
+    while (*p == ' ')
+        p++;
 
     /* En-passant */
     b->en_passant_sq = EP_NONE;
@@ -311,8 +351,10 @@ int board_from_fen(Board *b, const char *fen)
         p++;
     }
 
-    while (*p && *p != ' ') p++;
-    while (*p == ' ') p++;
+    while (*p && *p != ' ')
+        p++;
+    while (*p == ' ')
+        p++;
 
     /* Fullmove number */
     if (*p)
@@ -717,40 +759,17 @@ static void do_unmake_move_on(Board *b, Move *move)
     b->en_passant_sq = move->prev_en_passant_sq;
 }
 
-/* Global wrappers that maintain compatibility: operate on the global arrays by
- * building a Board from globals, calling the Board-local helpers, then copying
- * back updated state into globals. */
-void make_move(Move *move)
+/* Copy a Board struct back into the global arrays and globals. */
+void board_copy_to_globals(const Board *b)
 {
-    if (!move)
+    if (!b)
         return;
-    Board tmp;
-    board_from_globals(&tmp);
-    do_make_move_on(&tmp, move);
-    /* Copy back to globals */
     for (int r = 0; r < BOARD_SIZE; r++)
         for (int c = 0; c < BOARD_SIZE; c++)
-            board[r][c] = tmp.squares[r][c];
-    current_player = tmp.current_player;
-    castling_rights = tmp.castling_rights;
-    en_passant_sq = tmp.en_passant_sq;
-    move_count++; /* preserve previous increment behavior */
-}
-
-void unmake_move(Move *move)
-{
-    if (!move)
-        return;
-    Board tmp;
-    board_from_globals(&tmp);
-    do_unmake_move_on(&tmp, move);
-    for (int r = 0; r < BOARD_SIZE; r++)
-        for (int c = 0; c < BOARD_SIZE; c++)
-            board[r][c] = tmp.squares[r][c];
-    current_player = tmp.current_player;
-    castling_rights = tmp.castling_rights;
-    en_passant_sq = tmp.en_passant_sq;
-    if (move_count > 0) move_count--;
+            board[r][c] = b->squares[r][c];
+    current_player = b->current_player;
+    castling_rights = b->castling_rights;
+    en_passant_sq = b->en_passant_sq;
 }
 
 /* Legacy global unmake implementation removed - use the compatibility wrapper above. */

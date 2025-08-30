@@ -7,7 +7,8 @@ int run_extra_precise_tests(void);
 int run_make_unmake_tests(void);
 int run_board_tests(void);
 
-int main(void) {
+int main(void)
+{
     int failures = 0;
     printf("=== Running legal tests ===\n");
     failures += run_legal_tests();
@@ -22,10 +23,13 @@ int main(void) {
     printf("=== Running make/unmake tests ===\n");
     failures += run_make_unmake_tests();
 
-    if (failures == 0) {
+    if (failures == 0)
+    {
         printf("ALL TESTS PASSED\n");
         return 0;
-    } else {
+    }
+    else
+    {
         printf("FAILURES: %d\n", failures);
         return 1;
     }

@@ -65,7 +65,7 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta)
             /* Stalemate */
             result.score = 0;
         }
-    return result;
+        return result;
     }
 
     int max_eval = INT_MIN;
