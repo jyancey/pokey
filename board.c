@@ -360,20 +360,10 @@ void board_from_globals(Board *dst)
     dst->fullmove_number = 1;
 }
 
-/* Helper: set active pointers to a Board instance (or reset to globals) */
-static void set_active_board_from_Board(Board *b)
-{
-    if (b)
-    {
-        /* point board_ptr to the Board.squares and current_player_ptr to its field */
-        board_ptr = (int (*)[BOARD_SIZE])b->squares;
-        current_player_ptr = &b->current_player;
-    }
-    else
-    {
-        set_active_board(NULL, NULL);
-    }
-}
+/* Helper to set active pointers from a Board existed here; removed to avoid an
+ * unused static function. Pointer indirection remains available via
+ * set_active_board() for legacy code that needs to point `board_ptr` at an
+ * external buffer. */
 
 /* Forward declarations for Board-local move helpers so callers above can reference them. */
 static void do_make_move_on(Board *b, Move *move);

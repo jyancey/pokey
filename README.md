@@ -62,11 +62,23 @@ Notes & implementation details
 
 Developer notes (2025-08-29)
 
-		- API change: `make_move` and `unmake_move` now take a pointer to a `Move` (`MakeMove(Move *m)` / `unmake_move(Move *m)`).
+		- API change (Board-centric): prefer the Board-aware APIs for all new code.
 
-			- `make_move()` stores the previous special-state (`castling_rights` and `en_passant_sq`) into the `Move`'s `prev_*` fields so `unmake_move()` can restore them reliably.
+			- `board_make_move(Board *b, Move *m)` and `board_unmake_move(Board *b, Move *m)` are the canonical functions. They operate directly on the supplied `Board` struct and are thread-safe.
 
-			- This change is internal and the test runner and UCI plumbing have been updated accordingly.
+			- Legacy global wrappers `make_move(Move *m)` / `unmake_move(Move *m)` remain for compatibility but are deprecated; they internally build a temporary `Board` from globals, call the Board-local helpers, and copy results back. Migrate callers to the `board_*` variants incrementally.
+
+			- `make_move()` still stores previous special-state (`castling_rights` and `en_passant_sq`) into the `Move`'s `prev_*` fields so `unmake_move()` / `board_unmake_move()` can restore them.
+
+		Migration notes:
+
+		- How to migrate a caller that currently uses globals and `make_move`/`unmake_move`:
+
+			1. Include `board.h` and create a local `Board` instance using `board_from_globals(&tmp)` if you need to start from current global state, or `board_init(&tmp)` / `board_from_fen(&tmp, fen)` for a fresh position.
+			2. Replace `make_move(&m)` with `board_make_move(&tmp, &m)` and `unmake_move(&m)` with `board_unmake_move(&tmp, &m)`.
+			3. If the rest of the caller still relies on the global arrays, copy the `tmp` state back using `board_copy_to_globals(&tmp)` (helper not provided yet) or use `board_from_globals()` to obtain the starting point and after moves copy back individual fields as needed. Prefer passing `Board *` through your call chain instead of copying back to globals.
+
+		- Rationale: moving to Board-centric APIs eliminates hidden global state, enables thread-local search without pointer indirection hacks, and simplifies reasoning about side-effects during move generation and search.
 
 		- Constants and clarity:
 
