@@ -130,12 +130,12 @@ void generate_pawn_moves_board(const Board *b, int row, int col, MoveList *move_
     #define IS_EMPTY_AT(r,c) (BOARD_AT(b, (r), (c)) == EMPTY)
     int ep_sq = b->en_passant_sq;
 
-    /* Move forward one square */
+        /* Move forward one square */
     if (is_valid_position(row + direction, col) && IS_EMPTY_AT(row + direction, col))
     {
         int to_row = row + direction;
         /* Promotion on reaching last rank */
-        if ((CURRENT_PLAYER == WHITE && to_row == 0) || (CURRENT_PLAYER == BLACK && to_row == 7))
+        if ((CURRENT_PLAYER_OF(b) == WHITE && to_row == 0) || (CURRENT_PLAYER_OF(b) == BLACK && to_row == 7))
         {
             /* generate promotion moves: Q, R, B, N */
             Move mq = {row, col, to_row, col, BOARD_AT(b, row, col), EMPTY, QUEEN, b->castling_rights, ep_sq};
@@ -168,13 +168,13 @@ void generate_pawn_moves_board(const Board *b, int row, int col, MoveList *move_
         int new_row = row + direction;
         int new_col = col + capture_dirs[i];
 
-        if (is_valid_position(new_row, new_col) &&
-        !IS_EMPTY_AT(new_row, new_col) &&
-        ((CURRENT_PLAYER_OF(b) == WHITE && is_black_piece(BOARD_AT(b, new_row, new_col))) ||
-         (CURRENT_PLAYER_OF(b) == BLACK && is_white_piece(BOARD_AT(b, new_row, new_col)))))
+    if (is_valid_position(new_row, new_col) &&
+    !IS_EMPTY_AT(new_row, new_col) &&
+    ((CURRENT_PLAYER_OF(b) == WHITE && is_black_piece(BOARD_AT(b, new_row, new_col))) ||
+     (CURRENT_PLAYER_OF(b) == BLACK && is_white_piece(BOARD_AT(b, new_row, new_col)))))
         {
             /* If capture leads to last rank, generate promotion captures */
-            if ((CURRENT_PLAYER == WHITE && new_row == 0) || (CURRENT_PLAYER == BLACK && new_row == 7))
+        if ((CURRENT_PLAYER_OF(b) == WHITE && new_row == 0) || (CURRENT_PLAYER_OF(b) == BLACK && new_row == 7))
             {
         Move mq = {row, col, new_row, new_col, BOARD_AT(b, row, col), BOARD_AT(b, new_row, new_col), QUEEN, b->castling_rights, ep_sq};
         Move mr = {row, col, new_row, new_col, BOARD_AT(b, row, col), BOARD_AT(b, new_row, new_col), ROOK, b->castling_rights, ep_sq};
@@ -198,7 +198,7 @@ void generate_pawn_moves_board(const Board *b, int row, int col, MoveList *move_
     {
         int ep_row = ep_sq / 8;
         int ep_col = ep_sq % 8;
-        if (ep_row == row + direction && abs(ep_col - col) == 1)
+    if (ep_row == row + direction && abs(ep_col - col) == 1)
         {
             /* The captured pawn is on the same row as the moving pawn, at the target column */
             int cap_row = row;
