@@ -38,7 +38,7 @@ int run_extended_tests(void)
 
   /* Pinned piece: rook pinned to king should not be able to move away exposing check */
   /* FEN: white king on e1, white rook on e2, black rook on e8 — rook on e2 pinned vertically */
-  load_fen("4r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
+  load_fen("2k1r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
   generate_moves(&ml);
   /* Rook on e2 at (6,4). Moving rook away vertically/horizontally should be illegal if it exposes king - check that at least some moves are filtered */
   int had_moves = ml.count;
@@ -64,7 +64,7 @@ int run_extended_tests(void)
   }
 
   /* Discovered check: moving a piece reveals attack on king — ensure moves that leave king in check are filtered */
-  load_fen("8/8/8/8/8/2q5/3P4/3K4 w - - 0 1");
+  load_fen("8/5k2/8/8/8/2q5/3P4/3K4 w - - 0 1");
   generate_moves(&ml);
   /* Simple sanity: generation succeeds */
   if (ml.count > 0)

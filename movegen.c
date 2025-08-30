@@ -216,22 +216,6 @@ void generate_pawn_moves_board(const Board *b, int row, int col, MoveList *move_
 #undef IS_EMPTY_AT
 }
 
-/* Backwards-compatible wrapper for pawn moves */
-void generate_pawn_moves(int row, int col, MoveList *move_list)
-{
-    Board tmp;
-    board_from_globals(&tmp);
-    generate_pawn_moves_board(&tmp, row, col, move_list);
-}
-
-void generate_knight_moves(int row, int col, MoveList *move_list)
-{
-    /* Backwards-compatible wrapper that forwards to board-aware implementation */
-    Board tmp;
-    board_from_globals(&tmp);
-    generate_knight_moves_board(&tmp, row, col, move_list);
-}
-
 void generate_knight_moves_board(const Board *b, int row, int col, MoveList *move_list)
 {
     int knight_moves[8][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2}, {1, -2}, {1, 2}, {2, -1}, {2, 1}};
@@ -394,33 +378,4 @@ void generate_king_moves_board(const Board *b, int row, int col, MoveList *move_
             }
         }
     }
-}
-
-/* Backwards-compatible wrappers for remaining piece generators */
-void generate_bishop_moves(int row, int col, MoveList *move_list)
-{
-    Board tmp;
-    board_from_globals(&tmp);
-    generate_bishop_moves_board(&tmp, row, col, move_list);
-}
-
-void generate_rook_moves(int row, int col, MoveList *move_list)
-{
-    Board tmp;
-    board_from_globals(&tmp);
-    generate_rook_moves_board(&tmp, row, col, move_list);
-}
-
-void generate_queen_moves(int row, int col, MoveList *move_list)
-{
-    Board tmp;
-    board_from_globals(&tmp);
-    generate_queen_moves_board(&tmp, row, col, move_list);
-}
-
-void generate_king_moves(int row, int col, MoveList *move_list)
-{
-    Board tmp;
-    board_from_globals(&tmp);
-    generate_king_moves_board(&tmp, row, col, move_list);
 }

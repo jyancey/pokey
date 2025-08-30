@@ -14,7 +14,6 @@ typedef struct
     int pv_length;
 } SearchResult;
 
-/* Note: minimax function was removed as it was unused and had a similar logical structure to the old alphabeta */
 SearchResult alphabeta(Board *b, int depth, int alpha, int beta);
 Move find_best_move(Board *b, int depth);
 

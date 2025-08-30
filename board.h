@@ -37,9 +37,6 @@
 /* En-passant sentinel */
 #define EP_NONE (-1)
 
-/* Board structure to hold the full board state. Step 1 of refactor: add type
- * and small API while keeping existing globals for backward compatibility.
- */
 typedef struct Board {
     int squares[BOARD_SIZE][BOARD_SIZE];
     int current_player;
@@ -48,15 +45,6 @@ typedef struct Board {
     int halfmove_clock;
     int fullmove_number;
 } Board;
-
-/* Basic board API (wrappers and utilities). Implementations will be added
- * incrementally; existing globals remain in place for now.
- */
-void board_init(Board *b);
-int board_from_fen(Board *b, const char *fen);
-void board_copy(Board *dst, const Board *src);
-/* Copy current global board state into a Board struct */
-void board_from_globals(Board *dst);
 
 typedef struct
 {
@@ -70,39 +58,22 @@ typedef struct
     int prev_en_passant_sq;
 } Move;
 
-/* Board-aware make/unmake: operate on a specific Board instance. These are the
- * canonical APIs we will migrate to. Old make_move/unmake_move wrappers are
- * kept for compatibility and forward to the global implementation.
- */
-void board_make_move(Board *b, Move *move);
-void board_unmake_move(Board *b, Move *move);
-
 extern int board[BOARD_SIZE][BOARD_SIZE];
 extern int current_player;
 extern int move_count;
-
-/* Castling rights encoded as bits: 1 = white king-side, 2 = white queen-side,
- * 4 = black king-side, 8 = black queen-side
- */
 extern int castling_rights;
-
-/* En-passant target square encoded as row*8 + col, or -1 if none */
 extern int en_passant_sq;
 
-/* Legacy pointer indirection removed. Code should use `Board` and the
- * Board-aware APIs (`board_make_move`, `board_unmake_move`, etc.). Global
- * arrays `board` and `current_player` remain for simple callers. */
+void board_init(Board *b);
+int board_from_fen(Board *b, const char *fen);
+void board_copy(Board *dst, const Board *src);
+void board_from_globals(Board *dst);
+void board_make_move(Board *b, Move *move);
+void board_unmake_move(Board *b, Move *move);
 
 void init_board(void);
 void load_fen(const char *fen);
 void print_board(void);
-/* Deprecated: legacy global wrappers removed. Use board_make_move/board_unmake_move
- * and board_copy_to_globals() to sync local Boards back to global state when
- * necessary.
- */
-/* void make_move(Move *move); */
-/* void unmake_move(Move *move); */
-/* Copy a Board's state back into the global board arrays and globals. */
 void board_copy_to_globals(const Board *b);
 void sprint_board(char *buffer, size_t buffer_size);
 int evaluate_position(void);
@@ -115,16 +86,10 @@ int is_white_piece(int piece);
 int is_black_piece(int piece);
 void log_message(const char *format, ...);
 
-/* Attack / king helpers */
-/* Board-aware helpers */
 int is_square_attacked_board(const Board *b, int row, int col, int by_color);
 int find_king_position_board(const Board *b, int color, int *row, int *col);
 
-/* Backwards-compatible wrappers that operate on the active/global board */
 int is_square_attacked(int row, int col, int by_color);
 int find_king_position(int color, int *row, int *col);
-
-/* Thread-local board helpers */
-/* Deprecated allocation helpers removed. Use Board APIs instead. */
 
 #endif

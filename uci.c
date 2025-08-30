@@ -307,7 +307,7 @@ void handle_go(const char *command)
     log_message("Handling go command: %s", command);
 
     /* Default depth for search */
-    int depth = 3;
+    int depth = 20;
 
     /* Parse depth if specified in command */
     const char *depth_pos = strstr(command, "depth");

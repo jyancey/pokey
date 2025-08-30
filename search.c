@@ -16,8 +16,8 @@
 
 volatile long nodes_searched = 0;
 
-/* Alpha-Beta search using the negamax framework. */
-/* The score is always from the perspective of the current player. */
+/* Alpha-Beta search using the negamax framework. The score is always from 
+ * the perspective of the current player. */
 SearchResult alphabeta(Board *b, int depth, int alpha, int beta)
 {
     SearchResult result;

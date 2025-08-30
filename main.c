@@ -9,7 +9,7 @@
 
 int main(void)
 {
-    init_board();
+    /* init_board(); */
     uci_loop();
     return 0;
 }
