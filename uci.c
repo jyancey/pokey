@@ -153,6 +153,7 @@ void uci_loop(void)
         {
             /* Debug command - just echo it */
             printf("debug: %s\n", input);
+            fflush(stdout);
         }
     }
 }
@@ -280,8 +281,7 @@ void handle_position(const char *command)
             Board cur;
             board_from_globals(&cur);
 
-            Move move = {
-                .from_row = from_row, .from_col = from_col, .to_row = to_row, .to_col = to_col, .piece = cur.squares[from_row][from_col], .captured_piece = cur.squares[to_row][to_col], .promotion = promotion_piece_type, .prev_castling_rights = cur.castling_rights, .prev_en_passant_sq = cur.en_passant_sq};
+            Move move = {.from_row = from_row, .from_col = from_col, .to_row = to_row, .to_col = to_col, .piece = cur.squares[from_row][from_col], .captured_piece = cur.squares[to_row][to_col], .promotion = promotion_piece_type, .prev_castling_rights = cur.castling_rights, .prev_en_passant_sq = cur.en_passant_sq};
 
             /* Apply the move to a temporary Board copy and then copy the updated
              * state back into the global arrays so the rest of the program sees
@@ -292,6 +292,7 @@ void handle_position(const char *command)
             for (int r = 0; r < BOARD_SIZE; r++)
                 for (int c = 0; c < BOARD_SIZE; c++)
                     board[r][c] = tmp.squares[r][c];
+
             current_player = tmp.current_player;
             castling_rights = tmp.castling_rights;
             en_passant_sq = tmp.en_passant_sq;
@@ -462,11 +463,12 @@ void log_message(const char *format, ...)
     pthread_mutex_lock(&log_mutex);
     if (log_file == NULL)
     {
-        log_file = fopen("engine.log", "w");
+        log_file = fopen("pokey_engine.log", "w");
         if (log_file == NULL)
         {
             /* If we can't open log file, just print to stderr */
             fprintf(stderr, "Warning: Could not open log file\n");
+            fflush(stdout);
         }
     }
 
@@ -526,7 +528,5 @@ void log_board_state(void)
 
 void log_move(Move move)
 {
-    log_message("Move: from (%d,%d) to (%d,%d)",
-                move.from_row, move.from_col,
-                move.to_row, move.to_col);
+    log_message("Move: from (%d,%d) to (%d,%d)", move.from_row, move.from_col, move.to_row, move.to_col);
 }

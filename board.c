@@ -72,15 +72,6 @@ int move_count = 0;
 int castling_rights = 0;
 int en_passant_sq = -1;
 
-/* Allocate and return a heap-allocated copy of the current global board and player.
- * Caller is responsible for free()'ing the returned memory block for the board
- * and the player pointer. */
-/* copy_board and copy_current_player removed; use board_copy_to_globals/
- * board_from_globals or pass Board* explicitly instead. */
-
-/* Set the active pointers to point to the provided buffer (or NULL to reset to globals) */
-/* set_active_board removed. */
-
 /* Initialize the board to starting position */
 void init_board(void)
 {
@@ -123,8 +114,6 @@ void init_board(void)
     move_count = 0;
     castling_rights = 1 | 2 | 4 | 8; /* All castling rights available in start pos */
     en_passant_sq = -1;
-
-    /* No indirection to initialize; globals are primary by default. */
 }
 
 /* Initialize a Board struct to the starting position (does not touch globals) */
@@ -341,6 +330,7 @@ void board_copy(Board *dst, const Board *src)
     for (int r = 0; r < BOARD_SIZE; r++)
         for (int c = 0; c < BOARD_SIZE; c++)
             dst->squares[r][c] = src->squares[r][c];
+
     dst->current_player = src->current_player;
     dst->castling_rights = src->castling_rights;
     dst->en_passant_sq = src->en_passant_sq;
@@ -356,6 +346,7 @@ void board_from_globals(Board *dst)
     for (int r = 0; r < BOARD_SIZE; r++)
         for (int c = 0; c < BOARD_SIZE; c++)
             dst->squares[r][c] = board[r][c];
+
     dst->current_player = current_player;
     dst->castling_rights = castling_rights;
     dst->en_passant_sq = en_passant_sq;
@@ -363,21 +354,11 @@ void board_from_globals(Board *dst)
     dst->fullmove_number = 1;
 }
 
-/* Helper to set active pointers from a Board existed here; removed to avoid an
- * unused static function. Pointer indirection remains available via
- * set_active_board() for legacy code that needs to point `board_ptr` at an
- * external buffer. */
-
 /* Forward declarations for Board-local move helpers so callers above can reference them. */
 static void do_make_move_on(Board *b, Move *move);
 static void do_unmake_move_on(Board *b, Move *move);
 
-/* Canonical Board-aware make/unmake that operate on a provided Board object.
- * For now these functions temporarily switch the active pointers to the
- * provided Board, call the existing global make_move/unmake_move logic, then
- * copy back any special state into the Board structure. This keeps behavior
- * identical while we incrementally migrate internals.
- */
+/* Make a move on a specific Board instance */
 void board_make_move(Board *b, Move *move)
 {
     /* New implementation forwards to the Board-local helper to avoid
@@ -388,6 +369,7 @@ void board_make_move(Board *b, Move *move)
     do_make_move_on(b, move);
 }
 
+/* Unmake a move on a specific Board instance */
 void board_unmake_move(Board *b, Move *move)
 {
     if (!b || !move)
