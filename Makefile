@@ -14,7 +14,7 @@ OBJECTS = $(SOURCES:.c=.o)
 $(TARGET): $(OBJECTS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
 
-UNIT_SOURCES = tests/legal_tests.c tests/extended_tests.c tests/precise_tests.c tests/extra_precise_tests.c tests/board_tests.c tests/make_unmake_tests.c
+UNIT_SOURCES = tests/legal_tests.c tests/extended_tests.c tests/precise_tests.c tests/extra_precise_tests.c tests/board_tests.c tests/make_unmake_tests.c tests/board_copy_to_globals_test.c
 UNIT_OBJECTS = $(UNIT_SOURCES:.c=.o)
 
 unit_tests: $(SOURCES) $(UNIT_SOURCES)

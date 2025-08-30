@@ -125,8 +125,6 @@ int is_square_attacked(int row, int col, int by_color);
 int find_king_position(int color, int *row, int *col);
 
 /* Thread-local board helpers */
-int (*copy_board(void))[BOARD_SIZE];
-int *copy_current_player(void);
-void set_active_board(int (*bptr)[BOARD_SIZE], int *player_ptr);
+/* Deprecated allocation helpers removed. Use Board APIs instead. */
 
 #endif

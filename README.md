@@ -17,6 +17,47 @@ Quick build
 make
 ```
 
+---
+
+Migration example (expanded)
+
+Before (global-dependent):
+
+```c
+/* prints piece on e4 by reading globals */
+void dump_e4_global(void) {
+	int p = board[4][4];
+	printf("e4 = %d\n", p);
+}
+```
+
+After (Board-centric):
+
+```c
+/* prints piece on e4 from supplied Board; does not touch globals */
+void dump_e4_board(const Board *b) {
+	int p = b->squares[4][4];
+	printf("e4 = %d\n", p);
+}
+```
+
+Call from legacy code that still uses globals:
+
+```c
+Board tmp;
+board_from_globals(&tmp);    /* capture current global state */
+dump_e4_board(&tmp);        /* call Board-aware API */
+board_copy_to_globals(&tmp);/* sync back if needed */
+```
+
+Quick compile & run (from repo root):
+
+```sh
+make
+./pokey   # or run `make test` to run the unit tests
+```
+
+
 Running the engine
 
 ```sh

@@ -75,42 +75,11 @@ int en_passant_sq = -1;
 /* Allocate and return a heap-allocated copy of the current global board and player.
  * Caller is responsible for free()'ing the returned memory block for the board
  * and the player pointer. */
-int (*copy_board(void))[BOARD_SIZE]
-{
-    int (*bcopy)[BOARD_SIZE] = malloc(sizeof(int[BOARD_SIZE][BOARD_SIZE]));
-    if (!bcopy)
-        return NULL;
-    for (int r = 0; r < BOARD_SIZE; r++)
-    {
-        for (int c = 0; c < BOARD_SIZE; c++)
-        {
-            bcopy[r][c] = board[r][c];
-        }
-    }
-    return bcopy;
-}
-
-/* Allocate and return a heap-allocated copy of the current player.
- * Caller is responsible for free()'ing the returned pointer. */
-int *copy_current_player(void)
-{
-    int *p = malloc(sizeof(int));
-    if (!p)
-        return NULL;
-    *p = current_player;
-    return p;
-}
+/* copy_board and copy_current_player removed; use board_copy_to_globals/
+ * board_from_globals or pass Board* explicitly instead. */
 
 /* Set the active pointers to point to the provided buffer (or NULL to reset to globals) */
-/* Legacy set_active_board removed. Use Board APIs and pass Board* explicitly. */
-void set_active_board(int (*bptr)[BOARD_SIZE], int *player_ptr)
-{
-    /* No-op: global indirection was removed. This stub keeps linkage stable
-     * for code that still calls set_active_board(NULL,NULL) from init paths.
-     */
-    (void)bptr;
-    (void)player_ptr;
-}
+/* set_active_board removed. */
 
 /* Initialize the board to starting position */
 void init_board(void)
@@ -155,8 +124,7 @@ void init_board(void)
     castling_rights = 1 | 2 | 4 | 8; /* All castling rights available in start pos */
     en_passant_sq = -1;
 
-    /* Ensure indirect pointers point to the primary globals by default */
-    set_active_board(NULL, NULL);
+    /* No indirection to initialize; globals are primary by default. */
 }
 
 /* Initialize a Board struct to the starting position (does not touch globals) */
