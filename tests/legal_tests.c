@@ -1,23 +1,21 @@
 /* Legal move generation tests for castling scenarios */
-#include <stdio.h>
-#include <string.h>
 #include "board.h"
 #include "movegen.h"
+#include <stdio.h>
+#include <string.h>
 
-static int has_move(MoveList *ml, int fr, int fc, int tr, int tc)
-{
-  for (int i = 0; i < ml->count; i++)
-  {
+static int has_move(MoveList *ml, int fr, int fc, int tr, int tc) {
+  for (int i = 0; i < ml->count; i++) {
     Move m = ml->moves[i];
-    if (m.from_row == fr && m.from_col == fc && m.to_row == tr && m.to_col == tc)
+    if (m.from_row == fr && m.from_col == fc && m.to_row == tr &&
+        m.to_col == tc)
       return 1;
   }
   return 0;
 }
 
 /* Run the castling-related tests and return number of failures. */
-int run_legal_tests(void)
-{
+int run_legal_tests(void) {
   int failures = 0;
   MoveList ml;
 
@@ -26,15 +24,13 @@ int run_legal_tests(void)
   generate_moves(&ml);
   if (has_move(&ml, 7, 4, 7, 6))
     printf("PASS: white can castle king-side (e1g1)\n");
-  else
-  {
+  else {
     printf("FAIL: white can castle king-side (e1g1)\n");
     failures++;
   }
   if (has_move(&ml, 7, 4, 7, 2))
     printf("PASS: white can castle queen-side (e1c1)\n");
-  else
-  {
+  else {
     printf("FAIL: white can castle queen-side (e1c1)\n");
     failures++;
   }
@@ -44,8 +40,7 @@ int run_legal_tests(void)
   generate_moves(&ml);
   if (!has_move(&ml, 7, 4, 7, 6))
     printf("PASS: white cannot castle king-side when path attacked\n");
-  else
-  {
+  else {
     printf("FAIL: white cannot castle king-side when path attacked\n");
     failures++;
   }

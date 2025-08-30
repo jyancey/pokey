@@ -1,11 +1,10 @@
 /* Extra precise tests for move generation and board state handling */
-#include <stdio.h>
 #include "board.h"
 #include "movegen.h"
+#include <stdio.h>
 
 /* Helpers used by tests */
-static int move_captures_own(Move m)
-{
+static int move_captures_own(Move m) {
   if (m.captured_piece == EMPTY)
     return 0;
   int moving_color = is_white_piece(m.piece) ? WHITE : BLACK;
@@ -13,18 +12,16 @@ static int move_captures_own(Move m)
           (moving_color == BLACK && is_black_piece(m.captured_piece)));
 }
 
-static int king_moves_into_attacked_square_for_fen(const char *fen)
-{
+static int king_moves_into_attacked_square_for_fen(const char *fen) {
   MoveList ml;
   load_fen(fen);
   generate_moves(&ml);
-  for (int i = 0; i < ml.count; i++)
-  {
+  for (int i = 0; i < ml.count; i++) {
     Move m = ml.moves[i];
-    if (get_piece_type(m.piece) == KING)
-    {
+    if (get_piece_type(m.piece) == KING) {
       int tr = m.to_row, tc = m.to_col;
-      /* After simulating the king move it's opponent to move; check if the king square is attacked by opponent */
+      /* After simulating the king move it's opponent to move; check if the king
+       * square is attacked by opponent */
       /* Simulate move on a temporary Board to avoid touching globals */
       Board tmp;
       board_from_globals(&tmp);
@@ -38,8 +35,7 @@ static int king_moves_into_attacked_square_for_fen(const char *fen)
   return 0;
 }
 
-int run_extra_precise_tests(void)
-{
+int run_extra_precise_tests(void) {
   int failures = 0;
   MoveList ml;
 
@@ -47,8 +43,7 @@ int run_extra_precise_tests(void)
   load_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
   generate_moves(&ml);
   for (int i = 0; i < ml.count; i++)
-    if (move_captures_own(ml.moves[i]))
-    {
+    if (move_captures_own(ml.moves[i])) {
       printf("FAIL: own-capture found in starting position\n");
       failures++;
       break;
@@ -60,19 +55,16 @@ int run_extra_precise_tests(void)
   load_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
   generate_moves(&ml);
   int bad = 0;
-  for (int i = 0; i < ml.count; i++)
-  {
+  for (int i = 0; i < ml.count; i++) {
     Move m = ml.moves[i];
-    if (m.from_row == m.to_row && m.from_col == m.to_col)
-    {
+    if (m.from_row == m.to_row && m.from_col == m.to_col) {
       bad = 1;
       break;
     }
   }
   if (!bad)
     printf("PASS: no null moves in starting position\n");
-  else
-  {
+  else {
     printf("FAIL: null move detected\n");
     failures++;
   }
@@ -81,16 +73,14 @@ int run_extra_precise_tests(void)
   load_fen("4k3/7P/8/8/8/8/8/4K3 w - - 0 1");
   generate_moves(&ml);
   int had_promo = 0;
-  for (int i = 0; i < ml.count; i++)
-  {
+  for (int i = 0; i < ml.count; i++) {
     Move m = ml.moves[i];
     if (m.promotion != 0 && m.to_row == 0)
       had_promo = 1;
   }
   if (had_promo)
     printf("PASS: h-pawn promotions generated\n");
-  else
-  {
+  else {
     printf("FAIL: h-pawn promotions missing\n");
     failures++;
   }
@@ -99,41 +89,43 @@ int run_extra_precise_tests(void)
   load_fen("r7/1P6/8/8/8/8/8/4K3 w - - 0 1");
   generate_moves(&ml);
   int had_promocap = 0;
-  for (int i = 0; i < ml.count; i++)
-  {
+  for (int i = 0; i < ml.count; i++) {
     Move m = ml.moves[i];
-    if (m.promotion != 0 && m.from_row == 1 && m.from_col == 1 && m.to_row == 0 && m.to_col == 0)
+    if (m.promotion != 0 && m.from_row == 1 && m.from_col == 1 &&
+        m.to_row == 0 && m.to_col == 0)
       had_promocap = 1;
   }
   if (had_promocap)
     printf("PASS: promotion-capture recorded\n");
-  else
-  {
+  else {
     printf("FAIL: promotion-capture missing\n");
     failures++;
   }
 
-  /* 5) En-passant captures must have captured_piece set to pawn and to-square equal ep target (using earlier ep smoke FEN) */
+  /* 5) En-passant captures must have captured_piece set to pawn and to-square
+   * equal ep target (using earlier ep smoke FEN) */
   load_fen("3r4/8/8/3pP3/8/8/3K4 w - d6 0 1");
   generate_moves(&ml);
   int had_ep = 0;
-  for (int i = 0; i < ml.count; i++)
-  {
+  for (int i = 0; i < ml.count; i++) {
     Move m = ml.moves[i];
-    if (m.to_row == 2 && m.to_col == 3 && m.captured_piece != EMPTY && get_piece_type(m.captured_piece) == PAWN)
+    if (m.to_row == 2 && m.to_col == 3 && m.captured_piece != EMPTY &&
+        get_piece_type(m.captured_piece) == PAWN)
       had_ep = 1;
   }
   if (had_ep)
     printf("PASS: en-passant candidate recorded with captured pawn\n");
-  else
-  {
+  else {
     printf("FAIL: en-passant candidate missing or malformed\n");
     failures++;
   }
 
-  /* 6) Checkmate detection (scholar's mate position - black to move and in mate) */
-  /* Verified scholar's mate final position after 1.e4 e5 2.Bc4 Nc6 3.Qh5 Nf6 4.Qxf7# */
-  load_fen("r1bqkbnr/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4");
+  /* 6) Checkmate detection (scholar's mate position - black to move and in
+   * mate) */
+  /* Verified scholar's mate final position after 1.e4 e5 2.Bc4 Nc6 3.Qh5
+   * Nf6 4.Qxf7# */
+  load_fen(
+      "r1bqkbnr/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4");
   generate_moves(&ml);
   int king_r, king_c;
   /* Use a Board copy instead of touching board_ptr directly */
@@ -145,9 +137,9 @@ int run_extra_precise_tests(void)
     in_check = is_square_attacked_board(&g, king_r, king_c, WHITE);
   if (ml.count == 0 && in_check)
     printf("PASS: scholar mate detected as checkmate\n");
-  else
-  {
-    printf("FAIL: scholar mate not detected (moves=%d in_check=%d)\n", ml.count, in_check);
+  else {
+    printf("FAIL: scholar mate not detected (moves=%d in_check=%d)\n", ml.count,
+           in_check);
     failures++;
   }
 
@@ -161,9 +153,9 @@ int run_extra_precise_tests(void)
     black_in_check = is_square_attacked_board(&g, king_r, king_c, WHITE);
   if (ml.count == 0 && !black_in_check)
     printf("PASS: stalemate detected\n");
-  else
-  {
-    printf("FAIL: stalemate not detected (moves=%d in_check=%d)\n", ml.count, black_in_check);
+  else {
+    printf("FAIL: stalemate not detected (moves=%d in_check=%d)\n", ml.count,
+           black_in_check);
     failures++;
   }
 
@@ -171,8 +163,7 @@ int run_extra_precise_tests(void)
   load_fen("8/8/8/8/8/8/5r2/4K3 w - - 0 1");
   if (!king_moves_into_attacked_square_for_fen("8/8/8/8/8/8/5r2/4K3 w - - 0 1"))
     printf("PASS: king moves avoid attacked squares\n");
-  else
-  {
+  else {
     printf("FAIL: king moves to attacked squares detected\n");
     failures++;
   }

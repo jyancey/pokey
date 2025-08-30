@@ -29,33 +29,32 @@
 #define BLACK_KING (KING | BLACK)
 
 /* Castling rights bit masks */
-#define CASTLE_WHITE_KING  1 /* white king-side */
+#define CASTLE_WHITE_KING 1  /* white king-side */
 #define CASTLE_WHITE_QUEEN 2 /* white queen-side */
-#define CASTLE_BLACK_KING  4 /* black king-side */
+#define CASTLE_BLACK_KING 4  /* black king-side */
 #define CASTLE_BLACK_QUEEN 8 /* black queen-side */
 
 /* En-passant sentinel */
 #define EP_NONE (-1)
 
 typedef struct Board {
-    int squares[BOARD_SIZE][BOARD_SIZE];
-    int current_player;
-    int castling_rights;
-    int en_passant_sq;
-    int halfmove_clock;
-    int fullmove_number;
+  int squares[BOARD_SIZE][BOARD_SIZE];
+  int current_player;
+  int castling_rights;
+  int en_passant_sq;
+  int halfmove_clock;
+  int fullmove_number;
 } Board;
 
-typedef struct
-{
-    int from_row, from_col;
-    int to_row, to_col;
-    int piece;
-    int captured_piece;
-    int promotion;
-    /* Previous state for undo: castling rights and en-passant square */
-    int prev_castling_rights;
-    int prev_en_passant_sq;
+typedef struct {
+  int from_row, from_col;
+  int to_row, to_col;
+  int piece;
+  int captured_piece;
+  int promotion;
+  /* Previous state for undo: castling rights and en-passant square */
+  int prev_castling_rights;
+  int prev_en_passant_sq;
 } Move;
 
 extern int board[BOARD_SIZE][BOARD_SIZE];
@@ -71,7 +70,6 @@ void board_from_globals(Board *dst);
 void board_make_move(Board *b, Move *move);
 void board_unmake_move(Board *b, Move *move);
 
-void init_board(void);
 void load_fen(const char *fen);
 void print_board(void);
 void board_copy_to_globals(const Board *b);

@@ -1,52 +1,46 @@
-#include <stdio.h>
 #include "board.h"
 #include "movegen.h"
+#include <stdio.h>
 
-const char *piece_char(int p)
-{
-    if (p == EMPTY)
-        return ".";
-    switch (get_piece_type(p))
-    {
-    case PAWN:
-        return "P";
-    case KNIGHT:
-        return "N";
-    case BISHOP:
-        return "B";
-    case ROOK:
-        return "R";
-    case QUEEN:
-        return "Q";
-    case KING:
-        return "K";
-    }
-    return "?";
+const char *piece_char(int p) {
+  if (p == EMPTY)
+    return ".";
+  switch (get_piece_type(p)) {
+  case PAWN:
+    return "P";
+  case KNIGHT:
+    return "N";
+  case BISHOP:
+    return "B";
+  case ROOK:
+    return "R";
+  case QUEEN:
+    return "Q";
+  case KING:
+    return "K";
+  }
+  return "?";
 }
 
-void print_moves_for_fen(const char *fen)
-{
-    MoveList ml;
-    load_fen(fen);
-    generate_moves(&ml);
-    printf("FEN: %s\n", fen);
-    printf("Generated %d moves:\n", ml.count);
-    for (int i = 0; i < ml.count; i++)
-    {
-        Move m = ml.moves[i];
-        printf("%d: %c%d -> %c%d  promo=%d captured=%s\n", i,
-               'a' + m.from_col, 8 - m.from_row,
-               'a' + m.to_col, 8 - m.to_row,
-               m.promotion, m.captured_piece == EMPTY ? "." : piece_char(m.captured_piece));
-    }
-    printf("\n");
+void print_moves_for_fen(const char *fen) {
+  MoveList ml;
+  load_fen(fen);
+  generate_moves(&ml);
+  printf("FEN: %s\n", fen);
+  printf("Generated %d moves:\n", ml.count);
+  for (int i = 0; i < ml.count; i++) {
+    Move m = ml.moves[i];
+    printf("%d: %c%d -> %c%d  promo=%d captured=%s\n", i, 'a' + m.from_col,
+           8 - m.from_row, 'a' + m.to_col, 8 - m.to_row, m.promotion,
+           m.captured_piece == EMPTY ? "." : piece_char(m.captured_piece));
+  }
+  printf("\n");
 }
 
-int main(void)
-{
-    print_moves_for_fen("3r4/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
-    print_moves_for_fen("4r3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
-    print_moves_for_fen("r7/P7/8/8/8/8/8/4K3 w - - 0 1");
-    print_moves_for_fen("4r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
-    return 0;
+int main(void) {
+  print_moves_for_fen("3r4/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
+  print_moves_for_fen("4r3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
+  print_moves_for_fen("r7/P7/8/8/8/8/8/4K3 w - - 0 1");
+  print_moves_for_fen("4r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
+  return 0;
 }
