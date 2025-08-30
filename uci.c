@@ -268,14 +268,20 @@ void handle_position(const char *command)
                 }
             }
 
+            /* Read current globals into a Board and construct the move from it */
+            Board cur;
+            board_from_globals(&cur);
+
             Move move = {
                 .from_row = from_row, .from_col = from_col, .to_row = to_row, .to_col = to_col,
-                .piece = BOARD(from_row, from_col), .captured_piece = BOARD(to_row, to_col), .promotion = promotion_piece_type,
-                .prev_castling_rights = castling_rights, .prev_en_passant_sq = en_passant_sq};
+                .piece = cur.squares[from_row][from_col], .captured_piece = cur.squares[to_row][to_col], .promotion = promotion_piece_type,
+                .prev_castling_rights = cur.castling_rights, .prev_en_passant_sq = cur.en_passant_sq};
 
-            /* Apply the move to a temporary Board reflecting the globals, then copy back */
+            /* Apply the move to a temporary Board copy and then copy the updated
+             * state back into the global arrays so the rest of the program sees
+             * the move. */
             Board tmp;
-            board_from_globals(&tmp);
+            board_copy(&tmp, &cur);
             board_make_move(&tmp, &move);
             for (int r = 0; r < BOARD_SIZE; r++)
                 for (int c = 0; c < BOARD_SIZE; c++)

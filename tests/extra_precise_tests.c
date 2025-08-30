@@ -136,10 +136,13 @@ int run_extra_precise_tests(void)
   load_fen("r1bqkbnr/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4");
   generate_moves(&ml);
   int king_r, king_c;
-  int found = find_king_position_board((Board *)board_ptr, BLACK, &king_r, &king_c);
+  /* Use a Board copy instead of touching board_ptr directly */
+  Board g;
+  board_from_globals(&g);
+  int found = find_king_position_board(&g, BLACK, &king_r, &king_c);
   int in_check = 0;
   if (found)
-    in_check = is_square_attacked_board((Board *)board_ptr, king_r, king_c, WHITE);
+    in_check = is_square_attacked_board(&g, king_r, king_c, WHITE);
   if (ml.count == 0 && in_check)
     printf("PASS: scholar mate detected as checkmate\n");
   else
@@ -151,10 +154,11 @@ int run_extra_precise_tests(void)
   /* 7) Stalemate detection (known stalemate) */
   load_fen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
   generate_moves(&ml);
-  found = find_king_position_board((Board *)board_ptr, BLACK, &king_r, &king_c);
+  board_from_globals(&g);
+  found = find_king_position_board(&g, BLACK, &king_r, &king_c);
   int black_in_check = 0;
   if (found)
-    black_in_check = is_square_attacked_board((Board *)board_ptr, king_r, king_c, WHITE);
+    black_in_check = is_square_attacked_board(&g, king_r, king_c, WHITE);
   if (ml.count == 0 && !black_in_check)
     printf("PASS: stalemate detected\n");
   else
