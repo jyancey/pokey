@@ -774,63 +774,61 @@ void unmake_move(Move *move)
 /* Simple evaluation function */
 int evaluate_position(void)
 {
-    int score = 0;
+    /* Wrapper: evaluate the active board via evaluate_board */
+    return evaluate_board((const Board *)board_ptr);
+}
 
+/* Board-aware evaluation: compute score from the perspective of b->current_player */
+int evaluate_board(const Board *b)
+{
+    if (!b)
+        return 0;
+    int score = 0;
     for (int r = 0; r < BOARD_SIZE; r++)
     {
         for (int c = 0; c < BOARD_SIZE; c++)
         {
-            int piece = BOARD(r, c);
-            if (piece != EMPTY)
+            int piece = b->squares[r][c];
+            if (piece == EMPTY)
+                continue;
+            int piece_value = 0;
+            int pst_value = 0;
+            int square_index = r * 8 + c;
+            switch (get_piece_type(piece))
             {
-                int piece_value = 0;
-                int pst_value = 0;
-                int square_index = r * 8 + c;
-
-                switch (get_piece_type(piece))
-                {
-                case PAWN:
-                    piece_value = 100;
-                    pst_value = pawn_pst[is_white_piece(piece) ? square_index : 63 - square_index];
-                    break;
-                case KNIGHT:
-                    piece_value = 320;
-                    pst_value = knight_pst[is_white_piece(piece) ? square_index : 63 - square_index];
-                    break;
-                case BISHOP:
-                    piece_value = 330;
-                    pst_value = bishop_pst[is_white_piece(piece) ? square_index : 63 - square_index];
-                    break;
-                case ROOK:
-                    piece_value = 500;
-                    pst_value = rook_pst[is_white_piece(piece) ? square_index : 63 - square_index];
-                    break;
-                case QUEEN:
-                    piece_value = 900;
-                    pst_value = queen_pst[is_white_piece(piece) ? square_index : 63 - square_index];
-                    break;
-                case KING:
-                    piece_value = 20000;
-                    pst_value = king_pst[is_white_piece(piece) ? square_index : 63 - square_index];
-                    break;
-                }
-
-                if (is_white_piece(piece))
-                {
-                    score += piece_value + pst_value;
-                }
-                else
-                {
-                    score -= (piece_value + pst_value);
-                }
+            case PAWN:
+                piece_value = 100;
+                pst_value = pawn_pst[is_white_piece(piece) ? square_index : 63 - square_index];
+                break;
+            case KNIGHT:
+                piece_value = 320;
+                pst_value = knight_pst[is_white_piece(piece) ? square_index : 63 - square_index];
+                break;
+            case BISHOP:
+                piece_value = 330;
+                pst_value = bishop_pst[is_white_piece(piece) ? square_index : 63 - square_index];
+                break;
+            case ROOK:
+                piece_value = 500;
+                pst_value = rook_pst[is_white_piece(piece) ? square_index : 63 - square_index];
+                break;
+            case QUEEN:
+                piece_value = 900;
+                pst_value = queen_pst[is_white_piece(piece) ? square_index : 63 - square_index];
+                break;
+            case KING:
+                piece_value = 20000;
+                pst_value = king_pst[is_white_piece(piece) ? square_index : 63 - square_index];
+                break;
             }
+
+            if (is_white_piece(piece))
+                score += piece_value + pst_value;
+            else
+                score -= (piece_value + pst_value);
         }
     }
-
-    /* Return score from the perspective of the current player.
-     * A positive score is always good for the side to move.
-     */
-    int perspective = (CURRENT_PLAYER == WHITE) ? 1 : -1;
+    int perspective = (b->current_player == WHITE) ? 1 : -1;
     return score * perspective;
 }
 

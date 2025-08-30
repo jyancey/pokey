@@ -28,8 +28,8 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta)
     /* Base case: evaluate position */
     if (depth == 0)
     {
-        /* The evaluation function now returns a score from the current player's perspective */
-        result.score = evaluate_position();
+        /* Evaluate the provided Board directly */
+        result.score = evaluate_board(b);
         return result;
     }
 
@@ -37,10 +37,7 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta)
     extern volatile int stop_search;
     if (stop_search)
     {
-        /* Ensure active board is set so evaluation uses the correct position */
-        set_active_board((int (*)[BOARD_SIZE])b->squares, &b->current_player);
-        result.score = evaluate_position();
-        set_active_board(NULL, NULL);
+        result.score = evaluate_board(b);
         return result;
     }
 
@@ -85,9 +82,8 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta)
         if (stop_search)
         {
             /* Return a conservative evaluation so the caller can pick a move */
-            result.score = max_eval == INT_MIN ? evaluate_position() : max_eval;
+            result.score = max_eval == INT_MIN ? evaluate_board(b) : max_eval;
             result.best_move = best_move;
-            set_active_board(NULL, NULL);
             return result;
         }
 

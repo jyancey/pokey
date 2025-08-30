@@ -106,6 +106,7 @@ void make_move(Move *move);
 void unmake_move(Move *move);
 void sprint_board(char *buffer, size_t buffer_size);
 int evaluate_position(void);
+int evaluate_board(const Board *b);
 int is_valid_position(int row, int col);
 int is_empty(int row, int col);
 int get_piece_color(int piece);

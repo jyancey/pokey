@@ -36,37 +36,20 @@ static void use_engine_options(void)
 typedef struct
 {
     int depth;
+    Board *board_copy;
 } SearchParams;
 
 /* Thread function that runs the search and prints bestmove */
 static void *search_thread_func(void *arg)
 {
     SearchParams params = *(SearchParams *)arg;
+    Board *thread_board_ptr = params.board_copy;
     free(arg);
-
-    /* Capture the active board pointers that were set up before thread creation. */
-    extern int (*board_ptr)[BOARD_SIZE];
-    extern int *current_player_ptr;
-    int (*thread_board)[BOARD_SIZE] = board_ptr;
-    int *thread_player = current_player_ptr;
 
     log_message("Search thread started (depth=%d)", params.depth);
 
-    /* Construct a Board struct that corresponds to the thread-local active pointers */
-    Board thread_board_struct;
-    /* If set_active_board was used to point at a heap copy, board_ptr points to that copy.
-     * We will copy the current active pointer contents into a Board struct and pass it to the search.
-     */
-    for (int r = 0; r < BOARD_SIZE; r++)
-        for (int c = 0; c < BOARD_SIZE; c++)
-            thread_board_struct.squares[r][c] = board_ptr[r][c];
-    thread_board_struct.current_player = *current_player_ptr;
-    thread_board_struct.castling_rights = castling_rights;
-    thread_board_struct.en_passant_sq = en_passant_sq;
-    thread_board_struct.halfmove_clock = 0;
-    thread_board_struct.fullmove_number = 1;
-
-    Move best_move = find_best_move(&thread_board_struct, params.depth);
+    /* thread_board_ptr is a heap-allocated Board belonging to this thread. Pass it directly. */
+    Move best_move = find_best_move(thread_board_ptr, params.depth);
 
     if (!stop_search)
     {
@@ -104,13 +87,9 @@ static void *search_thread_func(void *arg)
         log_message("Search thread ended due to stop request");
     }
 
-    /* Restore the active board pointers to the global board and free thread-local copies */
-    set_active_board(NULL, NULL);
-    if (thread_board && thread_board != board)
-        free(thread_board);
-    if (thread_player && thread_player != &current_player)
-        free(thread_player);
-
+    /* Free the heap-allocated Board owned by this thread */
+    if (thread_board_ptr)
+        free(thread_board_ptr);
     search_active = 0;
     stop_search = 0;
     return NULL;
@@ -290,9 +269,20 @@ void handle_position(const char *command)
             }
 
             Move move = {
-                .from_row = from_row, .from_col = from_col, .to_row = to_row, .to_col = to_col, .piece = BOARD(from_row, from_col), .captured_piece = BOARD(to_row, to_col), .promotion = promotion_piece_type, .prev_castling_rights = castling_rights, .prev_en_passant_sq = en_passant_sq};
+                .from_row = from_row, .from_col = from_col, .to_row = to_row, .to_col = to_col,
+                .piece = BOARD(from_row, from_col), .captured_piece = BOARD(to_row, to_col), .promotion = promotion_piece_type,
+                .prev_castling_rights = castling_rights, .prev_en_passant_sq = en_passant_sq};
 
-            make_move(&move);
+            /* Apply the move to a temporary Board reflecting the globals, then copy back */
+            Board tmp;
+            board_from_globals(&tmp);
+            board_make_move(&tmp, &move);
+            for (int r = 0; r < BOARD_SIZE; r++)
+                for (int c = 0; c < BOARD_SIZE; c++)
+                    board[r][c] = tmp.squares[r][c];
+            current_player = tmp.current_player;
+            castling_rights = tmp.castling_rights;
+            en_passant_sq = tmp.en_passant_sq;
             move_token = strtok(NULL, " \t\n");
         }
         log_board_state();
@@ -331,33 +321,31 @@ void handle_go(const char *command)
 
     log_message("Starting search (background) with depth %d", depth);
 
-    /* Make thread-local copies of the board and current player and point active
-     * macros to these copies for the duration of the search. */
-    int (*board_copy)[BOARD_SIZE] = copy_board();
-    int *player_copy = copy_current_player();
-    if (!board_copy || !player_copy)
+    /* Allocate a heap Board copy and populate it from globals; the thread will own it */
+    Board *thread_board = malloc(sizeof(Board));
+    if (!thread_board)
     {
-        log_message("Failed to allocate board copy for search thread");
+        log_message("Failed to allocate Board for search thread");
         search_active = 0;
-        free(board_copy);
-        free(player_copy);
         return;
     }
-
-    /* Set active pointers to the copies so the search thread operates on them. */
-    set_active_board(board_copy, player_copy);
+    board_from_globals(thread_board);
 
     SearchParams *params = malloc(sizeof(SearchParams));
+    if (!params)
+    {
+        free(thread_board);
+        search_active = 0;
+        return;
+    }
     params->depth = depth;
+    params->board_copy = thread_board;
     if (pthread_create(&search_thread, NULL, search_thread_func, params) != 0)
     {
         log_message("Failed to create search thread");
         search_active = 0;
         free(params);
-        /* Restore active pointers to globals and free copies */
-        set_active_board(NULL, NULL);
-        free(board_copy);
-        free(player_copy);
+        free(thread_board);
     }
 }
 

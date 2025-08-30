@@ -2,7 +2,7 @@
 #include <string.h>
 #include "board.h"
 
-int main(void)
+int run_board_tests(void)
 {
     Board b;
     const char *startfen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
