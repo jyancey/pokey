@@ -41,12 +41,9 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta)
         return result;
     }
 
-    /* Ensure active pointers point to this Board for helpers and evaluation */
-    set_active_board((int (*)[BOARD_SIZE])b->squares, &b->current_player);
-
-    /* Generate moves using the active board */
+    /* Generate moves for this board using board-aware generator */
     MoveList move_list;
-    generate_moves(&move_list);
+    generate_moves_board(b, &move_list);
     /* Account for the node we just entered */
     extern volatile long nodes_searched;
     nodes_searched++;
@@ -68,7 +65,6 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta)
             /* Stalemate */
             result.score = 0;
         }
-    set_active_board(NULL, NULL);
     return result;
     }
 
@@ -128,7 +124,6 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta)
             }
         }
     }
-    set_active_board(NULL, NULL);
     return result;
 }
 
