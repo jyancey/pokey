@@ -89,15 +89,9 @@ extern int castling_rights;
 /* En-passant target square encoded as row*8 + col, or -1 if none */
 extern int en_passant_sq;
 
-/* Indirectable board and player pointers to allow thread-local board copies. */
-extern int (*board_ptr)[BOARD_SIZE];
-extern int *current_player_ptr;
-
-/* Access macros used throughout the codebase. Use these instead of direct
- * references to the global arrays when reading/writing the active board.
- */
-#define BOARD(r, c) (board_ptr[(r)][(c)])
-#define CURRENT_PLAYER (*(current_player_ptr))
+/* Legacy pointer indirection removed. Code should use `Board` and the
+ * Board-aware APIs (`board_make_move`, `board_unmake_move`, etc.). Global
+ * arrays `board` and `current_player` remain for simple callers. */
 
 void init_board(void);
 void load_fen(const char *fen);

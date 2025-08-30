@@ -72,11 +72,6 @@ int move_count = 0;
 int castling_rights = 0;
 int en_passant_sq = -1;
 
-/* Pointer indirection so we can point to either the global board or a thread-local
- * board copy. By default these point to the globals above. */
-int (*board_ptr)[BOARD_SIZE] = board;
-int *current_player_ptr = &current_player;
-
 /* Allocate and return a heap-allocated copy of the current global board and player.
  * Caller is responsible for free()'ing the returned memory block for the board
  * and the player pointer. */
@@ -107,16 +102,14 @@ int *copy_current_player(void)
 }
 
 /* Set the active pointers to point to the provided buffer (or NULL to reset to globals) */
+/* Legacy set_active_board removed. Use Board APIs and pass Board* explicitly. */
 void set_active_board(int (*bptr)[BOARD_SIZE], int *player_ptr)
 {
-    if (bptr)
-        board_ptr = bptr;
-    else
-        board_ptr = board;
-    if (player_ptr)
-        current_player_ptr = player_ptr;
-    else
-        current_player_ptr = &current_player;
+    /* No-op: global indirection was removed. This stub keeps linkage stable
+     * for code that still calls set_active_board(NULL,NULL) from init paths.
+     */
+    (void)bptr;
+    (void)player_ptr;
 }
 
 /* Initialize the board to starting position */
@@ -777,8 +770,10 @@ void board_copy_to_globals(const Board *b)
 /* Simple evaluation function */
 int evaluate_position(void)
 {
-    /* Wrapper: evaluate the active board via evaluate_board */
-    return evaluate_board((const Board *)board_ptr);
+    /* Wrapper: evaluate the global board via evaluate_board */
+    Board tmp;
+    board_from_globals(&tmp);
+    return evaluate_board(&tmp);
 }
 
 /* Board-aware evaluation: compute score from the perspective of b->current_player */
@@ -851,7 +846,7 @@ void sprint_board(char *buffer, size_t buffer_size)
         {
             if (p >= end)
                 break;
-            int piece = BOARD(i, j);
+            int piece = board[i][j];
             if (piece == EMPTY)
             {
                 p += snprintf(p, end > p ? end - p : 0, ". ");
@@ -901,7 +896,7 @@ int is_valid_position(int row, int col)
 
 int is_empty(int row, int col)
 {
-    return (BOARD(row, col) == EMPTY);
+    return (board[row][col] == EMPTY);
 }
 
 int get_piece_color(int piece)
@@ -1051,10 +1046,14 @@ int find_king_position_board(const Board *b, int color, int *row, int *col)
 /* Backwards-compatible wrappers that use the active/global board */
 int is_square_attacked(int row, int col, int by_color)
 {
-    return is_square_attacked_board((Board *)board_ptr, row, col, by_color);
+    Board tmp;
+    board_from_globals(&tmp);
+    return is_square_attacked_board(&tmp, row, col, by_color);
 }
 
 int find_king_position(int color, int *row, int *col)
 {
-    return find_king_position_board((Board *)board_ptr, color, row, col);
+    Board tmp;
+    board_from_globals(&tmp);
+    return find_king_position_board(&tmp, color, row, col);
 }
