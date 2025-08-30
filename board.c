@@ -375,6 +375,10 @@ static void set_active_board_from_Board(Board *b)
     }
 }
 
+/* Forward declarations for Board-local move helpers so callers above can reference them. */
+static void do_make_move_on(Board *b, Move *move);
+static void do_unmake_move_on(Board *b, Move *move);
+
 /* Canonical Board-aware make/unmake that operate on a provided Board object.
  * For now these functions temporarily switch the active pointers to the
  * provided Board, call the existing global make_move/unmake_move logic, then
@@ -383,52 +387,19 @@ static void set_active_board_from_Board(Board *b)
  */
 void board_make_move(Board *b, Move *move)
 {
-    if (!b)
+    /* New implementation forwards to the Board-local helper to avoid
+     * temporarily swapping global pointers. This keeps semantics identical
+     * but is thread-safe for heap-allocated Boards. */
+    if (!b || !move)
         return;
-    /* Save global special state so we can restore it after operating on b */
-    int saved_castling = castling_rights;
-    int saved_ep = en_passant_sq;
-
-    /* Set globals required by existing move code to the Board's state */
-    castling_rights = b->castling_rights;
-    en_passant_sq = b->en_passant_sq;
-
-    /* Point the BOARD/CURRENT_PLAYER macros at the Board's fields */
-    set_active_board_from_Board(b);
-
-    /* Call existing make_move implementation which will operate via BOARD/CURRENT_PLAYER */
-    make_move(move);
-
-    /* Update the Board struct with possibly-changed special state */
-    b->castling_rights = castling_rights;
-    b->en_passant_sq = en_passant_sq;
-
-    /* Restore global pointers and special state */
-    set_active_board(NULL, NULL);
-    castling_rights = saved_castling;
-    en_passant_sq = saved_ep;
+    do_make_move_on(b, move);
 }
 
 void board_unmake_move(Board *b, Move *move)
 {
-    if (!b)
+    if (!b || !move)
         return;
-
-    int saved_castling = castling_rights;
-    int saved_ep = en_passant_sq;
-
-    castling_rights = b->castling_rights;
-    en_passant_sq = b->en_passant_sq;
-
-    set_active_board_from_Board(b);
-    unmake_move(move);
-
-    b->castling_rights = castling_rights;
-    b->en_passant_sq = en_passant_sq;
-
-    set_active_board(NULL, NULL);
-    castling_rights = saved_castling;
-    en_passant_sq = saved_ep;
+    do_unmake_move_on(b, move);
 }
 
 /* Load a position from a FEN string */
@@ -618,14 +589,15 @@ void print_board(void)
 }
 
 /* Make a move on the board */
-void make_move(Move *move)
+/* Internal helper: perform move on a Board struct directly (no globals). */
+static void do_make_move_on(Board *b, Move *move)
 {
-    if (!move)
+    if (!b || !move)
         return;
 
     /* Save previous special state into the move so unmake can restore it */
-    move->prev_castling_rights = castling_rights;
-    move->prev_en_passant_sq = en_passant_sq;
+    move->prev_castling_rights = b->castling_rights;
+    move->prev_en_passant_sq = b->en_passant_sq;
 
     int piece_to_move = move->piece;
     if (move->promotion != 0)
@@ -635,141 +607,163 @@ void make_move(Move *move)
     }
 
     /* Handle en-passant capture */
-    if (get_piece_type(move->piece) == PAWN && (move->to_row * 8 + move->to_col) == en_passant_sq && move->from_col != move->to_col)
+    if (get_piece_type(move->piece) == PAWN && (move->to_row * 8 + move->to_col) == b->en_passant_sq && move->from_col != move->to_col)
     {
-        /* The captured pawn is on the same row as the moving pawn, at the target column. Remove it. */
         int cap_row = move->from_row;
-        BOARD(cap_row, move->to_col) = EMPTY;
+        b->squares[cap_row][move->to_col] = EMPTY;
     }
 
     /* Handle castling: move rook if king moves two squares horizontally */
     if (get_piece_type(move->piece) == KING && abs(move->to_col - move->from_col) == 2)
     {
-        /* King-side castling */
         if (move->to_col > move->from_col)
         {
-            /* Move rook from h-file to f-file */
             int rook_row = move->from_row;
-            BOARD(rook_row, 5) = BOARD(rook_row, 7);
-            BOARD(rook_row, 7) = EMPTY;
+            b->squares[rook_row][5] = b->squares[rook_row][7];
+            b->squares[rook_row][7] = EMPTY;
         }
         else
         {
-            /* Queen-side: move rook from a-file to d-file */
             int rook_row = move->from_row;
-            BOARD(rook_row, 3) = BOARD(rook_row, 0);
-            BOARD(rook_row, 0) = EMPTY;
+            b->squares[rook_row][3] = b->squares[rook_row][0];
+            b->squares[rook_row][0] = EMPTY;
         }
     }
 
-    BOARD(move->to_row, move->to_col) = piece_to_move;
-    BOARD(move->from_row, move->from_col) = EMPTY;
+    b->squares[move->to_row][move->to_col] = piece_to_move;
+    b->squares[move->from_row][move->from_col] = EMPTY;
 
     /* Update castling rights: if king or rook moved/captured remove rights */
     if (get_piece_type(move->piece) == KING)
     {
-        if (CURRENT_PLAYER == WHITE)
+        if (b->current_player == WHITE)
         {
-            castling_rights &= ~(CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN);
+            b->castling_rights &= ~(CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN);
         }
         else
         {
-            castling_rights &= ~(CASTLE_BLACK_KING | CASTLE_BLACK_QUEEN);
+            b->castling_rights &= ~(CASTLE_BLACK_KING | CASTLE_BLACK_QUEEN);
         }
     }
     if (get_piece_type(move->piece) == ROOK)
     {
-        if (CURRENT_PLAYER == WHITE)
+        if (b->current_player == WHITE)
         {
             if (move->from_row == 7 && move->from_col == 0)
-                castling_rights &= ~CASTLE_WHITE_QUEEN;
+                b->castling_rights &= ~CASTLE_WHITE_QUEEN;
             if (move->from_row == 7 && move->from_col == 7)
-                castling_rights &= ~CASTLE_WHITE_KING;
+                b->castling_rights &= ~CASTLE_WHITE_KING;
         }
         else
         {
             if (move->from_row == 0 && move->from_col == 0)
-                castling_rights &= ~CASTLE_BLACK_QUEEN;
+                b->castling_rights &= ~CASTLE_BLACK_QUEEN;
             if (move->from_row == 0 && move->from_col == 7)
-                castling_rights &= ~CASTLE_BLACK_KING;
+                b->castling_rights &= ~CASTLE_BLACK_KING;
         }
     }
-    /* If a rook was captured, clear its castling rights */
     if (move->captured_piece != EMPTY && get_piece_type(move->captured_piece) == ROOK)
     {
         int cap_r = move->to_row, cap_c = move->to_col;
         if (cap_r == 7 && cap_c == 0)
-            castling_rights &= ~CASTLE_WHITE_QUEEN;
+            b->castling_rights &= ~CASTLE_WHITE_QUEEN;
         if (cap_r == 7 && cap_c == 7)
-            castling_rights &= ~CASTLE_WHITE_KING;
+            b->castling_rights &= ~CASTLE_WHITE_KING;
         if (cap_r == 0 && cap_c == 0)
-            castling_rights &= ~CASTLE_BLACK_QUEEN;
+            b->castling_rights &= ~CASTLE_BLACK_QUEEN;
         if (cap_r == 0 && cap_c == 7)
-            castling_rights &= ~CASTLE_BLACK_KING;
+            b->castling_rights &= ~CASTLE_BLACK_KING;
     }
 
-    /* Update en-passant target: if pawn moved two squares, set target; otherwise clear */
+    /* Update en-passant target */
     if (get_piece_type(move->piece) == PAWN && abs(move->to_row - move->from_row) == 2)
     {
         int ep_row = (move->from_row + move->to_row) / 2;
-        en_passant_sq = ep_row * 8 + move->to_col;
+        b->en_passant_sq = ep_row * 8 + move->to_col;
     }
     else
     {
-        en_passant_sq = EP_NONE;
+        b->en_passant_sq = EP_NONE;
     }
 
-    CURRENT_PLAYER = (CURRENT_PLAYER == WHITE) ? BLACK : WHITE;
-    move_count++;
+    b->current_player = (b->current_player == WHITE) ? BLACK : WHITE;
 }
 
-/* Unmake a move (reverse it) */
-void unmake_move(Move *move)
+/* Internal helper: undo move on a Board struct directly (no globals). */
+static void do_unmake_move_on(Board *b, Move *move)
 {
-    if (!move)
+    if (!b || !move)
         return;
 
-    /* Restore side to move */
-    CURRENT_PLAYER = (CURRENT_PLAYER == WHITE) ? BLACK : WHITE;
+    b->current_player = (b->current_player == WHITE) ? BLACK : WHITE;
 
-    /* Undo the move */
-    BOARD(move->from_row, move->from_col) = move->piece;
-    BOARD(move->to_row, move->to_col) = move->captured_piece;
+    b->squares[move->from_row][move->from_col] = move->piece;
+    b->squares[move->to_row][move->to_col] = move->captured_piece;
 
-    /* Restore captured pawn for en-passant undo. The generic undo places the captured
-     * piece on the 'to' square, which is wrong for en-passant. We must move it to
-     * its original square. */
     if (get_piece_type(move->piece) == PAWN && move->from_col != move->to_col && move->to_row * 8 + move->to_col == move->prev_en_passant_sq)
     {
-        BOARD(move->to_row, move->to_col) = EMPTY; /* The 'to' square should be empty */
-        /* If captured_piece is not in the move (e.g. from UCI), deduce it. */
-        int captured_pawn = (move->captured_piece != EMPTY) ? move->captured_piece : ((CURRENT_PLAYER == WHITE) ? BLACK_PAWN : WHITE_PAWN);
-        BOARD(move->from_row, move->to_col) = captured_pawn;
+        b->squares[move->to_row][move->to_col] = EMPTY;
+        int captured_pawn = (move->captured_piece != EMPTY) ? move->captured_piece : ((b->current_player == WHITE) ? BLACK_PAWN : WHITE_PAWN);
+        b->squares[move->from_row][move->to_col] = captured_pawn;
     }
 
-    /* Undo castling rook move if king moved two squares */
     if (get_piece_type(move->piece) == KING && abs(move->to_col - move->from_col) == 2)
     {
         if (move->to_col > move->from_col)
         {
             int rook_row = move->from_row;
-            BOARD(rook_row, 7) = BOARD(rook_row, 5);
-            BOARD(rook_row, 5) = EMPTY;
+            b->squares[rook_row][7] = b->squares[rook_row][5];
+            b->squares[rook_row][5] = EMPTY;
         }
         else
         {
             int rook_row = move->from_row;
-            BOARD(rook_row, 0) = BOARD(rook_row, 3);
-            BOARD(rook_row, 3) = EMPTY;
+            b->squares[rook_row][0] = b->squares[rook_row][3];
+            b->squares[rook_row][3] = EMPTY;
         }
     }
 
-    /* Restore previous castling rights and en-passant square */
-    castling_rights = move->prev_castling_rights;
-    en_passant_sq = move->prev_en_passant_sq;
-
-    move_count--;
+    b->castling_rights = move->prev_castling_rights;
+    b->en_passant_sq = move->prev_en_passant_sq;
 }
+
+/* Global wrappers that maintain compatibility: operate on the global arrays by
+ * building a Board from globals, calling the Board-local helpers, then copying
+ * back updated state into globals. */
+void make_move(Move *move)
+{
+    if (!move)
+        return;
+    Board tmp;
+    board_from_globals(&tmp);
+    do_make_move_on(&tmp, move);
+    /* Copy back to globals */
+    for (int r = 0; r < BOARD_SIZE; r++)
+        for (int c = 0; c < BOARD_SIZE; c++)
+            board[r][c] = tmp.squares[r][c];
+    current_player = tmp.current_player;
+    castling_rights = tmp.castling_rights;
+    en_passant_sq = tmp.en_passant_sq;
+    move_count++; /* preserve previous increment behavior */
+}
+
+void unmake_move(Move *move)
+{
+    if (!move)
+        return;
+    Board tmp;
+    board_from_globals(&tmp);
+    do_unmake_move_on(&tmp, move);
+    for (int r = 0; r < BOARD_SIZE; r++)
+        for (int c = 0; c < BOARD_SIZE; c++)
+            board[r][c] = tmp.squares[r][c];
+    current_player = tmp.current_player;
+    castling_rights = tmp.castling_rights;
+    en_passant_sq = tmp.en_passant_sq;
+    if (move_count > 0) move_count--;
+}
+
+/* Legacy global unmake implementation removed - use the compatibility wrapper above. */
 
 /* Simple evaluation function */
 int evaluate_position(void)
