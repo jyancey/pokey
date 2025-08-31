@@ -48,7 +48,7 @@
 /* En-passant sentinel */
 #define EP_NONE (-1)
 
-typedef struct Board {
+typedef struct {
   int squares[BOARD_SIZE][BOARD_SIZE];
   int current_player;
   int castling_rights;
