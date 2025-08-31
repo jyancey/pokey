@@ -160,10 +160,10 @@ void generate_pawn_moves_board(const Board *b, int row, int col,
                  KNIGHT,
                  b->castling_rights,
                  ep_sq};
-      move_list->moves[move_list->count++] = mq;
-      move_list->moves[move_list->count++] = mr;
-      move_list->moves[move_list->count++] = mb;
-      move_list->moves[move_list->count++] = mn;
+      push_move(move_list, mq);
+      push_move(move_list, mr);
+      push_move(move_list, mb);
+      push_move(move_list, mn);
     } else {
       Move move = {row,
                    col,
@@ -174,15 +174,16 @@ void generate_pawn_moves_board(const Board *b, int row, int col,
                    0,
                    b->castling_rights,
                    ep_sq};
-      move_list->moves[move_list->count++] = move;
+      push_move(move_list, move);
     }
 
     /* Move forward two squares from starting position */
-    if (row == start_row && is_empty(row + 2 * direction, col)) {
+    if (row == start_row && is_valid_position(row + 2 * direction, col) &&
+        BOARD_AT(b, row + 2 * direction, col) == EMPTY) {
       Move move2 = {
           row,   col, row + 2 * direction, col,  BOARD_AT(b, row, col),
           EMPTY, 0,   b->castling_rights,  ep_sq};
-      move_list->moves[move_list->count++] = move2;
+      push_move(move_list, move2);
     }
   }
 
@@ -236,10 +237,10 @@ void generate_pawn_moves_board(const Board *b, int row, int col,
                    KNIGHT,
                    b->castling_rights,
                    ep_sq};
-        move_list->moves[move_list->count++] = mq;
-        move_list->moves[move_list->count++] = mr;
-        move_list->moves[move_list->count++] = mb;
-        move_list->moves[move_list->count++] = mn;
+        push_move(move_list, mq);
+        push_move(move_list, mr);
+        push_move(move_list, mb);
+        push_move(move_list, mn);
       } else {
         Move move = {row,
                      col,
@@ -250,7 +251,7 @@ void generate_pawn_moves_board(const Board *b, int row, int col,
                      0,
                      b->castling_rights,
                      ep_sq};
-        move_list->moves[move_list->count++] = move;
+        push_move(move_list, move);
       }
     }
   }
@@ -281,7 +282,7 @@ void generate_pawn_moves_board(const Board *b, int row, int col,
                        0,
                        b->castling_rights,
                        ep_sq};
-        move_list->moves[move_list->count++] = epmove;
+        push_move(move_list, epmove);
       }
     }
   }

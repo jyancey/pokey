@@ -161,8 +161,11 @@ void handle_position(const char *command) {
 
   /* Parse position command */
   if (strstr(command, "startpos")) {
-    Board *b = malloc(sizeof(Board));
-    board_init(b);
+    /* Initialize a stack Board for the standard start position and copy to
+     * the global board state. Avoid heap allocation and leaking memory. */
+    Board tmp;
+    board_init(&tmp);
+    board_copy_to_globals(&tmp);
     log_message("Initialized board with start position");
   } else if (strstr(command, "fen")) {
     const char *fen_start = strstr(command, "fen") + 4; /* Skip "fen " */
