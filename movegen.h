@@ -25,12 +25,12 @@ void move_list_free(MoveList *ml);
 /* Public, board-aware move generation APIs (preferred):
  * All functions return 1 on success, 0 on allocation failure.
  * Arguments:
- *  - board: pointer to the Board instance to generate moves for (non-null)
+ *  - brd: pointer to the Board instance to generate moves for (non-null)
  *  - move_list: pointer to an initialized MoveList used to append moves
  * The per-piece generators produce pseudo-legal moves for the piece at
- * (row,col) owned by the side to move in `board`. Callers should call
- * `generate_moves_board` (or `filter_pseudo_legal_moves`) to remove moves
- * that would leave the king in check.
+ * (row,col) owned by the side to move in `brd`. Callers should call
+ * `moves` (or `filter_pseudo_legal_moves`) to remove moves that would
+ * leave the king in check.
  */
 int moves(const Board *brd, MoveList *move_list);
 int pawn_moves(const Board *brd, int row, int col, MoveList *move_list);

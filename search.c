@@ -38,7 +38,7 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta) {
     return result;
   }
 
-  /* Generate moves for this board using board-aware generator */
+  /* Generate moves for this board using the board-aware `moves()` API */
   MoveList move_list;
   move_list_init(&move_list);
   if (!moves(b, &move_list)) {

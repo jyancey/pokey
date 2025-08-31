@@ -286,7 +286,7 @@ void board_from_globals(Board *dst) {
 static void do_make_move_on(Board *b, Move *move);
 static void do_unmake_move_on(Board *b, Move *move);
 
-/* Make a move on a specific Board instance */
+/* Apply a move to a Board instance (instance-local, thread-safe) */
 void board_make_move(Board *b, Move *move) {
   /* New implementation forwards to the Board-local helper to avoid
    * temporarily swapping global pointers. This keeps semantics identical
@@ -296,7 +296,7 @@ void board_make_move(Board *b, Move *move) {
   do_make_move_on(b, move);
 }
 
-/* Unmake a move on a specific Board instance */
+/* Revert a move on a Board instance (instance-local, thread-safe) */
 void board_unmake_move(Board *b, Move *move) {
   if (!b || !move)
     return;

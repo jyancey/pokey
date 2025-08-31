@@ -47,7 +47,7 @@ Call from legacy code that still uses globals:
 Board tmp;
 board_from_globals(&tmp);    /* capture current global state */
 dump_e4_board(&tmp);        /* call Board-aware API */
-board_copy_to_globals(&tmp);/* sync back if needed */
+board_copy_to_globals(&tmp); /* sync local Board back to global state if needed */
 ```
 
 Quick compile & run (from repo root):
@@ -108,7 +108,7 @@ Developer notes (2025-08-29)
 - API change (Board-centric): prefer the Board-aware APIs for all new code.
 	- `board_make_move(Board *b, Move *m)` and `board_unmake_move(Board *b, Move *m)` are the canonical functions. They operate directly on the supplied `Board` struct and are thread-safe.
 
-	- Legacy global wrappers `make_move(Move *m)` / `unmake_move(Move *m)` have been removed from the public API; use `board_copy_to_globals()` to sync local Boards to globals when necessary. Migrate callers to the `board_*` variants incrementally.
+	- Legacy global wrappers `make_move(Move *m)` / `unmake_move(Move *m)` have been removed from the public API; use `board_copy_to_globals()` to sync a local `Board` back to global state when necessary. Prefer passing `Board *` through your call chain instead of relying on globals.
 
 	- `board_make_move()` stores previous special-state (`castling_rights` and `en_passant_sq`) into the `Move`'s `prev_*` fields so `board_unmake_move()` can restore them.
 
@@ -116,7 +116,7 @@ Migration notes:
 
 1. Include `board.h` and create a local `Board` instance using `board_from_globals(&tmp)` if you need to start from current global state, or `board_init(&tmp)` / `board_from_fen(&tmp, fen)` for a fresh position.
 2. Replace `make_move(&m)` with `board_make_move(&tmp, &m)` and `unmake_move(&m)` with `board_unmake_move(&tmp, &m)`.
-3. If the rest of the caller still relies on the global arrays, copy the `tmp` state back using `board_copy_to_globals(&tmp)` or prefer passing `Board *` through your call chain instead of copying back to globals.
+3. If the rest of the caller still relies on the global arrays, sync the `tmp` state back using `board_copy_to_globals(&tmp)` or prefer passing `Board *` through your call chain instead of copying back to globals.
 
 Rationale: moving to Board-centric APIs eliminates hidden global state, enables thread-local search without pointer indirection hacks, and simplifies reasoning about side-effects during move generation and search.
 

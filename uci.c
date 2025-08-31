@@ -1,7 +1,6 @@
-/* uci.c - Implementation of UCI protocol handling
+/* uci.c - UCI protocol handling and search orchestration
  *
- * This file contains functions to handle UCI commands, manage the search
- * process, and log relevant information for debugging and analysis.
+ * Handles UCI commands, spawns the search thread, and logs engine activity.
  */
 #include "uci.h"
 #include "board.h"
@@ -204,8 +203,8 @@ void handle_position(const char *command) {
      * the global board state. Avoid heap allocation and leaking memory. */
     Board tmp;
     board_init(&tmp);
-    board_copy_to_globals(&tmp);
-    log_message("Initialized board with start position");
+    board_copy_to_globals(&tmp); /* sync local Board back to global state */
+    log_message("Initialized global board state with start position");
   } else if (fen_pos) {
     const char *fen_start = fen_pos + FEN_PREFIX_LEN; /* Skip "fen " */
     char fen_buffer[FEN_BUF_SIZE];
@@ -221,14 +220,14 @@ void handle_position(const char *command) {
         strncpy(fen_buffer, fen_start, len);
         fen_buffer[len] = '\0'; /* Ensure null termination */
         load_fen(fen_buffer);
-        log_message("Initialized board with FEN: %s", fen_buffer);
+        log_message("Initialized global board state with FEN: %s", fen_buffer);
       } else {
         log_message("FEN string too long to parse.");
       }
     } else {
       /* No "moves" part, the rest of the command is the FEN */
       load_fen(fen_start);
-      log_message("Initialized board with FEN: %s", fen_start);
+      log_message("Initialized global board state with FEN: %s", fen_start);
     }
   }
 

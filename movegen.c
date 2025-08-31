@@ -201,24 +201,14 @@ static int filter_pseudo_legal_moves(const Board *brd, MoveList *pseudo,
   return 1;
 }
 
-/* generate_moves (legacy)
- * Legacy global-wrapper kept briefly for compatibility: copy globals into a
- * local Board and call `generate_moves_board`. Returns 1 on success. This
- * function may be removed once call sites are migrated.
- */
-int generate_moves(MoveList *move_list) {
-  Board tmp;
-  board_from_globals(&tmp);
-  return moves(&tmp, move_list);
-}
-
-/* generate_moves_board
- * Top-level move generation for a given `board` instance. Produces a list of
+/* moves
+ * Top-level move generation for a given `brd` instance. Produces a list of
  * legal moves in `move_list`. Strategy:
  *  1) Build a pseudo-legal move list for every piece owned by the current
  *     player (calls per-piece generators)
  *  2) Filter the pseudo-legal list by simulating moves and removing those
  *     that leave the king in check.
+ *
  * Returns 1 on success. If memory allocation fails while constructing the
  * pseudo-legal list or while filtering, this function returns 0.
  */
@@ -302,7 +292,7 @@ int pawn_moves(const Board *brd, int row, int col, MoveList *move_list) {
   return 1;
 }
 
-/* generate_pawn_forward_moves_board
+/* pawn_forward_moves
  * Internal helper for pawn forward moves (one and two-square advances and
  * promotion on reaching the last rank). `direction` should be -1 for white
  * (moving up the board) and +1 for black. `start_row` is the pawn's initial
@@ -362,7 +352,7 @@ pawn_forward_moves(const Board *brd, int row, int col, MoveList *move_list,
   return 1;
 }
 
-/* generate_pawn_capture_moves_board
+/* pawn_capture_moves
  * Internal helper to generate pawn capture moves (including promotions when
  * the capture reaches the last rank). Appends moves into `move_list`.
  */
