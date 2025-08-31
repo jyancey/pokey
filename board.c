@@ -694,7 +694,62 @@ int evaluate_board(const Board *brd) {
   return score * perspective;
 }
 
-/* Create a string representation of the board */
+/* Convert a piece value to its display character (upper-case for white,
+ * lower-case for black). Returns '\0' for EMPTY so callers can render '.'
+ * instead. Keeping this as a small helper makes the formatting logic much
+ * cleaner and easier to test in isolation. */
+static char piece_to_display_char(int piece) {
+  if (piece == EMPTY) {
+    return '\0';
+  }
+  char c = ' ';
+  switch (get_piece_type(piece)) {
+  case PAWN:
+    c = 'P';
+    break;
+  case KNIGHT:
+    c = 'N';
+    break;
+  case BISHOP:
+    c = 'B';
+    break;
+  case ROOK:
+    c = 'R';
+    break;
+  case QUEEN:
+    c = 'Q';
+    break;
+  case KING:
+    c = 'K';
+    break;
+  default:
+    c = '?';
+    break;
+  }
+  return is_white_piece(piece) ? c : tolower((unsigned char)c);
+}
+
+/* Append a single cell (either ". " or "X ") to the output buffer.
+ * Returns number of characters written (or that would have been written) so
+ * callers can advance the pointer safely. The function clamps writes using
+ * the provided buffer end pointer to avoid overflow. */
+static int sprint_write_cell(char **ptr, const char *end, int piece) {
+  if (*ptr >= end) {
+    return 0;
+  }
+  if (piece == EMPTY) {
+    int n = snprintf(*ptr, end > *ptr ? end - *ptr : 0, ". ");
+    *ptr += n;
+    return n;
+  }
+  char disp = piece_to_display_char(piece);
+  int n = snprintf(*ptr, end > *ptr ? end - *ptr : 0, "%c ", disp);
+  *ptr += n;
+  return n;
+}
+
+/* Create a string representation of the board (simpler, split into
+ * small helpers to reduce cognitive complexity). */
 void sprint_board(char *buffer, size_t buffer_size) {
   char *ptr = buffer;
   const char *end = buffer + buffer_size;
@@ -708,35 +763,7 @@ void sprint_board(char *buffer, size_t buffer_size) {
       if (ptr >= end) {
         break;
       }
-      int piece = board[i][j];
-      if (piece == EMPTY) {
-        ptr += snprintf(ptr, end > ptr ? end - ptr : 0, ". ");
-      } else {
-        char piece_char = ' ';
-        switch (get_piece_type(piece)) {
-        case PAWN:
-          piece_char = 'P';
-          break;
-        case KNIGHT:
-          piece_char = 'N';
-          break;
-        case BISHOP:
-          piece_char = 'B';
-          break;
-        case ROOK:
-          piece_char = 'R';
-          break;
-        case QUEEN:
-          piece_char = 'Q';
-          break;
-        case KING:
-          piece_char = 'K';
-          break;
-        }
-        ptr +=
-            snprintf(ptr, end > ptr ? end - ptr : 0, "%c ",
-                     is_white_piece(piece) ? piece_char : tolower(piece_char));
-      }
+      sprint_write_cell(&ptr, end, board[i][j]);
     }
     if (ptr >= end) {
       break;
