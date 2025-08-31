@@ -25,7 +25,7 @@ int run_legal_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: castling test (alloc failure)\n");
       failures++;
     }
@@ -48,7 +48,7 @@ int run_legal_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: castling attacked test (alloc failure)\n");
       failures++;
     }

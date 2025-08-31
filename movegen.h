@@ -32,12 +32,12 @@ void move_list_free(MoveList *ml);
  * `generate_moves_board` (or `filter_pseudo_legal_moves`) to remove moves
  * that would leave the king in check.
  */
-int generate_moves_board(const Board *board, MoveList *move_list);
-int pawn_moves(const Board *board, int row, int col, MoveList *move_list);
-int knight_moves(const Board *board, int row, int col, MoveList *move_list);
-int bishop_moves(const Board *board, int row, int col, MoveList *move_list);
-int rook_moves(const Board *board, int row, int col, MoveList *move_list);
-int queen_moves(const Board *board, int row, int col, MoveList *move_list);
-int king_moves(const Board *board, int row, int col, MoveList *move_list);
+int moves(const Board *brd, MoveList *move_list);
+int pawn_moves(const Board *brd, int row, int col, MoveList *move_list);
+int knight_moves(const Board *brd, int row, int col, MoveList *move_list);
+int bishop_moves(const Board *brd, int row, int col, MoveList *move_list);
+int rook_moves(const Board *brd, int row, int col, MoveList *move_list);
+int queen_moves(const Board *brd, int row, int col, MoveList *move_list);
+int king_moves(const Board *brd, int row, int col, MoveList *move_list);
 
 #endif

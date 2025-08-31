@@ -29,7 +29,7 @@ void print_moves_for_fen(const char *fen) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("Failed to generate moves for FEN (alloc failure): %s\n", fen);
       return;
     }

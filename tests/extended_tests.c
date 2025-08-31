@@ -36,7 +36,7 @@ int run_extended_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf(
           "FAIL: extended en-passant generation smoke test (alloc failure)\n");
       failures++;
@@ -59,7 +59,7 @@ int run_extended_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: pinned-piece generation (alloc failure)\n");
       failures++;
     }
@@ -81,7 +81,7 @@ int run_extended_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: promotion move generated (basic) (alloc failure)\n");
       failures++;
     }
@@ -100,7 +100,7 @@ int run_extended_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: discovered-check smoke test (alloc failure)\n");
       failures++;
     }

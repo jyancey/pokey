@@ -19,7 +19,7 @@ static int king_moves_into_attacked_square_for_fen(const char *fen) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       move_list_free(&ml);
       return 0; /* treat alloc failure as no such king-move */
     }
@@ -54,7 +54,7 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: no own-captures test (alloc failure)\n");
       failures++;
     }
@@ -73,7 +73,7 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: null-move test (alloc failure)\n");
       failures++;
     }
@@ -98,7 +98,7 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: h-pawn promotions test (alloc failure)\n");
       failures++;
     }
@@ -121,7 +121,7 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: promotion-capture test (alloc failure)\n");
       failures++;
     }
@@ -146,7 +146,7 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: en-passant candidate test (alloc failure)\n");
       failures++;
     }
@@ -174,7 +174,7 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: scholar mate test (alloc failure)\n");
       failures++;
     }
@@ -200,7 +200,7 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: stalemate detection test (alloc failure)\n");
       failures++;
     }

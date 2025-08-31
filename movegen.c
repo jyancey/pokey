@@ -96,44 +96,43 @@ void move_list_free(MoveList *mlist) {
  * Small inline accessor for board->squares[row][col]. Keeps call sites
  * compact and centralizes any future bounds handling.
  */
-static inline int BOARD_AT(const Board *board, int row, int col) {
-  return board->squares[row][col];
+static inline int BOARD_AT(const Board *brd, int row, int col) {
+  return brd->squares[row][col];
 }
 
 /* CURRENT_PLAYER_OF
  * Return the current player field from the Board. Inline for performance in
  * hot generation loops.
  */
-static inline int CURRENT_PLAYER_OF(const Board *board) {
-  return board->current_player;
+static inline int CURRENT_PLAYER_OF(const Board *brd) {
+  return brd->current_player;
 }
 
 /* Forward declarations for internal helpers. Most of these operate on a
  * provided `Board` instance and append pseudo-legal moves into a MoveList.
  */
 /* ...existing forward declarations... */
-static int filter_pseudo_legal_moves(const Board *board, MoveList *pseudo,
+static int filter_pseudo_legal_moves(const Board *bd, MoveList *pseudo,
                                      MoveList *move_list);
-static int generate_pawn_forward_moves_board(
-    const Board *board, int row, int col, MoveList *move_list, int direction,
+static int pawn_forward_moves(
+    const Board *bd, int row, int col, MoveList *move_list, int direction,
     int start_row,
     int ep_sq); /* NOLINT(bugprone-easily-swappable-parameters) */
-static int generate_pawn_capture_moves_board(
-    const Board *board, int row, int col, MoveList *move_list, int direction,
+static int pawn_capture_moves(
+    const Board *bd, int row, int col, MoveList *move_list, int direction,
     int ep_sq); /* NOLINT(bugprone-easily-swappable-parameters) */
-static int generate_pawn_enpassant_moves_board(
-    const Board *board, int row, int col, MoveList *move_list, int direction,
+static int pawn_enpassant_moves(
+    const Board *bd, int row, int col, MoveList *move_list, int direction,
     int ep_sq); /* NOLINT(bugprone-easily-swappable-parameters) */
-int generate_castling_moves_board(const Board *board, int row, int col,
-                                  MoveList *move_list);
-static int generate_slider_moves_board(const Board *board, int row, int col,
-                                       const int directions[][2], int dir_count,
-                                       MoveList *move_list);
-static int generate_castling_moves_white(
-    const Board *board, int row, int col,
+int castling_moves(const Board *bd, int row, int col, MoveList *move_list);
+static int slider_moves(const Board *bd, int row, int col,
+                        const int directions[][2], int dir_count,
+                        MoveList *move_list);
+static int castling_moves_white(
+    const Board *bd, int row, int col,
     MoveList *move_list); /* NOLINT(bugprone-easily-swappable-parameters) */
-static int generate_castling_moves_black(
-    const Board *board, int row, int col,
+static int castling_moves_black(
+    const Board *bd, int row, int col,
     MoveList *move_list); /* NOLINT(bugprone-easily-swappable-parameters) */
 
 /* push_promotion_moves_from_move
@@ -168,16 +167,16 @@ static int push_promotion_moves_from_move(MoveList *move_list, Move base_move) {
  * move. This function does not modify `board` and expects `move_list` to be
  * initialized.
  */
-static int filter_pseudo_legal_moves(const Board *board, MoveList *pseudo,
+static int filter_pseudo_legal_moves(const Board *brd, MoveList *pseudo,
                                      MoveList *move_list) {
   move_list->count = 0;
   for (int i = 0; i < pseudo->count; i++) {
     Move move = pseudo->moves[i];
 
     Board tmp;
-    board_copy(&tmp, board);
+    board_copy(&tmp, brd);
 
-    int moving_side = CURRENT_PLAYER_OF(board);
+    int moving_side = CURRENT_PLAYER_OF(brd);
 
     board_make_move(&tmp, &move);
 
@@ -210,7 +209,7 @@ static int filter_pseudo_legal_moves(const Board *board, MoveList *pseudo,
 int generate_moves(MoveList *move_list) {
   Board tmp;
   board_from_globals(&tmp);
-  return generate_moves_board(&tmp, move_list);
+  return moves(&tmp, move_list);
 }
 
 /* generate_moves_board
@@ -223,20 +222,19 @@ int generate_moves(MoveList *move_list) {
  * Returns 1 on success. If memory allocation fails while constructing the
  * pseudo-legal list or while filtering, this function returns 0.
  */
-int generate_moves_board(
-    const Board *board,
-    MoveList *move_list) { /* NOLINT(readability-identifier-length) */
+int moves(const Board *brd,
+          MoveList *move_list) { /* NOLINT(readability-identifier-length) */
   MoveList pseudo;
   move_list_init(&pseudo);
 
   /* Generate pseudo-legal moves for each piece owned by current player */
   for (int row = 0; row < BOARD_SIZE; row++) {
     for (int col = 0; col < BOARD_SIZE; col++) {
-      int piece = BOARD_AT(board, row, col);
+      int piece = BOARD_AT(brd, row, col);
       if (piece == EMPTY) {
         continue;
       }
-      if (get_piece_color(piece) != CURRENT_PLAYER_OF(board)) {
+      if (get_piece_color(piece) != CURRENT_PLAYER_OF(brd)) {
         continue;
       }
 
@@ -244,22 +242,22 @@ int generate_moves_board(
       int type = get_piece_type(piece);
       switch (type) {
       case PAWN:
-        ok = pawn_moves(board, row, col, &pseudo);
+        ok = pawn_moves(brd, row, col, &pseudo);
         break;
       case KNIGHT:
-        ok = knight_moves(board, row, col, &pseudo);
+        ok = knight_moves(brd, row, col, &pseudo);
         break;
       case BISHOP:
-        ok = bishop_moves(board, row, col, &pseudo);
+        ok = bishop_moves(brd, row, col, &pseudo);
         break;
       case ROOK:
-        ok = rook_moves(board, row, col, &pseudo);
+        ok = rook_moves(brd, row, col, &pseudo);
         break;
       case QUEEN:
-        ok = queen_moves(board, row, col, &pseudo);
+        ok = queen_moves(brd, row, col, &pseudo);
         break;
       case KING:
-        ok = king_moves(board, row, col, &pseudo);
+        ok = king_moves(brd, row, col, &pseudo);
         break;
       default:
         break;
@@ -272,7 +270,7 @@ int generate_moves_board(
   }
 
   /* Filter pseudo-legal moves into the provided move_list */
-  int res = filter_pseudo_legal_moves(board, &pseudo, move_list);
+  int res = filter_pseudo_legal_moves(brd, &pseudo, move_list);
   move_list_free(&pseudo);
   return res;
 }
@@ -283,25 +281,21 @@ int generate_moves_board(
  * start rank, captures, en-passant targets and promotion spawns. Returns 1
  * on success, 0 on allocation failure.
  */
-int pawn_moves(const Board *board, int row, int col, MoveList *move_list) {
-  int direction = (CURRENT_PLAYER_OF(board) == WHITE) ? -1 : 1;
-  int start_row = (CURRENT_PLAYER_OF(board) == WHITE) ? PAWN_START_ROW_WHITE
-                                                      : PAWN_START_ROW_BLACK;
+int pawn_moves(const Board *brd, int row, int col, MoveList *move_list) {
+  int direction = (CURRENT_PLAYER_OF(brd) == WHITE) ? -1 : 1;
+  int start_row = (CURRENT_PLAYER_OF(brd) == WHITE) ? PAWN_START_ROW_WHITE
+                                                    : PAWN_START_ROW_BLACK;
 
-  int ep_sq = board->en_passant_sq;
+  int ep_sq = brd->en_passant_sq;
 
-  if (!generate_pawn_forward_moves_board(board, row, col, move_list, direction,
-                                         start_row, ep_sq)) {
+  if (!pawn_forward_moves(brd, row, col, move_list, direction, start_row,
+                          ep_sq)) {
     return 0;
   }
-
-  if (!generate_pawn_capture_moves_board(board, row, col, move_list, direction,
-                                         ep_sq)) {
+  if (!pawn_capture_moves(brd, row, col, move_list, direction, ep_sq)) {
     return 0;
   }
-
-  if (!generate_pawn_enpassant_moves_board(board, row, col, move_list,
-                                           direction, ep_sq)) {
+  if (!pawn_enpassant_moves(brd, row, col, move_list, direction, ep_sq)) {
     return 0;
   }
 
@@ -315,25 +309,26 @@ int pawn_moves(const Board *board, int row, int col, MoveList *move_list) {
  * rank for double-push checks. `ep_sq` is the en-passant target square index
  * (or -1). Returns 1 on success, 0 on allocation failure.
  */
-static int generate_pawn_forward_moves_board(
-    const Board *board, int row, int col, MoveList *move_list, int direction,
-    int start_row, int ep_sq) { /* NOLINT(bugprone-easily-swappable-parameters,
-                                   readability-identifier-length) */
+static int
+pawn_forward_moves(const Board *brd, int row, int col, MoveList *move_list,
+                   int direction, int start_row,
+                   int ep_sq) { /* NOLINT(bugprone-easily-swappable-parameters,
+                     readability-identifier-length) */
   /* Move forward one square */
   if (is_valid_position(row + direction, col) &&
-      BOARD_AT(board, row + direction, col) == EMPTY) {
+      BOARD_AT(brd, row + direction, col) == EMPTY) {
     int to_row = row + direction;
     /* Promotion on reaching last rank */
-    if ((CURRENT_PLAYER_OF(board) == WHITE && to_row == 0) ||
-        (CURRENT_PLAYER_OF(board) == BLACK && to_row == BOARD_SIZE - 1)) {
+    if ((CURRENT_PLAYER_OF(brd) == WHITE && to_row == 0) ||
+        (CURRENT_PLAYER_OF(brd) == BLACK && to_row == BOARD_SIZE - 1)) {
       Move base = {row,
                    col,
                    to_row,
                    col,
-                   BOARD_AT(board, row, col),
+                   BOARD_AT(brd, row, col),
                    EMPTY,
                    0,
-                   board->castling_rights,
+                   brd->castling_rights,
                    ep_sq};
       if (!push_promotion_moves_from_move(move_list, base)) {
         return 0;
@@ -343,10 +338,10 @@ static int generate_pawn_forward_moves_board(
                    col,
                    to_row,
                    col,
-                   BOARD_AT(board, row, col),
+                   BOARD_AT(brd, row, col),
                    EMPTY,
                    0,
-                   board->castling_rights,
+                   brd->castling_rights,
                    ep_sq};
       if (!push_move(move_list, move)) {
         return 0;
@@ -355,10 +350,10 @@ static int generate_pawn_forward_moves_board(
 
     /* Move forward two squares from starting position */
     if (row == start_row && is_valid_position(row + (2 * direction), col) &&
-        BOARD_AT(board, row + (2 * direction), col) == EMPTY) {
+        BOARD_AT(brd, row + (2 * direction), col) == EMPTY) {
       Move move2 = {
-          row,   col, row + (2 * direction),  col,  BOARD_AT(board, row, col),
-          EMPTY, 0,   board->castling_rights, ep_sq};
+          row,   col, row + (2 * direction), col,  BOARD_AT(brd, row, col),
+          EMPTY, 0,   brd->castling_rights,  ep_sq};
       if (!push_move(move_list, move2)) {
         return 0;
       }
@@ -371,8 +366,8 @@ static int generate_pawn_forward_moves_board(
  * Internal helper to generate pawn capture moves (including promotions when
  * the capture reaches the last rank). Appends moves into `move_list`.
  */
-static int generate_pawn_capture_moves_board(
-    const Board *board, int row, int col, MoveList *move_list, int direction,
+static int pawn_capture_moves(
+    const Board *brd, int row, int col, MoveList *move_list, int direction,
     int ep_sq) { /* NOLINT(bugprone-easily-swappable-parameters) */
   int capture_dirs[2] = {-1, 1};
   for (int i = 0; i < 2; i++) {
@@ -380,21 +375,21 @@ static int generate_pawn_capture_moves_board(
     int new_col = col + capture_dirs[i];
 
     if (is_valid_position(new_row, new_col) &&
-        BOARD_AT(board, new_row, new_col) != EMPTY &&
-        ((CURRENT_PLAYER_OF(board) == WHITE &&
-          is_black_piece(BOARD_AT(board, new_row, new_col))) ||
-         (CURRENT_PLAYER_OF(board) == BLACK &&
-          is_white_piece(BOARD_AT(board, new_row, new_col))))) {
-      if ((CURRENT_PLAYER_OF(board) == WHITE && new_row == 0) ||
-          (CURRENT_PLAYER_OF(board) == BLACK && new_row == BOARD_SIZE - 1)) {
+        BOARD_AT(brd, new_row, new_col) != EMPTY &&
+        ((CURRENT_PLAYER_OF(brd) == WHITE &&
+          is_black_piece(BOARD_AT(brd, new_row, new_col))) ||
+         (CURRENT_PLAYER_OF(brd) == BLACK &&
+          is_white_piece(BOARD_AT(brd, new_row, new_col))))) {
+      if ((CURRENT_PLAYER_OF(brd) == WHITE && new_row == 0) ||
+          (CURRENT_PLAYER_OF(brd) == BLACK && new_row == BOARD_SIZE - 1)) {
         Move base = {row,
                      col,
                      new_row,
                      new_col,
-                     BOARD_AT(board, row, col),
-                     BOARD_AT(board, new_row, new_col),
+                     BOARD_AT(brd, row, col),
+                     BOARD_AT(brd, new_row, new_col),
                      0,
-                     board->castling_rights,
+                     brd->castling_rights,
                      ep_sq};
         if (!push_promotion_moves_from_move(move_list, base)) {
           return 0;
@@ -404,10 +399,10 @@ static int generate_pawn_capture_moves_board(
                      col,
                      new_row,
                      new_col,
-                     BOARD_AT(board, row, col),
-                     BOARD_AT(board, new_row, new_col),
+                     BOARD_AT(brd, row, col),
+                     BOARD_AT(brd, new_row, new_col),
                      0,
-                     board->castling_rights,
+                     brd->castling_rights,
                      ep_sq};
         if (!push_move(move_list, move)) {
           return 0;
@@ -418,13 +413,13 @@ static int generate_pawn_capture_moves_board(
   return 1;
 }
 
-/* generate_pawn_enpassant_moves_board
+/* pawn_enpassant_moves
  * Append a legal en-passant capture move if the board's en_passant_sq
  * indicates a valid target adjacent to the pawn. Returns 1 on success, 0 on
  * allocation failure.
  */
-static int generate_pawn_enpassant_moves_board(
-    const Board *board, int row, int col, MoveList *move_list, int direction,
+static int pawn_enpassant_moves(
+    const Board *brd, int row, int col, MoveList *move_list, int direction,
     int ep_sq) { /* NOLINT(bugprone-easily-swappable-parameters) */
   if (ep_sq == -1) {
     return 1;
@@ -434,17 +429,17 @@ static int generate_pawn_enpassant_moves_board(
   if (ep_row == row + direction && abs(ep_col - col) == 1) {
     int cap_row = row;
     int cap_col = ep_col;
-    int captured_pawn = BOARD_AT(board, cap_row, cap_col);
+    int captured_pawn = BOARD_AT(brd, cap_row, cap_col);
     if (get_piece_type(captured_pawn) == PAWN &&
-        get_piece_color(captured_pawn) != CURRENT_PLAYER_OF(board)) {
+        get_piece_color(captured_pawn) != CURRENT_PLAYER_OF(brd)) {
       Move epmove = {row,
                      col,
                      ep_row,
                      ep_col,
-                     BOARD_AT(board, row, col),
+                     BOARD_AT(brd, row, col),
                      captured_pawn,
                      0,
-                     board->castling_rights,
+                     brd->castling_rights,
                      ep_sq};
       if (!push_move(move_list, epmove)) {
         return 0;
@@ -458,7 +453,7 @@ static int generate_pawn_enpassant_moves_board(
  * Append pseudo-legal knight moves from (row,col) to `move_list`. Does not
  * perform king-safety filtering.
  */
-int knight_moves(const Board *board, int row, int col, MoveList *move_list) {
+int knight_moves(const Board *brd, int row, int col, MoveList *move_list) {
   int knight_moves[KNIGHT_MOVE_COUNT][2] = {
       {-2, -1}, {-2, 1}, {-1, -2}, {-1, 2}, {1, -2}, {1, 2}, {2, -1}, {2, 1}};
 
@@ -467,20 +462,20 @@ int knight_moves(const Board *board, int row, int col, MoveList *move_list) {
     int new_col = col + knight_moves[i][1];
 
     if (is_valid_position(new_row, new_col)) {
-      int empty = (BOARD_AT(board, new_row, new_col) == EMPTY);
-      if (empty || ((CURRENT_PLAYER_OF(board) == WHITE &&
-                     is_black_piece(BOARD_AT(board, new_row, new_col))) ||
-                    (CURRENT_PLAYER_OF(board) == BLACK &&
-                     is_white_piece(BOARD_AT(board, new_row, new_col))))) {
+      int empty = (BOARD_AT(brd, new_row, new_col) == EMPTY);
+      if (empty || ((CURRENT_PLAYER_OF(brd) == WHITE &&
+                     is_black_piece(BOARD_AT(brd, new_row, new_col))) ||
+                    (CURRENT_PLAYER_OF(brd) == BLACK &&
+                     is_white_piece(BOARD_AT(brd, new_row, new_col))))) {
         Move move = {row,
                      col,
                      new_row,
                      new_col,
-                     BOARD_AT(board, row, col),
-                     empty ? EMPTY : BOARD_AT(board, new_row, new_col),
+                     BOARD_AT(brd, row, col),
+                     empty ? EMPTY : BOARD_AT(brd, new_row, new_col),
                      0,
-                     board->castling_rights,
-                     board->en_passant_sq};
+                     brd->castling_rights,
+                     brd->en_passant_sq};
         if (!push_move(move_list, move)) {
           return 0;
         }
@@ -502,20 +497,20 @@ int knight_moves(const Board *board, int row, int col, MoveList *move_list) {
  *  -1 on memory failure, 0 if moved to empty square, 1 if captured opponent,
  *  2 if blocked by friendly piece.
  */
-static int push_board_move_if_valid(const Board *board, int from_row,
+static int push_board_move_if_valid(const Board *brd, int from_row,
                                     int from_col, int to_row, int to_col,
                                     MoveList *move_list, int *out_kind) {
-  int target = BOARD_AT(board, to_row, to_col);
+  int target = BOARD_AT(brd, to_row, to_col);
   if (target == EMPTY) {
     Move move = {from_row,
                  from_col,
                  to_row,
                  to_col,
-                 BOARD_AT(board, from_row, from_col),
+                 BOARD_AT(brd, from_row, from_col),
                  EMPTY,
                  0,
-                 board->castling_rights,
-                 board->en_passant_sq};
+                 brd->castling_rights,
+                 brd->en_passant_sq};
     if (!push_move(move_list, move)) {
       return -1;
     }
@@ -525,17 +520,17 @@ static int push_board_move_if_valid(const Board *board, int from_row,
     return 0;
   }
 
-  if ((CURRENT_PLAYER_OF(board) == WHITE && is_black_piece(target)) ||
-      (CURRENT_PLAYER_OF(board) == BLACK && is_white_piece(target))) {
+  if ((CURRENT_PLAYER_OF(brd) == WHITE && is_black_piece(target)) ||
+      (CURRENT_PLAYER_OF(brd) == BLACK && is_white_piece(target))) {
     Move move = {from_row,
                  from_col,
                  to_row,
                  to_col,
-                 BOARD_AT(board, from_row, from_col),
+                 BOARD_AT(brd, from_row, from_col),
                  target,
                  0,
-                 board->castling_rights,
-                 board->en_passant_sq};
+                 brd->castling_rights,
+                 brd->en_passant_sq};
     if (!push_move(move_list, move)) {
       return -1;
     }
@@ -551,14 +546,14 @@ static int push_board_move_if_valid(const Board *board, int from_row,
   return 2;
 }
 
-/* generate_slider_moves_board
+/* slider_moves
  * Generic sliding-piece mover: follows `directions` from (row,col) and uses
  * push_board_move_if_valid to append moves until blocked. Returns 1 on
  * success, 0 on allocation failure.
  */
-static int generate_slider_moves_board(const Board *board, int row, int col,
-                                       const int directions[][2], int dir_count,
-                                       MoveList *move_list) {
+static int slider_moves(const Board *brd, int row, int col,
+                        const int directions[][2], int dir_count,
+                        MoveList *move_list) {
 
   for (int dir = 0; dir < dir_count; dir++) {
     for (int i = 1; i < BOARD_SIZE; i++) {
@@ -570,7 +565,7 @@ static int generate_slider_moves_board(const Board *board, int row, int col,
       }
 
       int kind = 0;
-      int res = push_board_move_if_valid(board, row, col, new_row, new_col,
+      int res = push_board_move_if_valid(brd, row, col, new_row, new_col,
                                          move_list, &kind);
       if (res == -1) {
         return 0;
@@ -586,30 +581,28 @@ static int generate_slider_moves_board(const Board *board, int row, int col,
 /* bishop_moves
  * Generate diagonal sliding moves for a bishop at (row,col).
  */
-int bishop_moves(const Board *board, int row, int col, MoveList *move_list) {
+int bishop_moves(const Board *brd, int row, int col, MoveList *move_list) {
   int directions[DIR_COUNT_4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
-  return generate_slider_moves_board(board, row, col, directions, DIR_COUNT_4,
-                                     move_list);
+  return slider_moves(brd, row, col, directions, DIR_COUNT_4, move_list);
 }
 
 /* rook_moves
  * Generate orthogonal sliding moves for a rook at (row,col).
  */
-int rook_moves(const Board *board, int row, int col, MoveList *move_list) {
+int rook_moves(const Board *brd, int row, int col, MoveList *move_list) {
   int directions_rook[DIR_COUNT_4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-  return generate_slider_moves_board(board, row, col, directions_rook,
-                                     DIR_COUNT_4, move_list);
+  return slider_moves(brd, row, col, directions_rook, DIR_COUNT_4, move_list);
 }
 
 /* queen_moves
  * Generate combined diagonal+orthogonal sliding moves for a queen at
  * (row,col).
  */
-int queen_moves(const Board *board, int row, int col, MoveList *move_list) {
+int queen_moves(const Board *brd, int row, int col, MoveList *move_list) {
   int directions_queen[DIR_COUNT_4 * 2][2] = {
       {-1, -1}, {-1, 1}, {1, -1}, {1, 1}, {-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-  return generate_slider_moves_board(board, row, col, directions_queen,
-                                     DIR_COUNT_4 * 2, move_list);
+  return slider_moves(brd, row, col, directions_queen, DIR_COUNT_4 * 2,
+                      move_list);
 }
 
 /* king_moves
@@ -617,7 +610,7 @@ int queen_moves(const Board *board, int row, int col, MoveList *move_list) {
  * king at (row,col). Caller must filter moves that would leave the king in
  * check.
  */
-int king_moves(const Board *board, int row, int col, MoveList *move_list) {
+int king_moves(const Board *brd, int row, int col, MoveList *move_list) {
   int king_moves[KING_MOVE_COUNT][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1},
                                         {0, 1},   {1, -1}, {1, 0},  {1, 1}};
 
@@ -626,20 +619,20 @@ int king_moves(const Board *board, int row, int col, MoveList *move_list) {
     int new_col = col + king_moves[i][1];
 
     if (is_valid_position(new_row, new_col)) {
-      int empty = (BOARD_AT(board, new_row, new_col) == EMPTY);
-      if (empty || ((CURRENT_PLAYER_OF(board) == WHITE &&
-                     is_black_piece(BOARD_AT(board, new_row, new_col))) ||
-                    (CURRENT_PLAYER_OF(board) == BLACK &&
-                     is_white_piece(BOARD_AT(board, new_row, new_col))))) {
+      int empty = (BOARD_AT(brd, new_row, new_col) == EMPTY);
+      if (empty || ((CURRENT_PLAYER_OF(brd) == WHITE &&
+                     is_black_piece(BOARD_AT(brd, new_row, new_col))) ||
+                    (CURRENT_PLAYER_OF(brd) == BLACK &&
+                     is_white_piece(BOARD_AT(brd, new_row, new_col))))) {
         Move move = {row,
                      col,
                      new_row,
                      new_col,
-                     BOARD_AT(board, row, col),
-                     empty ? EMPTY : BOARD_AT(board, new_row, new_col),
+                     BOARD_AT(brd, row, col),
+                     empty ? EMPTY : BOARD_AT(brd, new_row, new_col),
                      0,
-                     board->castling_rights,
-                     board->en_passant_sq};
+                     brd->castling_rights,
+                     brd->en_passant_sq};
         if (!push_move(move_list, move)) {
           return 0;
         }
@@ -647,8 +640,8 @@ int king_moves(const Board *board, int row, int col, MoveList *move_list) {
     }
   }
 
-  if (get_piece_type(BOARD_AT(board, row, col)) == KING) {
-    if (!generate_castling_moves_board(board, row, col, move_list)) {
+  if (get_piece_type(BOARD_AT(brd, row, col)) == KING) {
+    if (!castling_moves(brd, row, col, move_list)) {
       return 0;
     }
   }
@@ -656,55 +649,55 @@ int king_moves(const Board *board, int row, int col, MoveList *move_list) {
   return 1;
 }
 
-/* generate_castling_moves_white / generate_castling_moves_black
+/* castling_moves_white / castling_moves_black
  * Per-color castling validators that append castling moves when the path is
  * clear, the relevant castling right exists, and no intermediate square is
  * attacked. Returns 1 on success, 0 on allocation failure.
  */
-static int generate_castling_moves_white(
-    const Board *board, int row, int col,
+static int castling_moves_white(
+    const Board *brd, int row, int col,
     MoveList *move_list) { /* NOLINT(bugprone-easily-swappable-parameters) */
   int white_back = BOARD_SIZE - 1;
-  if ((board->castling_rights & CASTLE_WHITE_KING) &&
-      BOARD_AT(board, white_back, CASTLE_KING_SIDE_SQ1) == EMPTY &&
-      BOARD_AT(board, white_back, CASTLE_KING_SIDE_SQ2) == EMPTY) {
-    if (!is_square_attacked_board(board, white_back, KING_FILE, BLACK) &&
-        !is_square_attacked_board(board, white_back, CASTLE_KING_SIDE_SQ1,
+  if ((brd->castling_rights & CASTLE_WHITE_KING) &&
+      BOARD_AT(brd, white_back, CASTLE_KING_SIDE_SQ1) == EMPTY &&
+      BOARD_AT(brd, white_back, CASTLE_KING_SIDE_SQ2) == EMPTY) {
+    if (!is_square_attacked_board(brd, white_back, KING_FILE, BLACK) &&
+        !is_square_attacked_board(brd, white_back, CASTLE_KING_SIDE_SQ1,
                                   BLACK) &&
-        !is_square_attacked_board(board, white_back, CASTLE_KING_SIDE_SQ2,
+        !is_square_attacked_board(brd, white_back, CASTLE_KING_SIDE_SQ2,
                                   BLACK)) {
       Move kside = {white_back,
                     KING_FILE,
                     white_back,
                     CASTLE_KING_SIDE_SQ2,
-                    BOARD_AT(board, white_back, KING_FILE),
+                    BOARD_AT(brd, white_back, KING_FILE),
                     EMPTY,
                     0,
-                    board->castling_rights,
-                    board->en_passant_sq};
+                    brd->castling_rights,
+                    brd->en_passant_sq};
       if (!push_move(move_list, kside)) {
         return 0;
       }
     }
   }
-  if ((board->castling_rights & CASTLE_WHITE_QUEEN) &&
-      BOARD_AT(board, white_back, CASTLE_QUEEN_SIDE_SQ1) == EMPTY &&
-      BOARD_AT(board, white_back, CASTLE_QUEEN_SIDE_SQ2) == EMPTY &&
-      BOARD_AT(board, white_back, CASTLE_QUEEN_SIDE_SQ3) == EMPTY) {
-    if (!is_square_attacked_board(board, white_back, KING_FILE, BLACK) &&
-        !is_square_attacked_board(board, white_back, CASTLE_QUEEN_SIDE_SQ3,
+  if ((brd->castling_rights & CASTLE_WHITE_QUEEN) &&
+      BOARD_AT(brd, white_back, CASTLE_QUEEN_SIDE_SQ1) == EMPTY &&
+      BOARD_AT(brd, white_back, CASTLE_QUEEN_SIDE_SQ2) == EMPTY &&
+      BOARD_AT(brd, white_back, CASTLE_QUEEN_SIDE_SQ3) == EMPTY) {
+    if (!is_square_attacked_board(brd, white_back, KING_FILE, BLACK) &&
+        !is_square_attacked_board(brd, white_back, CASTLE_QUEEN_SIDE_SQ3,
                                   BLACK) &&
-        !is_square_attacked_board(board, white_back, CASTLE_QUEEN_SIDE_SQ2,
+        !is_square_attacked_board(brd, white_back, CASTLE_QUEEN_SIDE_SQ2,
                                   BLACK)) {
       Move qside = {white_back,
                     KING_FILE,
                     white_back,
                     CASTLE_QUEEN_SIDE_SQ2,
-                    BOARD_AT(board, white_back, KING_FILE),
+                    BOARD_AT(brd, white_back, KING_FILE),
                     EMPTY,
                     0,
-                    board->castling_rights,
-                    board->en_passant_sq};
+                    brd->castling_rights,
+                    brd->en_passant_sq};
       if (!push_move(move_list, qside)) {
         return 0;
       }
@@ -713,50 +706,50 @@ static int generate_castling_moves_white(
   return 1;
 }
 
-static int generate_castling_moves_black(
-    const Board *board, int row, int col,
+static int castling_moves_black(
+    const Board *brd, int row, int col,
     MoveList *move_list) { /* NOLINT(bugprone-easily-swappable-parameters) */
   int black_back = 0;
-  if ((board->castling_rights & CASTLE_BLACK_KING) &&
-      BOARD_AT(board, black_back, CASTLE_KING_SIDE_SQ1) == EMPTY &&
-      BOARD_AT(board, black_back, CASTLE_KING_SIDE_SQ2) == EMPTY) {
-    if (!is_square_attacked_board(board, black_back, KING_FILE, WHITE) &&
-        !is_square_attacked_board(board, black_back, CASTLE_KING_SIDE_SQ1,
+  if ((brd->castling_rights & CASTLE_BLACK_KING) &&
+      BOARD_AT(brd, black_back, CASTLE_KING_SIDE_SQ1) == EMPTY &&
+      BOARD_AT(brd, black_back, CASTLE_KING_SIDE_SQ2) == EMPTY) {
+    if (!is_square_attacked_board(brd, black_back, KING_FILE, WHITE) &&
+        !is_square_attacked_board(brd, black_back, CASTLE_KING_SIDE_SQ1,
                                   WHITE) &&
-        !is_square_attacked_board(board, black_back, CASTLE_KING_SIDE_SQ2,
+        !is_square_attacked_board(brd, black_back, CASTLE_KING_SIDE_SQ2,
                                   WHITE)) {
       Move kside = {black_back,
                     KING_FILE,
                     black_back,
                     CASTLE_KING_SIDE_SQ2,
-                    BOARD_AT(board, black_back, KING_FILE),
+                    BOARD_AT(brd, black_back, KING_FILE),
                     EMPTY,
                     0,
-                    board->castling_rights,
-                    board->en_passant_sq};
+                    brd->castling_rights,
+                    brd->en_passant_sq};
       if (!push_move(move_list, kside)) {
         return 0;
       }
     }
   }
-  if ((board->castling_rights & CASTLE_BLACK_QUEEN) &&
-      BOARD_AT(board, black_back, CASTLE_QUEEN_SIDE_SQ1) == EMPTY &&
-      BOARD_AT(board, black_back, CASTLE_QUEEN_SIDE_SQ2) == EMPTY &&
-      BOARD_AT(board, black_back, CASTLE_QUEEN_SIDE_SQ3) == EMPTY) {
-    if (!is_square_attacked_board(board, black_back, KING_FILE, WHITE) &&
-        !is_square_attacked_board(board, black_back, CASTLE_QUEEN_SIDE_SQ3,
+  if ((brd->castling_rights & CASTLE_BLACK_QUEEN) &&
+      BOARD_AT(brd, black_back, CASTLE_QUEEN_SIDE_SQ1) == EMPTY &&
+      BOARD_AT(brd, black_back, CASTLE_QUEEN_SIDE_SQ2) == EMPTY &&
+      BOARD_AT(brd, black_back, CASTLE_QUEEN_SIDE_SQ3) == EMPTY) {
+    if (!is_square_attacked_board(brd, black_back, KING_FILE, WHITE) &&
+        !is_square_attacked_board(brd, black_back, CASTLE_QUEEN_SIDE_SQ3,
                                   WHITE) &&
-        !is_square_attacked_board(board, black_back, CASTLE_QUEEN_SIDE_SQ2,
+        !is_square_attacked_board(brd, black_back, CASTLE_QUEEN_SIDE_SQ2,
                                   WHITE)) {
       Move qside = {black_back,
                     KING_FILE,
                     black_back,
                     CASTLE_QUEEN_SIDE_SQ2,
-                    BOARD_AT(board, black_back, KING_FILE),
+                    BOARD_AT(brd, black_back, KING_FILE),
                     EMPTY,
                     0,
-                    board->castling_rights,
-                    board->en_passant_sq};
+                    brd->castling_rights,
+                    brd->en_passant_sq};
       if (!push_move(move_list, qside)) {
         return 0;
       }
@@ -765,13 +758,12 @@ static int generate_castling_moves_black(
   return 1;
 }
 
-/* generate_castling_moves_board
+/* castling_moves
  * Dispatch to color-specific castling checks.
  */
-int generate_castling_moves_board(const Board *board, int row, int col,
-                                  MoveList *move_list) {
-  if (CURRENT_PLAYER_OF(board) == WHITE) {
-    return generate_castling_moves_white(board, row, col, move_list);
+int castling_moves(const Board *brd, int row, int col, MoveList *move_list) {
+  if (CURRENT_PLAYER_OF(brd) == WHITE) {
+    return castling_moves_white(brd, row, col, move_list);
   }
-  return generate_castling_moves_black(board, row, col, move_list);
+  return castling_moves_black(brd, row, col, move_list);
 }

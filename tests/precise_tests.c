@@ -36,7 +36,7 @@ int run_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: en-passant allowed (alloc failure)\n");
       failures++;
     }
@@ -55,7 +55,7 @@ int run_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: promotion types test (alloc failure)\n");
       failures++;
     }
@@ -78,7 +78,7 @@ int run_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: promotion-capture to queen (alloc failure)\n");
       failures++;
     }
@@ -96,7 +96,7 @@ int run_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!generate_moves_board(&tmpb, &ml)) {
+    if (!moves(&tmpb, &ml)) {
       printf("FAIL: pinned rook test (alloc failure)\n");
       failures++;
     }

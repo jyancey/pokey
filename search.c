@@ -41,7 +41,7 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta) {
   /* Generate moves for this board using board-aware generator */
   MoveList move_list;
   move_list_init(&move_list);
-  if (!generate_moves_board(b, &move_list)) {
+  if (!moves(b, &move_list)) {
     /* Allocation failure while generating moves: return conservative eval */
     result.score = evaluate_board(b);
     move_list_free(&move_list);
@@ -154,7 +154,7 @@ Move find_best_move(Board *root_board, int depth) {
        * so we still return a legal move when possible. */
       MoveList fallml;
       move_list_init(&fallml);
-      if (generate_moves_board(&tmp, &fallml)) {
+      if (moves(&tmp, &fallml)) {
         if (fallml.count > 0) {
           best = fallml.moves[0];
         }
