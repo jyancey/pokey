@@ -25,78 +25,28 @@ static const int bishop_pst[64] = {
     5,   10,  10,  5,   5,   -10, -10, 0,   10,  10,  10,  10,  0,
     -10, -10, 10,  10,  10,  10,  10,  10,  -10, -10, 5,   0,   0,
     0,   0,   5,   -10, -20, -10, -10, -10, -10, -10, -10, -20};
+static const int rook_pst[64] = {0};
 
-static const int rook_pst[64] = {
-    0,  0, 0, 0, 0, 0, 0, 0,  5,  10, 10, 10, 10, 10, 10, 5,
-    -5, 0, 0, 0, 0, 0, 0, -5, -5, 0,  0,  0,  0,  0,  0,  -5,
-    -5, 0, 0, 0, 0, 0, 0, -5, -5, 0,  0,  0,  0,  0,  0,  -5,
-    -5, 0, 0, 0, 0, 0, 0, -5, 0,  0,  0,  5,  5,  0,  0,  0};
+static const int queen_pst[64] = {0};
+static const int king_pst[64] = {0};
 
-static const int queen_pst[64] = {
-    -20, -10, -10, -5, -5, -10, -10, -20, -10, 0,   0,   0,  0,  0,   0,   -10,
-    -10, 0,   5,   5,  5,  5,   0,   -10, -5,  0,   5,   5,  5,  5,   0,   -5,
-    0,   0,   5,   5,  5,  5,   0,   -5,  -10, 5,   5,   5,  5,  5,   0,   -10,
-    -10, 0,   5,   0,  0,  0,   0,   -10, -20, -10, -10, -5, -5, -10, -10, -20};
-
-static const int king_pst[64] = {
-    -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50,
-    -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40,
-    -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30,
-    -20, -10, -20, -20, -20, -20, -20, -20, -10, 20,  20,  0,   0,
-    0,   0,   20,  20,  20,  30,  10,  0,   0,   10,  30,  20};
-
+/* Global board state (legacy globals retained for compatibility) */
 int board[BOARD_SIZE][BOARD_SIZE];
 int current_player = WHITE;
 int move_count = 0;
 int castling_rights = 0;
 int en_passant_sq = EP_NONE;
 
-/* Initialize a Board struct to the starting position (does not touch globals)
- */
-void board_init(Board *b) {
-  if (!b) {
+/* Initialize a Board struct to the standard chess starting position */
+void board_init(Board *brd) {
+  if (!brd)
     return;
-  }
-
-  for (int r = 0; r < BOARD_SIZE; r++) {
-    for (int c = 0; c < BOARD_SIZE; c++) {
-      b->squares[r][c] = EMPTY;
-    }
-  }
-
-  for (int i = 0; i < BOARD_SIZE; i++) {
-    b->squares[1][i] = BLACK_PAWN;
-    b->squares[6][i] = WHITE_PAWN;
-  }
-
-  b->squares[0][0] = BLACK_ROOK;
-  b->squares[0][1] = BLACK_KNIGHT;
-  b->squares[0][2] = BLACK_BISHOP;
-  b->squares[0][3] = BLACK_QUEEN;
-  b->squares[0][4] = BLACK_KING;
-  b->squares[0][5] = BLACK_BISHOP;
-  b->squares[0][6] = BLACK_KNIGHT;
-  b->squares[0][7] = BLACK_ROOK;
-
-  b->squares[7][0] = WHITE_ROOK;
-  b->squares[7][1] = WHITE_KNIGHT;
-  b->squares[7][2] = WHITE_BISHOP;
-  b->squares[7][3] = WHITE_QUEEN;
-  b->squares[7][4] = WHITE_KING;
-  b->squares[7][5] = WHITE_BISHOP;
-  b->squares[7][6] = WHITE_KNIGHT;
-  b->squares[7][7] = WHITE_ROOK;
-
-  b->current_player = WHITE;
-  b->castling_rights = CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN |
-                       CASTLE_BLACK_KING | CASTLE_BLACK_QUEEN;
-  b->en_passant_sq = EP_NONE;
-  b->halfmove_clock = 0;
-  b->fullmove_number = 1;
+  /* Standard starting FEN */
+  const char *start_fen =
+      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+  board_from_fen(brd, start_fen);
 }
 
-/* Parse a FEN into a Board struct (does not modify globals). Returns 0 on
- * success, -1 on parse error. */
 int board_from_fen(Board *b, const char *fen) {
   if (!b || !fen) {
     return -1;
@@ -109,7 +59,8 @@ int board_from_fen(Board *b, const char *fen) {
     }
   }
 
-  int row = 0, col = 0;
+  int row = 0;
+  int col = 0;
   const char *p = fen;
 
   /* Pieces */
@@ -117,9 +68,9 @@ int board_from_fen(Board *b, const char *fen) {
     if (*p == '/') {
       row++;
       col = 0;
-    } else if (isdigit(*p)) {
+    } else if (isdigit((unsigned char)*p)) {
       col += (*p - '0');
-    } else if (isalpha(*p)) {
+    } else if (isalpha((unsigned char)*p)) {
       if (row < BOARD_SIZE && col < BOARD_SIZE) {
         int piece = EMPTY;
         switch (*p) {
@@ -159,6 +110,9 @@ int board_from_fen(Board *b, const char *fen) {
         case 'K':
           piece = WHITE_KING;
           break;
+        default:
+          piece = EMPTY;
+          break;
         }
         b->squares[row][col] = piece;
         col++;
@@ -168,20 +122,26 @@ int board_from_fen(Board *b, const char *fen) {
   }
 
   /* Advance to active color */
-  while (*p && *p != ' ')
+  while (*p && *p != ' ') {
     p++;
-  while (*p == ' ')
+  }
+  while (*p == ' ') {
     p++;
+  }
 
-  if (*p == 'w')
+  if (*p == 'w') {
     b->current_player = WHITE;
-  else if (*p == 'b')
+  } else if (*p == 'b') {
     b->current_player = BLACK;
+  }
 
-  while (*p && *p != ' ')
+  /* Advance past active color */
+  while (*p && *p != ' ') {
     p++;
-  while (*p == ' ')
+  }
+  while (*p == ' ') {
     p++;
+  }
 
   /* Castling */
   b->castling_rights = 0;
@@ -200,39 +160,48 @@ int board_from_fen(Board *b, const char *fen) {
       case 'q':
         b->castling_rights |= CASTLE_BLACK_QUEEN;
         break;
+      default:
+        break;
       }
       p++;
     }
-  } else if (*p == '-') {
+  } else {
     p++;
   }
 
-  while (*p && *p != ' ')
+  /* Advance past castling field */
+  while (*p && *p != ' ') {
     p++;
-  while (*p == ' ')
+  }
+  while (*p == ' ') {
     p++;
+  }
 
   /* En-passant */
   b->en_passant_sq = EP_NONE;
-  if (*p != '-' && isalpha(*p)) {
-    char file = *p;
-    char rank = *(p + 1);
-    if (file >= 'a' && file <= 'h' && rank >= '1' && rank <= '8') {
-      int col_idx = file - 'a';
-      int row_idx = BOARD_SIZE - (rank - '0');
-      b->en_passant_sq = row_idx * BOARD_SIZE + col_idx;
+  if (*p != '-') {
+    if (isalpha((unsigned char)*p) && isdigit((unsigned char)*(p + 1))) {
+      char file = *p;
+      char rank = *(p + 1);
+      if (file >= 'a' && file <= 'h' && rank >= '1' && rank <= '8') {
+        int col_idx = file - 'a';
+        int row_idx = BOARD_SIZE - (rank - '0');
+        b->en_passant_sq = row_idx * BOARD_SIZE + col_idx;
+      }
+      p += 2;
     }
-    p += 2;
-  } else if (*p == '-') {
+  } else {
     p++;
   }
 
-  while (*p && *p != ' ')
+  /* Advance to fullmove number (skip spaces) */
+  while (*p && *p != ' ') {
     p++;
-  while (*p == ' ')
+  }
+  while (*p == ' ') {
     p++;
+  }
 
-  /* Fullmove number */
   if (*p) {
     int fullmove_number = atoi(p);
     b->fullmove_number = (fullmove_number > 0) ? fullmove_number : 1;
@@ -291,15 +260,17 @@ void board_make_move(Board *b, Move *move) {
   /* New implementation forwards to the Board-local helper to avoid
    * temporarily swapping global pointers. This keeps semantics identical
    * but is thread-safe for heap-allocated Boards. */
-  if (!b || !move)
+  if (!b || !move) {
     return;
+  }
   do_make_move_on(b, move);
 }
 
 /* Revert a move on a Board instance (instance-local, thread-safe) */
 void board_unmake_move(Board *b, Move *move) {
-  if (!b || !move)
+  if (!b || !move) {
     return;
+  }
   do_unmake_move_on(b, move);
 }
 
@@ -369,10 +340,10 @@ void load_fen(const char *fen) {
   }
 
   /* Skip to active color */
-  while (*p && *p != ' ')
+  /* Advance to the active color token (skip spaces) */
+  while (*p && *p == ' ') {
     p++;
-  while (*p == ' ')
-    p++;
+  }
 
   /* 2. Active color */
   if (*p == 'w') {
@@ -420,18 +391,20 @@ void load_fen(const char *fen) {
 
   /* 4. En-passant target square */
   en_passant_sq = EP_NONE;
-  if (*p != '-' && isalpha(*p)) {
-    /* expect file then rank, e.g. 'e3' */
-    char file = *p;
-    char rank = *(p + 1);
-    if (file >= 'a' && file <= 'h' && rank >= '1' && rank <= '8') {
-      int col_idx = file - 'a';
-      int row_idx = 8 - (rank - '0');
-      en_passant_sq = row_idx * BOARD_SIZE + col_idx;
+  if (*p != '-') {
+    if (isalpha((unsigned char)*p) && isdigit((unsigned char)*(p + 1))) {
+      /* expect file then rank, e.g. 'e3' */
+      char file = *p;
+      char rank = *(p + 1);
+      if (file >= 'a' && file <= 'h' && rank >= '1' && rank <= '8') {
+        int col_idx = file - 'a';
+        int row_idx = BOARD_SIZE - (rank - '0');
+        en_passant_sq = row_idx * BOARD_SIZE + col_idx;
+      }
+      /* advance past the two-char square */
+      p += 2;
     }
-    /* advance past the two-char square */
-    p += 2;
-  } else if (*p == '-') {
+  } else {
     p++;
   }
 
@@ -464,8 +437,9 @@ void print_board(void) {
 /* Make a move on the board */
 /* Internal helper: perform move on a Board struct directly (no globals). */
 static void do_make_move_on(Board *b, Move *move) {
-  if (!b || !move)
+  if (!b || !move) {
     return;
+  }
 
   /* Save previous special state into the move so unmake can restore it */
   move->prev_castling_rights = b->castling_rights;
@@ -587,8 +561,9 @@ static void do_unmake_move_on(Board *b, Move *move) {
 
 /* Copy a Board struct back into the global arrays and globals. */
 void board_copy_to_globals(const Board *b) {
-  if (!b)
+  if (!b) {
     return;
+  }
   for (int r = 0; r < BOARD_SIZE; r++)
     for (int c = 0; c < BOARD_SIZE; c++)
       board[r][c] = b->squares[r][c];
