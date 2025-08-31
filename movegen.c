@@ -657,6 +657,8 @@ int king_moves(const Board *brd, int row, int col, MoveList *move_list) {
 static int castling_moves_white(
     const Board *brd, int row, int col,
     MoveList *move_list) { /* NOLINT(bugprone-easily-swappable-parameters) */
+  (void)row;
+  (void)col;
   int white_back = BOARD_SIZE - 1;
   if ((brd->castling_rights & CASTLE_WHITE_KING) &&
       BOARD_AT(brd, white_back, CASTLE_KING_SIDE_SQ1) == EMPTY &&
@@ -709,6 +711,8 @@ static int castling_moves_white(
 static int castling_moves_black(
     const Board *brd, int row, int col,
     MoveList *move_list) { /* NOLINT(bugprone-easily-swappable-parameters) */
+  (void)row;
+  (void)col;
   int black_back = 0;
   if ((brd->castling_rights & CASTLE_BLACK_KING) &&
       BOARD_AT(brd, black_back, CASTLE_KING_SIDE_SQ1) == EMPTY &&
