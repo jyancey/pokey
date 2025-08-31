@@ -4,91 +4,98 @@
 #include <stdio.h>
 
 /* Helpers used by tests */
-static int move_captures_own(Move m) {
-  if (m.captured_piece == EMPTY)
+static int move_captures_own(Move mov) {
+  if (mov.captured_piece == EMPTY) {
     return 0;
-  int moving_color = is_white_piece(m.piece) ? WHITE : BLACK;
-  return ((moving_color == WHITE && is_white_piece(m.captured_piece)) ||
-          (moving_color == BLACK && is_black_piece(m.captured_piece)));
+  }
+  int moving_color = is_white_piece(mov.piece) ? WHITE : BLACK;
+  return ((moving_color == WHITE && is_white_piece(mov.captured_piece)) ||
+          (moving_color == BLACK && is_black_piece(mov.captured_piece)));
 }
 
 static int king_moves_into_attacked_square_for_fen(const char *fen) {
-  MoveList ml;
-  move_list_init(&ml);
+  MoveList move_list;
+  move_list_init(&move_list);
   load_fen(fen);
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
-      move_list_free(&ml);
+    if (!moves(&tmpb, &move_list)) {
+      move_list_free(&move_list);
       return 0; /* treat alloc failure as no such king-move */
     }
   }
-  for (int i = 0; i < ml.count; i++) {
-    Move m = ml.moves[i];
-    if (get_piece_type(m.piece) == KING) {
-      int tr = m.to_row, tc = m.to_col;
+  for (int i = 0; i < move_list.count; i++) {
+    Move mov = move_list.moves[i];
+    if (get_piece_type(mov.piece) == KING) {
+      int to_row = mov.to_row;
+      int to_col = mov.to_col;
       /* After simulating the king move it's opponent to move; check if the king
        * square is attacked by opponent */
       /* Simulate move on a temporary Board to avoid touching globals */
       Board tmp;
       board_from_globals(&tmp);
-      board_make_move(&tmp, &m);
-      int attacked = is_square_attacked_board(&tmp, tr, tc, tmp.current_player);
+      board_make_move(&tmp, &mov);
+      int attacked =
+          is_square_attacked_board(&tmp, to_row, to_col, tmp.current_player);
       /* no need to unmake since we used a copy */
-      if (attacked)
+      if (attacked) {
+        move_list_free(&move_list);
         return 1; /* found a king move that leads to attacked square */
+      }
     }
   }
-  move_list_free(&ml);
+  move_list_free(&move_list);
   return 0;
 }
 
 int run_extra_precise_tests(void) {
   int failures = 0;
-  MoveList ml;
-  move_list_init(&ml);
+  MoveList move_list;
+  move_list_init(&move_list);
 
   /* 1) Ensure no move captures a same-color piece in a mixed position */
   load_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: no own-captures test (alloc failure)\n");
       failures++;
     }
   }
-  for (int i = 0; i < ml.count; i++)
-    if (move_captures_own(ml.moves[i])) {
+  for (int i = 0; i < move_list.count; i++) {
+    if (move_captures_own(move_list.moves[i])) {
       printf("FAIL: own-capture found in starting position\n");
       failures++;
       break;
     }
-  if (failures == 0)
+  }
+  if (failures == 0) {
     printf("PASS: no own-captures in starting position\n");
+  }
 
   /* 2) No move should have from==to */
   load_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: null-move test (alloc failure)\n");
       failures++;
     }
   }
   int bad = 0;
-  for (int i = 0; i < ml.count; i++) {
-    Move m = ml.moves[i];
-    if (m.from_row == m.to_row && m.from_col == m.to_col) {
+  for (int i = 0; i < move_list.count; i++) {
+    Move mov = move_list.moves[i];
+    if (mov.from_row == mov.to_row && mov.from_col == mov.to_col) {
       bad = 1;
       break;
     }
   }
-  if (!bad)
+  if (!bad) {
     printf("PASS: no null moves in starting position\n");
-  else {
+  } else {
     printf("FAIL: null move detected\n");
     failures++;
   }
@@ -98,20 +105,21 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: h-pawn promotions test (alloc failure)\n");
       failures++;
     }
   }
   int had_promo = 0;
-  for (int i = 0; i < ml.count; i++) {
-    Move m = ml.moves[i];
-    if (m.promotion != 0 && m.to_row == 0)
+  for (int i = 0; i < move_list.count; i++) {
+    Move mov = move_list.moves[i];
+    if (mov.promotion != 0 && mov.to_row == 0) {
       had_promo = 1;
+    }
   }
-  if (had_promo)
+  if (had_promo) {
     printf("PASS: h-pawn promotions generated\n");
-  else {
+  } else {
     printf("FAIL: h-pawn promotions missing\n");
     failures++;
   }
@@ -121,21 +129,22 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: promotion-capture test (alloc failure)\n");
       failures++;
     }
   }
   int had_promocap = 0;
-  for (int i = 0; i < ml.count; i++) {
-    Move m = ml.moves[i];
-    if (m.promotion != 0 && m.from_row == 1 && m.from_col == 1 &&
-        m.to_row == 0 && m.to_col == 0)
+  for (int i = 0; i < move_list.count; i++) {
+    Move mov = move_list.moves[i];
+    if (mov.promotion != 0 && mov.from_row == 1 && mov.from_col == 1 &&
+        mov.to_row == 0 && mov.to_col == 0) {
       had_promocap = 1;
+    }
   }
-  if (had_promocap)
+  if (had_promocap) {
     printf("PASS: promotion-capture recorded\n");
-  else {
+  } else {
     printf("FAIL: promotion-capture missing\n");
     failures++;
   }
@@ -146,21 +155,22 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: en-passant candidate test (alloc failure)\n");
       failures++;
     }
   }
   int had_ep = 0;
-  for (int i = 0; i < ml.count; i++) {
-    Move m = ml.moves[i];
-    if (m.to_row == 2 && m.to_col == 3 && m.captured_piece != EMPTY &&
-        get_piece_type(m.captured_piece) == PAWN)
+  for (int i = 0; i < move_list.count; i++) {
+    Move mov = move_list.moves[i];
+    if (mov.to_row == 2 && mov.to_col == 3 && mov.captured_piece != EMPTY &&
+        get_piece_type(mov.captured_piece) == PAWN) {
       had_ep = 1;
+    }
   }
-  if (had_ep)
+  if (had_ep) {
     printf("PASS: en-passant candidate recorded\n");
-  else {
+  } else {
     printf("FAIL: en-passant candidate missing or malformed\n");
     failures++;
   }
@@ -174,24 +184,26 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: scholar mate test (alloc failure)\n");
       failures++;
     }
   }
-  int king_r, king_c;
+  int king_r;
+  int king_c;
   /* Use a Board copy instead of touching board_ptr directly */
-  Board g;
-  board_from_globals(&g);
-  int found = find_king_position_board(&g, BLACK, &king_r, &king_c);
+  Board board_copy;
+  board_from_globals(&board_copy);
+  int found = find_king_position_board(&board_copy, BLACK, &king_r, &king_c);
   int in_check = 0;
-  if (found)
-    in_check = is_square_attacked_board(&g, king_r, king_c, WHITE);
-  if (ml.count == 0 && in_check)
+  if (found) {
+    in_check = is_square_attacked_board(&board_copy, king_r, king_c, WHITE);
+  }
+  if (move_list.count == 0 && in_check) {
     printf("PASS: scholar mate detected as checkmate\n");
-  else {
-    printf("FAIL: scholar mate not detected (moves=%d in_check=%d)\n", ml.count,
-           in_check);
+  } else {
+    printf("FAIL: scholar mate not detected (moves=%d in_check=%d)\n",
+           move_list.count, in_check);
     failures++;
   }
 
@@ -200,34 +212,37 @@ int run_extra_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: stalemate detection test (alloc failure)\n");
       failures++;
     }
   }
-  board_from_globals(&g);
-  found = find_king_position_board(&g, BLACK, &king_r, &king_c);
+  board_from_globals(&board_copy);
+  found = find_king_position_board(&board_copy, BLACK, &king_r, &king_c);
   int black_in_check = 0;
-  if (found)
-    black_in_check = is_square_attacked_board(&g, king_r, king_c, WHITE);
-  if (ml.count == 0 && !black_in_check)
+  if (found) {
+    black_in_check =
+        is_square_attacked_board(&board_copy, king_r, king_c, WHITE);
+  }
+  if (move_list.count == 0 && !black_in_check) {
     printf("PASS: stalemate detected\n");
-  else {
-    printf("FAIL: stalemate not detected (moves=%d in_check=%d)\n", ml.count,
-           black_in_check);
+  } else {
+    printf("FAIL: stalemate not detected (moves=%d in_check=%d)\n",
+           move_list.count, black_in_check);
     failures++;
   }
 
   /* 8) King moves should not move into attacked squares for a foil position */
   load_fen("8/8/8/8/8/8/5r2/4K3 w - - 0 1");
-  if (!king_moves_into_attacked_square_for_fen("8/8/8/8/8/8/5r2/4K3 w - - 0 1"))
+  if (!king_moves_into_attacked_square_for_fen(
+          "8/8/8/8/8/8/5r2/4K3 w - - 0 1")) {
     printf("PASS: king moves avoid attacked squares\n");
-  else {
+  } else {
     printf("FAIL: king moves to attacked squares detected\n");
     failures++;
   }
 
-  move_list_free(&ml);
+  move_list_free(&move_list);
 
   return failures;
 }

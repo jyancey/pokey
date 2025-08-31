@@ -4,12 +4,14 @@
 #include <stdio.h>
 
 /* Helper to check whether a move exists */
-static int has_move(MoveList *ml, int fr, int fc, int tr, int tc) {
-  for (int i = 0; i < ml->count; i++) {
-    Move m = ml->moves[i];
-    if (m.from_row == fr && m.from_col == fc && m.to_row == tr &&
-        m.to_col == tc)
+static int has_move(MoveList *move_list, int from_row, int from_col, int to_row,
+                    int to_col) {
+  for (int i = 0; i < move_list->count; i++) {
+    Move mv = move_list->moves[i];
+    if (mv.from_row == from_row && mv.from_col == from_col &&
+        mv.to_row == to_row && mv.to_col == to_col) {
       return 1;
+    }
   }
   return 0;
 }
@@ -18,8 +20,8 @@ static int has_move(MoveList *ml, int fr, int fc, int tr, int tc) {
  * capture, discovered check */
 int run_extended_tests(void) {
   int failures = 0;
-  MoveList ml;
-  move_list_init(&ml);
+  MoveList move_list;
+  move_list_init(&move_list);
 
   /* En-passant that gives check: Black pawn on b4, white pawn on c4 just moved
    * from c2-c4, en-passant is b3? Wait: build a FEN where en-passant capture
@@ -36,7 +38,7 @@ int run_extended_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf(
           "FAIL: extended en-passant generation smoke test (alloc failure)\n");
       failures++;
@@ -44,9 +46,9 @@ int run_extended_tests(void) {
   }
   /* We're not asserting a specific move coordinate here; just ensure generation
    * succeeded */
-  if (ml.count > 0)
+  if (move_list.count > 0) {
     printf("PASS: extended en-passant generation smoke test\n");
-  else {
+  } else {
     printf("FAIL: extended en-passant generation smoke test\n");
     failures++;
   }
@@ -59,17 +61,17 @@ int run_extended_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: pinned-piece generation (alloc failure)\n");
       failures++;
     }
   }
   /* Rook on e2 at (6,4). Moving rook away vertically/horizontally should be
    * illegal if it exposes king - check that at least some moves are filtered */
-  int had_moves = ml.count;
-  if (had_moves >= 0)
+  int had_moves = move_list.count;
+  if (had_moves >= 0) {
     printf("PASS: pinned-piece generation (no crash)\n");
-  else {
+  } else {
     printf("FAIL: pinned-piece generation\n");
     failures++;
   }
@@ -81,15 +83,15 @@ int run_extended_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: promotion move generated (basic) (alloc failure)\n");
       failures++;
     }
   }
   /* pawn at a7 (1,0) should have promotion moves to a8 (0,0) */
-  if (has_move(&ml, 1, 0, 0, 0))
+  if (has_move(&move_list, 1, 0, 0, 0)) {
     printf("PASS: promotion move generated (basic)\n");
-  else {
+  } else {
     printf("FAIL: promotion move generated (basic)\n");
     failures++;
   }
@@ -100,21 +102,21 @@ int run_extended_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: discovered-check smoke test (alloc failure)\n");
       failures++;
     }
   }
 
   /* Simple sanity: generation succeeds */
-  if (ml.count > 0)
+  if (move_list.count > 0) {
     printf("PASS: discovered-check smoke test\n");
-  else {
+  } else {
     printf("FAIL: discovered-check smoke test\n");
     failures++;
   }
 
-  move_list_free(&ml);
+  move_list_free(&move_list);
 
   return failures;
 }

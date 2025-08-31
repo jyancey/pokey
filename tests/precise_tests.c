@@ -3,31 +3,35 @@
 #include "movegen.h"
 #include <stdio.h>
 
-static int has_move_with_promo(MoveList *ml, int fr, int fc, int tr, int tc,
-                               int promo_type) {
-  for (int i = 0; i < ml->count; i++) {
-    Move m = ml->moves[i];
-    if (m.from_row == fr && m.from_col == fc && m.to_row == tr &&
-        m.to_col == tc && m.promotion == promo_type)
+static int has_move_with_promo(MoveList *move_list, int from_row, int from_col,
+                               int to_row, int to_col, int promo_type) {
+  for (int i = 0; i < move_list->count; i++) {
+    Move mv = move_list->moves[i];
+    if (mv.from_row == from_row && mv.from_col == from_col &&
+        mv.to_row == to_row && mv.to_col == to_col &&
+        mv.promotion == promo_type) {
       return 1;
+    }
   }
   return 0;
 }
 
-static int has_move(MoveList *ml, int fr, int fc, int tr, int tc) {
-  for (int i = 0; i < ml->count; i++) {
-    Move m = ml->moves[i];
-    if (m.from_row == fr && m.from_col == fc && m.to_row == tr &&
-        m.to_col == tc)
+static int has_move(MoveList *move_list, int from_row, int from_col, int to_row,
+                    int to_col) {
+  for (int i = 0; i < move_list->count; i++) {
+    Move mv = move_list->moves[i];
+    if (mv.from_row == from_row && mv.from_col == from_col &&
+        mv.to_row == to_row && mv.to_col == to_col) {
       return 1;
+    }
   }
   return 0;
 }
 
 int run_precise_tests(void) {
   int failures = 0;
-  MoveList ml;
-  move_list_init(&ml);
+  MoveList move_list;
+  move_list_init(&move_list);
 
   /* Precise en-passant allowed case: white pawn e5 captures d5 en-passant to
    * d6. King positioned on d1; no rook on d-file to create a discovered check.
@@ -36,14 +40,14 @@ int run_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: en-passant allowed (alloc failure)\n");
       failures++;
     }
   }
-  if (has_move(&ml, 3, 4, 2, 3))
+  if (has_move(&move_list, 3, 4, 2, 3)) {
     printf("PASS: en-passant allowed (e5xd6)\n");
-  else {
+  } else {
     printf("FAIL: en-passant allowed (e5xd6)\n");
     failures++;
   }
@@ -55,15 +59,15 @@ int run_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: promotion types test (alloc failure)\n");
       failures++;
     }
   }
-  int got_q = has_move_with_promo(&ml, 1, 0, 0, 0, QUEEN);
-  int got_r = has_move_with_promo(&ml, 1, 0, 0, 0, ROOK);
-  int got_b = has_move_with_promo(&ml, 1, 0, 0, 0, BISHOP);
-  int got_n = has_move_with_promo(&ml, 1, 0, 0, 0, KNIGHT);
+  int got_q = has_move_with_promo(&move_list, 1, 0, 0, 0, QUEEN);
+  int got_r = has_move_with_promo(&move_list, 1, 0, 0, 0, ROOK);
+  int got_b = has_move_with_promo(&move_list, 1, 0, 0, 0, BISHOP);
+  int got_n = has_move_with_promo(&move_list, 1, 0, 0, 0, KNIGHT);
   if (got_q && got_r && got_b && got_n)
     printf("PASS: promotion types Q/R/B/N generated\n");
   else {
@@ -78,12 +82,12 @@ int run_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: promotion-capture to queen (alloc failure)\n");
       failures++;
     }
   }
-  if (has_move_with_promo(&ml, 1, 1, 0, 0, QUEEN))
+  if (has_move_with_promo(&move_list, 1, 1, 0, 0, QUEEN))
     printf("PASS: promotion-capture to queen generated\n");
   else {
     printf("FAIL: promotion-capture to queen not generated\n");
@@ -96,19 +100,25 @@ int run_precise_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: pinned rook test (alloc failure)\n");
       failures++;
+      if (!has_move(&move_list, BOARD_SIZE - 2, 4, BOARD_SIZE - 2, 3)) {
+        printf("PASS: pinned rook move correctly absent\n");
+      }
+      move_list_free(&move_list);
+      if (!has_move(&move_list, BOARD_SIZE - 2, 4, BOARD_SIZE - 2, 3)) {
+        printf("PASS: pinned rook move correctly absent\n");
+      } else {
+        printf("FAIL: pinned rook move present when it should be illegal\n");
+        failures++;
+      }
+
+      return failures;
     }
   }
 
-  move_list_free(&ml);
-  if (!has_move(&ml, 6, 4, 6, 3))
-    printf("PASS: pinned rook move correctly absent\n");
-  else {
-    printf("FAIL: pinned rook move present when it should be illegal\n");
-    failures++;
-  }
+  move_list_free(&move_list);
 
   return failures;
 }

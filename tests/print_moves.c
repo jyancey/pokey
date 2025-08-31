@@ -30,27 +30,28 @@ const char *piece_char(int p) {
 }
 
 void print_moves_for_fen(const char *fen) {
-  MoveList ml;
-  move_list_init(&ml);
+  MoveList move_list;
+  move_list_init(&move_list);
   load_fen(fen);
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("Failed to build moves list for FEN (alloc failure): %s\n", fen);
       return;
     }
   }
   printf("FEN: %s\n", fen);
-  printf("Generated %d moves:\n", ml.count);
-  for (int i = 0; i < ml.count; i++) {
-    Move m = ml.moves[i];
-    printf("%d: %c%d -> %c%d  promo=%d captured=%s\n", i, 'a' + m.from_col,
-           8 - m.from_row, 'a' + m.to_col, 8 - m.to_row, m.promotion,
-           m.captured_piece == EMPTY ? "." : piece_char(m.captured_piece));
+  printf("Generated %d moves:\n", move_list.count);
+  for (int i = 0; i < move_list.count; i++) {
+    Move mov = move_list.moves[i];
+    printf("%d: %c%d -> %c%d  promo=%d captured=%s\n", i, 'a' + mov.from_col,
+           BOARD_SIZE - mov.from_row, 'a' + mov.to_col, BOARD_SIZE - mov.to_row,
+           mov.promotion,
+           mov.captured_piece == EMPTY ? "." : piece_char(mov.captured_piece));
   }
   printf("\n");
-  move_list_free(&ml);
+  move_list_free(&move_list);
 }
 
 int main(void) {

@@ -3,12 +3,14 @@
 #include <stdio.h>
 #include <string.h>
 
-static int has_move(MoveList *ml, int fr, int fc, int tr, int tc) {
-  for (int i = 0; i < ml->count; i++) {
-    Move m = ml->moves[i];
-    if (m.from_row == fr && m.from_col == fc && m.to_row == tr &&
-        m.to_col == tc)
+static int has_move(MoveList *move_list, int from_row, int from_col, int to_row,
+                    int to_col) {
+  for (int i = 0; i < move_list->count; i++) {
+    Move mov = move_list->moves[i];
+    if (mov.from_row == from_row && mov.from_col == from_col &&
+        mov.to_row == to_row && mov.to_col == to_col) {
       return 1;
+    }
   }
   return 0;
 }
@@ -16,28 +18,28 @@ static int has_move(MoveList *ml, int fr, int fc, int tr, int tc) {
 /* Run the castling-related tests and return number of failures. */
 int run_legal_tests(void) {
   int failures = 0;
-  MoveList ml;
-  move_list_init(&ml);
+  MoveList move_list;
+  move_list_init(&move_list);
 
   /* Test 1: castling allowed on both sides */
   load_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: castling test (alloc failure)\n");
       failures++;
     }
   }
-  if (has_move(&ml, 7, 4, 7, 6))
+  if (has_move(&move_list, BOARD_SIZE - 1, 4, BOARD_SIZE - 1, BOARD_SIZE - 2)) {
     printf("PASS: white can castle king-side (e1g1)\n");
-  else {
+  } else {
     printf("FAIL: white can castle king-side (e1g1)\n");
     failures++;
   }
-  if (has_move(&ml, 7, 4, 7, 2))
+  if (has_move(&move_list, BOARD_SIZE - 1, 4, BOARD_SIZE - 1, 2)) {
     printf("PASS: white can castle queen-side (e1c1)\n");
-  else {
+  } else {
     printf("FAIL: white can castle queen-side (e1c1)\n");
     failures++;
   }
@@ -47,16 +49,17 @@ int run_legal_tests(void) {
   {
     Board tmpb;
     board_from_globals(&tmpb);
-    if (!moves(&tmpb, &ml)) {
+    if (!moves(&tmpb, &move_list)) {
       printf("FAIL: castling attacked test (alloc failure)\n");
       failures++;
     }
   }
 
-  move_list_free(&ml);
-  if (!has_move(&ml, 7, 4, 7, 6))
+  move_list_free(&move_list);
+  if (!has_move(&move_list, BOARD_SIZE - 1, 4, BOARD_SIZE - 1,
+                BOARD_SIZE - 2)) {
     printf("PASS: white cannot castle king-side when path attacked\n");
-  else {
+  } else {
     printf("FAIL: white cannot castle king-side when path attacked\n");
     failures++;
   }
