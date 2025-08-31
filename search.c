@@ -182,9 +182,9 @@ Move find_best_move(Board *root_board, int depth) {
      * active board pointer to be set to the board passed in for move gen
      * and other helpers; we will set it temporarily inside alphabeta.
      */
-    Board tmp;
-    board_copy(&tmp, root_board);
-    SearchResult res = alphabeta(&tmp, depth_iter, INT_MIN, INT_MAX);
+    Board search_board;
+    board_copy(&search_board, root_board);
+    SearchResult res = alphabeta(&search_board, depth_iter, INT_MIN, INT_MAX);
     if (res.best_move.from_row != -1) {
       best = res.best_move;
     } else {
@@ -194,7 +194,7 @@ Move find_best_move(Board *root_board, int depth) {
        * so we still return a legal move when possible. */
       MoveList fallml;
       move_list_init(&fallml);
-      if (moves(&tmp, &fallml)) {
+      if (moves(&search_board, &fallml)) {
         if (fallml.count > 0) {
           best = fallml.moves[0];
         }

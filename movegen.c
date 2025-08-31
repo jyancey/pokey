@@ -178,21 +178,22 @@ static int filter_pseudo_legal_moves(const Board *brd, MoveList *pseudo,
   for (int i = 0; i < pseudo->count; i++) {
     Move move = pseudo->moves[i];
 
-    Board tmp;
-    board_copy(&tmp, brd);
+    Board sim_board;
+    board_copy(&sim_board, brd);
 
     int moving_side = CURRENT_PLAYER_OF(brd);
 
-    board_make_move(&tmp, &move);
+    board_make_move(&sim_board, &move);
 
     int king_r = -1;
     int king_c = -1;
     int attacked = 0;
 
-    int found = find_king_position_board(&tmp, moving_side, &king_r, &king_c);
+    int found =
+        find_king_position_board(&sim_board, moving_side, &king_r, &king_c);
     if (found) {
-      attacked =
-          is_square_attacked_board(&tmp, king_r, king_c, tmp.current_player);
+      attacked = is_square_attacked_board(&sim_board, king_r, king_c,
+                                          sim_board.current_player);
     } else {
       attacked = 1;
     }

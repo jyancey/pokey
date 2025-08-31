@@ -16,6 +16,8 @@
 
 /* Local helper constants */
 #define SPRINT_BUF_SIZE 1024
+/* Piece-square table size (BOARD_SIZE * BOARD_SIZE) to avoid magic literals */
+#define PST_SIZE (BOARD_SIZE * BOARD_SIZE)
 /* Named offset used when moving the rook during queen-side castling */
 #define QUEEN_SIDE_ROOK_OFFSET 5
 
@@ -30,31 +32,31 @@ int castling_rights = 0;
 int en_passant_sq = EP_NONE;
 
 /* Piece-Square Tables (from white's perspective) */
-static const int pawn_pst[64] = {
+static const int pawn_pst[PST_SIZE] = {
     0,  0,  0,  0,   0,   0,  0,  0,  50, 50, 50,  50, 50, 50,  50, 50,
     10, 10, 20, 30,  30,  20, 10, 10, 5,  5,  10,  25, 25, 10,  5,  5,
     0,  0,  0,  20,  20,  0,  0,  0,  5,  -5, -10, 0,  0,  -10, -5, 5,
     5,  10, 10, -20, -20, 10, 10, 5,  0,  0,  0,   0,  0,  0,   0,  0};
 
-static const int knight_pst[64] = {
+static const int knight_pst[PST_SIZE] = {
     -50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0,   0,   0,
     0,   -20, -40, -30, 0,   10,  15,  15,  10,  0,   -30, -30, 5,
     15,  20,  20,  15,  5,   -30, -30, 0,   15,  20,  20,  15,  0,
     -30, -30, 5,   10,  15,  15,  10,  5,   -30, -40, -20, 0,   5,
     5,   0,   -20, -40, -50, -40, -30, -30, -30, -30, -40, -50};
 
-static const int bishop_pst[64] = {
+static const int bishop_pst[PST_SIZE] = {
     -20, -10, -10, -10, -10, -10, -10, -20, -10, 0,   0,   0,   0,
     0,   0,   -10, -10, 0,   5,   10,  10,  5,   0,   -10, -10, 5,
     5,   10,  10,  5,   5,   -10, -10, 0,   10,  10,  10,  10,  0,
     -10, -10, 10,  10,  10,  10,  10,  10,  -10, -10, 5,   0,   0,
     0,   0,   5,   -10, -20, -10, -10, -10, -10, -10, -10, -20};
 
-static const int rook_pst[64] = {0};
+static const int rook_pst[PST_SIZE] = {0};
 
-static const int queen_pst[64] = {0};
+static const int queen_pst[PST_SIZE] = {0};
 
-static const int king_pst[64] = {0};
+static const int king_pst[PST_SIZE] = {0};
 
 /* Initialize a Board struct to the standard chess starting position */
 void board_init(Board *brd) {
@@ -621,9 +623,9 @@ void board_copy_to_globals(const Board *brd) {
 /* Simple evaluation function */
 int evaluate_position(void) {
   /* Wrapper: evaluate the global board via evaluate_board */
-  Board tmp;
-  board_from_globals(&tmp);
-  return evaluate_board(&tmp);
+  Board tmp_board;
+  board_from_globals(&tmp_board);
+  return evaluate_board(&tmp_board);
 }
 
 /* Board-aware evaluation: compute score from the perspective of
@@ -781,24 +783,71 @@ int is_black_piece(int piece) { return (piece & BLACK); }
 
 /* Board-aware variant: operate on the given Board struct without touching
  * globals */
-int is_square_attacked_board(const Board *brd, int row, int col, int by_color) {
-  /* Pawns */
-  int dir = (by_color == WHITE) ? -1 : 1;
+/* Forward declarations for extracted attack helpers */
+static int pawn_attacks_at(const Board *brd, int row, int col,
+                           int attacker_color);
+static int knight_attacks_at(const Board *brd, int row, int col,
+                             int attacker_color);
+static int rook_queen_attacks_at(const Board *brd, int row, int col,
+                                 int attacker_color);
+static int bishop_queen_attacks_at(const Board *brd, int row, int col,
+                                   int attacker_color);
+static int king_attacks_at(const Board *brd, int row, int col,
+                           int attacker_color);
+
+int is_square_attacked_board(
+    const Board *brd, int row, int col,
+    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+{
+  /* Delegate to smaller helpers for clarity and testability */
+  if (pawn_attacks_at(brd, row, col, attacker_color)) {
+    return 1;
+  }
+  if (knight_attacks_at(brd, row, col, attacker_color)) {
+    return 1;
+  }
+  if (rook_queen_attacks_at(brd, row, col, attacker_color)) {
+    return 1;
+  }
+  if (bishop_queen_attacks_at(brd, row, col, attacker_color)) {
+    return 1;
+  }
+  if (king_attacks_at(brd, row, col, attacker_color)) {
+    return 1;
+  }
+
+  return 0;
+}
+
+/* Small helpers extracted from the monolithic attack checker. They mirror
+ * the original logic but are easier to unit-test and reduce cognitive
+ * complexity on the main function.
+ */
+static int pawn_attacks_at(
+    const Board *brd, int row, int col,
+    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+{
+  int dir = (attacker_color == WHITE) ? -1 : 1;
   int pawn_row = row + dir;
   if (pawn_row >= 0 && pawn_row < BOARD_SIZE && col - 1 >= 0) {
     int piece_at = brd->squares[pawn_row][col - 1];
-    if (piece_at == (by_color == WHITE ? WHITE_PAWN : BLACK_PAWN)) {
+    if (piece_at == (attacker_color == WHITE ? WHITE_PAWN : BLACK_PAWN)) {
       return 1;
     }
   }
   if (pawn_row >= 0 && pawn_row < BOARD_SIZE && col + 1 < BOARD_SIZE) {
     int piece_at = brd->squares[pawn_row][col + 1];
-    if (piece_at == (by_color == WHITE ? WHITE_PAWN : BLACK_PAWN)) {
+    if (piece_at == (attacker_color == WHITE ? WHITE_PAWN : BLACK_PAWN)) {
       return 1;
     }
   }
+  return 0;
+}
 
-  /* Knights */
+static int knight_attacks_at(
+    const Board *brd, int row, int col,
+    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+{
   int knight_moves[KNIGHT_DIRS][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2},
                                       {1, -2},  {1, 2},  {2, -1},  {2, 1}};
   for (int k_idx = 0; k_idx < KNIGHT_DIRS; k_idx++) {
@@ -808,12 +857,17 @@ int is_square_attacked_board(const Board *brd, int row, int col, int by_color) {
       continue;
     }
     int piece_at = brd->squares[k_row][k_col];
-    if (piece_at == (by_color == WHITE ? WHITE_KNIGHT : BLACK_KNIGHT)) {
+    if (piece_at == (attacker_color == WHITE ? WHITE_KNIGHT : BLACK_KNIGHT)) {
       return 1;
     }
   }
+  return 0;
+}
 
-  /* Rook/Queen orthogonal */
+static int rook_queen_attacks_at(
+    const Board *brd, int row, int col,
+    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+{
   int rook_dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
   for (int dir_idx = 0; dir_idx < 4; dir_idx++) {
     for (int dist = 1; dist < BOARD_SIZE; dist++) {
@@ -827,8 +881,8 @@ int is_square_attacked_board(const Board *brd, int row, int col, int by_color) {
       if (piece_at == EMPTY) {
         continue;
       }
-      if ((by_color == WHITE && is_white_piece(piece_at)) ||
-          (by_color == BLACK && is_black_piece(piece_at))) {
+      if ((attacker_color == WHITE && is_white_piece(piece_at)) ||
+          (attacker_color == BLACK && is_black_piece(piece_at))) {
         int piece_type = get_piece_type(piece_at);
         if (piece_type == ROOK || piece_type == QUEEN) {
           return 1;
@@ -838,8 +892,13 @@ int is_square_attacked_board(const Board *brd, int row, int col, int by_color) {
       break;
     }
   }
+  return 0;
+}
 
-  /* Bishop/Queen diagonal */
+static int bishop_queen_attacks_at(
+    const Board *brd, int row, int col,
+    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+{
   int bishop_dirs[4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
   for (int dir_idx = 0; dir_idx < 4; dir_idx++) {
     for (int dist = 1; dist < BOARD_SIZE; dist++) {
@@ -853,8 +912,8 @@ int is_square_attacked_board(const Board *brd, int row, int col, int by_color) {
       if (piece_at == EMPTY) {
         continue;
       }
-      if ((by_color == WHITE && is_white_piece(piece_at)) ||
-          (by_color == BLACK && is_black_piece(piece_at))) {
+      if ((attacker_color == WHITE && is_white_piece(piece_at)) ||
+          (attacker_color == BLACK && is_black_piece(piece_at))) {
         int piece_type = get_piece_type(piece_at);
         if (piece_type == BISHOP || piece_type == QUEEN) {
           return 1;
@@ -864,8 +923,13 @@ int is_square_attacked_board(const Board *brd, int row, int col, int by_color) {
       break;
     }
   }
+  return 0;
+}
 
-  /* King (adjacent) */
+static int king_attacks_at(
+    const Board *brd, int row, int col,
+    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+{
   for (int dr = -1; dr <= 1; dr++) {
     for (int dc = -1; dc <= 1; dc++) {
       if (dr == 0 && dc == 0) {
@@ -878,24 +942,25 @@ int is_square_attacked_board(const Board *brd, int row, int col, int by_color) {
         continue;
       }
       int piece_at = brd->squares[scan_r][scan_c];
-      if (piece_at == (by_color == WHITE ? WHITE_KING : BLACK_KING)) {
+      if (piece_at == (attacker_color == WHITE ? WHITE_KING : BLACK_KING)) {
         return 1;
       }
     }
   }
-
   return 0;
 }
 
 /* Board-aware king finder */
-int find_king_position_board(const Board *brd, int color, int *prow,
-                             int *pcol) {
+int find_king_position_board(
+    const Board *brd, int color, int *out_row,
+    int *out_col) /* NOLINT(bugprone-easily-swappable-parameters) */
+{
   int king_piece = (color == WHITE) ? WHITE_KING : BLACK_KING;
   for (int row = 0; row < BOARD_SIZE; row++) {
     for (int col = 0; col < BOARD_SIZE; col++) {
       if (brd->squares[row][col] == king_piece) {
-        *prow = row;
-        *pcol = col;
+        *out_row = row;
+        *out_col = col;
         return 1;
       }
     }
@@ -904,14 +969,20 @@ int find_king_position_board(const Board *brd, int color, int *prow,
 }
 
 /* Backwards-compatible wrappers that use the active/global board */
-int is_square_attacked(int row, int col, int by_color) {
-  Board tmp;
-  board_from_globals(&tmp);
-  return is_square_attacked_board(&tmp, row, col, by_color);
+int is_square_attacked(
+    int row, int col,
+    int by_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+{
+  Board tmp_board;
+  board_from_globals(&tmp_board);
+  return is_square_attacked_board(&tmp_board, row, col, by_color);
 }
 
-int find_king_position(int color, int *row, int *col) {
-  Board tmp;
-  board_from_globals(&tmp);
-  return find_king_position_board(&tmp, color, row, col);
+int find_king_position(
+    int color, int *row,
+    int *col) /* NOLINT(bugprone-easily-swappable-parameters) */
+{
+  Board tmp_board;
+  board_from_globals(&tmp_board);
+  return find_king_position_board(&tmp_board, color, row, col);
 }
