@@ -247,11 +247,14 @@ int board_from_fen(Board *b, const char *fen) {
 
 /* Copy one Board struct to another */
 void board_copy(Board *dst, const Board *src) {
-  if (!dst || !src)
+  if (!dst || !src) {
     return;
-  for (int r = 0; r < BOARD_SIZE; r++)
-    for (int c = 0; c < BOARD_SIZE; c++)
+  }
+  for (int r = 0; r < BOARD_SIZE; r++) {
+    for (int c = 0; c < BOARD_SIZE; c++) {
       dst->squares[r][c] = src->squares[r][c];
+    }
+  }
 
   dst->current_player = src->current_player;
   dst->castling_rights = src->castling_rights;
@@ -262,11 +265,14 @@ void board_copy(Board *dst, const Board *src) {
 
 /* Copy current global state into dst Board */
 void board_from_globals(Board *dst) {
-  if (!dst)
+  if (!dst) {
     return;
-  for (int r = 0; r < BOARD_SIZE; r++)
-    for (int c = 0; c < BOARD_SIZE; c++)
+  }
+  for (int r = 0; r < BOARD_SIZE; r++) {
+    for (int c = 0; c < BOARD_SIZE; c++) {
       dst->squares[r][c] = board[r][c];
+    }
+  }
 
   dst->current_player = current_player;
   dst->castling_rights = castling_rights;

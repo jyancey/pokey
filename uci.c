@@ -15,6 +15,38 @@
 #include <strings.h>
 #include <time.h>
 
+/* Local constants to avoid magic numbers */
+#define DEFAULT_HASH 16
+#define DEFAULT_THREADS 1
+#define UCI_INPUT_MAX 1024
+#define FEN_BUF_SIZE 256
+#define MOVES_BUF_SIZE 1024
+#define UCI_MOVE_MAX 7
+#define PROMO_MASK 0x07
+#define FEN_PREFIX_LEN 4    /* length of "fen " */
+#define MOVES_PREFIX_LEN 5  /* length of "moves" */
+#define DEPTH_KEYWORD_LEN 5 /* length of "depth" */
+#define NAME_KEYWORD_LEN 5  /* length of "name" */
+#define VALUE_KEYWORD_LEN 6 /* length of "value" */
+#define MAX_SEARCH_DEPTH 10
+/* More command-length constants */
+#define CMD_UCI_LEN 3
+#define CMD_ISREADY_LEN 7
+#define CMD_POSITION_LEN 8
+#define CMD_GO_LEN 2
+#define CMD_STOP_LEN 4
+#define CMD_QUIT_LEN 4
+#define CMD_PRINT_LEN 5
+#define CMD_DEBUG_LEN 5
+
+#define NAME_BUF_SIZE 64
+#define VALUE_BUF_SIZE 64
+#define PROMO_TOKEN_LEN 5
+#define DEFAULT_SEARCH_DEPTH 20
+#define TIME_STR_SIZE 64
+#define BOARD_STR_SIZE 1024
+#define DECIMAL_BASE 10
+
 /* Global variable to track search status */
 static int search_active = 0;
 volatile int stop_search = 0;
@@ -22,8 +54,8 @@ static pthread_t search_thread;
 static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 /* Engine options (example) */
-static int option_hash = 16;
-static int option_threads = 1;
+static int option_hash = DEFAULT_HASH;
+static int option_threads = DEFAULT_THREADS;
 
 /* Suppress warnings about unused engine options until they are implemented. */
 static void use_engine_options(void) {
@@ -50,13 +82,13 @@ static void *search_thread_func(void *arg) {
   Move best_move = find_best_move(thread_board_ptr, params.depth);
 
   if (!stop_search) {
-    char uci_move[7];
+    char uci_move[UCI_MOVE_MAX];
     if (best_move.from_row == -1) {
       strcpy(uci_move, "none");
     } else {
       char promo_char = '\0';
       if (best_move.promotion != 0) {
-        switch (best_move.promotion & 0x07) {
+        switch (best_move.promotion & PROMO_MASK) {
         case ROOK:
           promo_char = 'r';
           break;
@@ -69,17 +101,21 @@ static void *search_thread_func(void *arg) {
         case QUEEN:
           promo_char = 'q';
           break;
+        default:
+          promo_char = '\0';
+          break;
         }
       }
 
-      if (promo_char != '\0')
+      if (promo_char != '\0') {
         snprintf(uci_move, sizeof(uci_move), "%c%c%c%c%c",
                  'a' + best_move.from_col, '8' - best_move.from_row,
                  'a' + best_move.to_col, '8' - best_move.to_row, promo_char);
-      else
+      } else {
         snprintf(uci_move, sizeof(uci_move), "%c%c%c%c",
                  'a' + best_move.from_col, '8' - best_move.from_row,
                  'a' + best_move.to_col, '8' - best_move.to_row);
+      }
     }
 
     log_message("Search thread best move: %s", uci_move);
@@ -90,15 +126,16 @@ static void *search_thread_func(void *arg) {
   }
 
   /* Free the heap-allocated Board owned by this thread */
-  if (thread_board_ptr)
+  if (thread_board_ptr) {
     free(thread_board_ptr);
+  }
   search_active = 0;
   stop_search = 0;
   return NULL;
 }
 
 void uci_loop(void) {
-  char input[1024];
+  char input[UCI_INPUT_MAX];
 
   while (1) {
     if (!fgets(input, sizeof(input), stdin)) {
@@ -112,21 +149,21 @@ void uci_loop(void) {
     log_message("Received command: %s", input);
 
     /* Parse command */
-    if (strncmp(input, "uci", 3) == 0) {
+    if (strncmp(input, "uci", CMD_UCI_LEN) == 0) {
       handle_uci();
-    } else if (strncmp(input, "isready", 7) == 0) {
+    } else if (strncmp(input, "isready", CMD_ISREADY_LEN) == 0) {
       handle_is_ready();
-    } else if (strncmp(input, "position", 8) == 0) {
+    } else if (strncmp(input, "position", CMD_POSITION_LEN) == 0) {
       handle_position(input);
-    } else if (strncmp(input, "go", 2) == 0) {
+    } else if (strncmp(input, "go", CMD_GO_LEN) == 0) {
       handle_go(input);
-    } else if (strncmp(input, "stop", 4) == 0) {
+    } else if (strncmp(input, "stop", CMD_STOP_LEN) == 0) {
       handle_stop();
-    } else if (strncmp(input, "quit", 4) == 0) {
+    } else if (strncmp(input, "quit", CMD_QUIT_LEN) == 0) {
       handle_quit();
-    } else if (strncmp(input, "print", 5) == 0) {
+    } else if (strncmp(input, "print", CMD_PRINT_LEN) == 0) {
       print_board();
-    } else if (strncmp(input, "debug", 5) == 0) {
+    } else if (strncmp(input, "debug", CMD_DEBUG_LEN) == 0) {
       /* Debug command - just echo it */
       printf("debug: %s\n", input);
       fflush(stdout);
@@ -158,18 +195,20 @@ void handle_position(const char *command) {
   log_message("Handling position command: %s", command);
 
   const char *moves_start = strstr(command, "moves");
+  const char *startpos_pos = strstr(command, "startpos");
+  const char *fen_pos = strstr(command, "fen");
 
   /* Parse position command */
-  if (strstr(command, "startpos")) {
+  if (startpos_pos) {
     /* Initialize a stack Board for the standard start position and copy to
      * the global board state. Avoid heap allocation and leaking memory. */
     Board tmp;
     board_init(&tmp);
     board_copy_to_globals(&tmp);
     log_message("Initialized board with start position");
-  } else if (strstr(command, "fen")) {
-    const char *fen_start = strstr(command, "fen") + 4; /* Skip "fen " */
-    char fen_buffer[256];
+  } else if (fen_pos) {
+    const char *fen_start = fen_pos + FEN_PREFIX_LEN; /* Skip "fen " */
+    char fen_buffer[FEN_BUF_SIZE];
 
     if (moves_start) {
       /* FEN is between "fen " and " moves" */
@@ -196,14 +235,14 @@ void handle_position(const char *command) {
   /* Parse moves if present */
   if (moves_start) {
     /* Advance pointer past "moves" and any whitespace */
-    const char *p = moves_start + 5;
-    while (*p && isspace((unsigned char)*p)) {
-      p++;
+    const char *ptr = moves_start + MOVES_PREFIX_LEN;
+    while (*ptr && isspace((unsigned char)*ptr)) {
+      ptr++;
     }
 
     /* Create a mutable copy for strtok */
-    char moves_buffer[1024];
-    strncpy(moves_buffer, p, sizeof(moves_buffer) - 1);
+    char moves_buffer[MOVES_BUF_SIZE];
+    strncpy(moves_buffer, ptr, sizeof(moves_buffer) - 1);
     moves_buffer[sizeof(moves_buffer) - 1] = '\0';
 
     log_message("Parsing moves: %s", moves_buffer);
@@ -222,7 +261,7 @@ void handle_position(const char *command) {
       int to_row = '8' - move_token[3];
 
       int promotion_piece_type = 0;
-      if (strlen(move_token) == 5) {
+      if (strlen(move_token) == PROMO_TOKEN_LEN) {
         switch (tolower((unsigned char)move_token[4])) {
         case 'q':
           promotion_piece_type = QUEEN;
@@ -235,6 +274,8 @@ void handle_position(const char *command) {
           break;
         case 'n':
           promotion_piece_type = KNIGHT;
+          break;
+        default:
           break;
         }
       }
@@ -259,9 +300,11 @@ void handle_position(const char *command) {
       Board tmp;
       board_copy(&tmp, &cur);
       board_make_move(&tmp, &move);
-      for (int r = 0; r < BOARD_SIZE; r++)
-        for (int c = 0; c < BOARD_SIZE; c++)
-          board[r][c] = tmp.squares[r][c];
+      for (int rr = 0; rr < BOARD_SIZE; rr++) {
+        for (int cc = 0; cc < BOARD_SIZE; cc++) {
+          board[rr][cc] = tmp.squares[rr][cc];
+        }
+      }
 
       current_player = tmp.current_player;
       castling_rights = tmp.castling_rights;
@@ -276,16 +319,17 @@ void handle_go(const char *command) {
   log_message("Handling go command: %s", command);
 
   /* Default depth for search */
-  int depth = 20;
+  int depth = DEFAULT_SEARCH_DEPTH;
 
   /* Parse depth if specified in command */
   const char *depth_pos = strstr(command, "depth");
   if (depth_pos) {
     /* Extract the number after "depth" */
     char *endptr;
-    int parsed_depth = strtol(depth_pos + 5, &endptr, 10);
-    if (parsed_depth > 0 && parsed_depth <= 10) {
-      depth = parsed_depth;
+    long parsed_long =
+        strtol(depth_pos + DEPTH_KEYWORD_LEN, &endptr, DECIMAL_BASE);
+    if (parsed_long > 0 && parsed_long <= MAX_SEARCH_DEPTH) {
+      depth = (int)parsed_long;
     }
   }
 
@@ -355,44 +399,51 @@ void handle_setoption(const char *command) {
   /* Parse commands like: setoption name Hash value 32 */
   const char *name_pos = strstr(command, "name");
   const char *value_pos = strstr(command, "value");
-  if (!name_pos)
+  if (!name_pos) {
     return;
+  }
 
-  char name_buf[64] = {0};
-  char value_buf[64] = {0};
+  char name_buf[NAME_BUF_SIZE] = {0};
+  char value_buf[VALUE_BUF_SIZE] = {0};
   if (value_pos) {
-    size_t name_len = value_pos - (name_pos + 5);
-    if (name_len >= sizeof(name_buf))
+    size_t name_len = (size_t)(value_pos - (name_pos + NAME_KEYWORD_LEN));
+    if (name_len >= sizeof(name_buf)) {
       name_len = sizeof(name_buf) - 1;
-    strncpy(name_buf, name_pos + 5, name_len);
+    }
+    strncpy(name_buf, name_pos + NAME_KEYWORD_LEN, name_len);
     name_buf[name_len] = '\0';
 
     /* skip value keyword and whitespace */
-    const char *v = value_pos + 6;
-    while (*v && isspace((unsigned char)*v))
-      v++;
-    strncpy(value_buf, v, sizeof(value_buf) - 1);
+    const char *val_ptr = value_pos + VALUE_KEYWORD_LEN;
+    while (*val_ptr && isspace((unsigned char)*val_ptr)) {
+      val_ptr++;
+    }
+    strncpy(value_buf, val_ptr, sizeof(value_buf) - 1);
   } else {
-    strncpy(name_buf, name_pos + 5, sizeof(name_buf) - 1);
+    strncpy(name_buf, name_pos + NAME_KEYWORD_LEN, sizeof(name_buf) - 1);
   }
 
   /* Trim trailing spaces */
   for (int i = (int)strlen(name_buf) - 1;
-       i >= 0 && isspace((unsigned char)name_buf[i]); i--)
+       i >= 0 && isspace((unsigned char)name_buf[i]); i--) {
     name_buf[i] = '\0';
+  }
   for (int i = (int)strlen(value_buf) - 1;
-       i >= 0 && isspace((unsigned char)value_buf[i]); i--)
+       i >= 0 && isspace((unsigned char)value_buf[i]); i--) {
     value_buf[i] = '\0';
+  }
 
   if (strcasecmp(name_buf, "Hash") == 0) {
-    int v = atoi(value_buf);
-    if (v > 0)
-      option_hash = v;
+    int val_int = atoi(value_buf);
+    if (val_int > 0) {
+      option_hash = val_int;
+    }
     log_message("Set option Hash=%d", option_hash);
   } else if (strcasecmp(name_buf, "Threads") == 0) {
-    int v = atoi(value_buf);
-    if (v > 0)
-      option_threads = v;
+    int val_int = atoi(value_buf);
+    if (val_int > 0) {
+      option_threads = val_int;
+    }
     log_message("Set option Threads=%d", option_threads);
   } else {
     log_message("Unknown option: %s", name_buf);
@@ -425,21 +476,23 @@ void log_message(const char *format, ...) {
 
   /* Print timestamp */
   if (log_file) {
-    char timestr[64];
-    int n = snprintf(
+    char timestr[TIME_STR_SIZE];
+    int timestr_len = snprintf(
         timestr, sizeof(timestr), "[%04d-%02d-%02d %02d:%02d:%02d] ",
         local_time->tm_year + 1900, local_time->tm_mon + 1, local_time->tm_mday,
         local_time->tm_hour, local_time->tm_min, local_time->tm_sec);
-    if (n > 0 && n < (int)sizeof(timestr))
+    if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
       fputs(timestr, log_file);
+    }
   } else {
-    char timestr[64];
-    int n = snprintf(
+    char timestr[TIME_STR_SIZE];
+    int timestr_len = snprintf(
         timestr, sizeof(timestr), "[%04d-%02d-%02d %02d:%02d:%02d] ",
         local_time->tm_year + 1900, local_time->tm_mon + 1, local_time->tm_mday,
         local_time->tm_hour, local_time->tm_min, local_time->tm_sec);
-    if (n > 0 && n < (int)sizeof(timestr))
+    if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
       fputs(timestr, stderr);
+    }
   }
 
   /* Print formatted message */
@@ -461,7 +514,7 @@ void log_message(const char *format, ...) {
 }
 
 void log_board_state(void) {
-  char board_str[1024];
+  char board_str[BOARD_STR_SIZE];
   sprint_board(board_str, sizeof(board_str));
   log_message("Board state:\n%s", board_str);
 }
