@@ -24,8 +24,12 @@ const char *piece_char(int p) {
 
 void print_moves_for_fen(const char *fen) {
   MoveList ml;
+  move_list_init(&ml);
   load_fen(fen);
-  generate_moves(&ml);
+  if (!generate_moves(&ml)) {
+    printf("Failed to generate moves for FEN (alloc failure): %s\n", fen);
+    return;
+  }
   printf("FEN: %s\n", fen);
   printf("Generated %d moves:\n", ml.count);
   for (int i = 0; i < ml.count; i++) {
@@ -35,6 +39,7 @@ void print_moves_for_fen(const char *fen) {
            m.captured_piece == EMPTY ? "." : piece_char(m.captured_piece));
   }
   printf("\n");
+  move_list_free(&ml);
 }
 
 int main(void) {

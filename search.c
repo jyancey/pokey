@@ -40,7 +40,13 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta) {
 
   /* Generate moves for this board using board-aware generator */
   MoveList move_list;
-  generate_moves_board(b, &move_list);
+  move_list_init(&move_list);
+  if (!generate_moves_board(b, &move_list)) {
+    /* Allocation failure while generating moves: return conservative eval */
+    result.score = evaluate_board(b);
+    move_list_free(&move_list);
+    return result;
+  }
   /* Account for the node we just entered */
   extern volatile long nodes_searched;
   nodes_searched++;
@@ -60,6 +66,7 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta) {
       /* Stalemate */
       result.score = 0;
     }
+    move_list_free(&move_list);
     return result;
   }
 
@@ -73,6 +80,7 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta) {
       /* Return a conservative evaluation so the caller can pick a move */
       result.score = max_eval == INT_MIN ? evaluate_board(b) : max_eval;
       result.best_move = best_move;
+      move_list_free(&move_list);
       return result;
     }
 
@@ -113,6 +121,7 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta) {
       }
     }
   }
+  move_list_free(&move_list);
   return result;
 }
 

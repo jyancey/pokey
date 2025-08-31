@@ -14,8 +14,12 @@ static int move_captures_own(Move m) {
 
 static int king_moves_into_attacked_square_for_fen(const char *fen) {
   MoveList ml;
+  move_list_init(&ml);
   load_fen(fen);
-  generate_moves(&ml);
+  if (!generate_moves(&ml)) {
+    move_list_free(&ml);
+    return 0; /* treat alloc failure as no such king-move */
+  }
   for (int i = 0; i < ml.count; i++) {
     Move m = ml.moves[i];
     if (get_piece_type(m.piece) == KING) {
@@ -32,16 +36,21 @@ static int king_moves_into_attacked_square_for_fen(const char *fen) {
         return 1; /* found a king move that leads to attacked square */
     }
   }
+  move_list_free(&ml);
   return 0;
 }
 
 int run_extra_precise_tests(void) {
   int failures = 0;
   MoveList ml;
+  move_list_init(&ml);
 
   /* 1) Ensure no move captures a same-color piece in a mixed position */
   load_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-  generate_moves(&ml);
+  if (!generate_moves(&ml)) {
+    printf("FAIL: no own-captures test (alloc failure)\n");
+    failures++;
+  }
   for (int i = 0; i < ml.count; i++)
     if (move_captures_own(ml.moves[i])) {
       printf("FAIL: own-capture found in starting position\n");
@@ -53,7 +62,10 @@ int run_extra_precise_tests(void) {
 
   /* 2) No move should have from==to */
   load_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-  generate_moves(&ml);
+  if (!generate_moves(&ml)) {
+    printf("FAIL: null-move test (alloc failure)\n");
+    failures++;
+  }
   int bad = 0;
   for (int i = 0; i < ml.count; i++) {
     Move m = ml.moves[i];
@@ -71,7 +83,10 @@ int run_extra_precise_tests(void) {
 
   /* 3) Promotions produced on h7->h8 (quiet) */
   load_fen("4k3/7P/8/8/8/8/8/4K3 w - - 0 1");
-  generate_moves(&ml);
+  if (!generate_moves(&ml)) {
+    printf("FAIL: h-pawn promotions test (alloc failure)\n");
+    failures++;
+  }
   int had_promo = 0;
   for (int i = 0; i < ml.count; i++) {
     Move m = ml.moves[i];
@@ -87,7 +102,10 @@ int run_extra_precise_tests(void) {
 
   /* 4) Promotion captures have promotion flag set (b7xa8) */
   load_fen("r7/1P6/8/8/8/8/8/4K3 w - - 0 1");
-  generate_moves(&ml);
+  if (!generate_moves(&ml)) {
+    printf("FAIL: promotion-capture test (alloc failure)\n");
+    failures++;
+  }
   int had_promocap = 0;
   for (int i = 0; i < ml.count; i++) {
     Move m = ml.moves[i];
@@ -105,7 +123,10 @@ int run_extra_precise_tests(void) {
   /* 5) En-passant captures must have captured_piece set to pawn and to-square
    * equal ep target (using earlier ep smoke FEN) */
   load_fen("3r4/8/8/3pP3/8/8/3K4 w - d6 0 1");
-  generate_moves(&ml);
+  if (!generate_moves(&ml)) {
+    printf("FAIL: en-passant candidate test (alloc failure)\n");
+    failures++;
+  }
   int had_ep = 0;
   for (int i = 0; i < ml.count; i++) {
     Move m = ml.moves[i];
@@ -126,7 +147,10 @@ int run_extra_precise_tests(void) {
    * Nf6 4.Qxf7# */
   load_fen(
       "r1bqkbnr/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4");
-  generate_moves(&ml);
+  if (!generate_moves(&ml)) {
+    printf("FAIL: scholar mate test (alloc failure)\n");
+    failures++;
+  }
   int king_r, king_c;
   /* Use a Board copy instead of touching board_ptr directly */
   Board g;
@@ -145,7 +169,10 @@ int run_extra_precise_tests(void) {
 
   /* 7) Stalemate detection (known stalemate) */
   load_fen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
-  generate_moves(&ml);
+  if (!generate_moves(&ml)) {
+    printf("FAIL: stalemate detection test (alloc failure)\n");
+    failures++;
+  }
   board_from_globals(&g);
   found = find_king_position_board(&g, BLACK, &king_r, &king_c);
   int black_in_check = 0;
@@ -167,6 +194,8 @@ int run_extra_precise_tests(void) {
     printf("FAIL: king moves to attacked squares detected\n");
     failures++;
   }
+
+  move_list_free(&ml);
 
   return failures;
 }
