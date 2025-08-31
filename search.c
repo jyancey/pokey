@@ -69,6 +69,7 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
   /* Periodic progress report to help UCI controllers / logs observe search
    * progress. Keep reporting sparse to avoid overwhelming output. */
   if (nodes_searched % NODE_PROGRESS_REPORT_INTERVAL == 0) {
+    /* small helper to keep alphabeta core short */
     printf("info nodes %ld depth %d alpha %d beta %d\n", nodes_searched, depth,
            alpha, beta);
     fflush(stdout);
@@ -126,8 +127,7 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
 
     alpha = (alpha > eval) ? alpha : eval;
     if (beta <= alpha) {
-      /* Notify about a pruning event with the move that caused it. This
-       * helps debugging and progress visualization in logs. */
+      /* small helper output for prune events */
       printf("info prune depth %d nodes %ld alpha %d beta %d move %c%c%c%c\n",
              depth, nodes_searched, alpha, beta,
              'a' + move_list.moves[i].from_col,

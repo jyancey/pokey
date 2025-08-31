@@ -233,31 +233,31 @@ int moves(const Board *brd,
         continue;
       }
 
-      int ok = 1;
+      int gen_ok = 1;
       int type = get_piece_type(piece);
       switch (type) {
       case PAWN:
-        ok = pawn_moves(brd, row, col, &pseudo);
+        gen_ok = pawn_moves(brd, row, col, &pseudo);
         break;
       case KNIGHT:
-        ok = knight_moves(brd, row, col, &pseudo);
+        gen_ok = knight_moves(brd, row, col, &pseudo);
         break;
       case BISHOP:
-        ok = bishop_moves(brd, row, col, &pseudo);
+        gen_ok = bishop_moves(brd, row, col, &pseudo);
         break;
       case ROOK:
-        ok = rook_moves(brd, row, col, &pseudo);
+        gen_ok = rook_moves(brd, row, col, &pseudo);
         break;
       case QUEEN:
-        ok = queen_moves(brd, row, col, &pseudo);
+        gen_ok = queen_moves(brd, row, col, &pseudo);
         break;
       case KING:
-        ok = king_moves(brd, row, col, &pseudo);
+        gen_ok = king_moves(brd, row, col, &pseudo);
         break;
       default:
         break;
       }
-      if (!ok) {
+      if (!gen_ok) {
         move_list_free(&pseudo);
         return 0;
       }
@@ -766,3 +766,6 @@ int castling_moves(const Board *brd, int row, int col, MoveList *move_list) {
   }
   return castling_moves_black(brd, row, col, move_list);
 }
+
+/* Suppression via per-function NOLINT comments retained in prototypes and
+ * definitions where appropriate. */
