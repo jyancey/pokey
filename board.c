@@ -25,9 +25,11 @@ static const int bishop_pst[64] = {
     5,   10,  10,  5,   5,   -10, -10, 0,   10,  10,  10,  10,  0,
     -10, -10, 10,  10,  10,  10,  10,  10,  -10, -10, 5,   0,   0,
     0,   0,   5,   -10, -20, -10, -10, -10, -10, -10, -10, -20};
+
 static const int rook_pst[64] = {0};
 
 static const int queen_pst[64] = {0};
+
 static const int king_pst[64] = {0};
 
 /* Global board state (legacy globals retained for compatibility) */
@@ -289,9 +291,9 @@ void load_fen(const char *fen) {
     if (*p == '/') {
       row++;
       col = 0;
-    } else if (isdigit(*p)) {
+    } else if (isdigit((unsigned char)*p)) {
       col += (*p - '0');
-    } else if (isalpha(*p)) {
+    } else if (isalpha((unsigned char)*p)) {
       if (row < BOARD_SIZE && col < BOARD_SIZE) {
         int piece = EMPTY;
         switch (*p) {
@@ -367,16 +369,16 @@ void load_fen(const char *fen) {
     while (*p && *p != ' ') {
       switch (*p) {
       case 'K':
-        castling_rights |= 1;
+        castling_rights |= CASTLE_WHITE_KING;
         break; /* white king-side */
       case 'Q':
-        castling_rights |= 2;
+        castling_rights |= CASTLE_WHITE_QUEEN;
         break; /* white queen-side */
       case 'k':
-        castling_rights |= 4;
+        castling_rights |= CASTLE_BLACK_KING;
         break; /* black king-side */
       case 'q':
-        castling_rights |= 8;
+        castling_rights |= CASTLE_BLACK_QUEEN;
         break; /* black queen-side */
       }
       p++;
@@ -427,15 +429,7 @@ void load_fen(const char *fen) {
   }
 }
 
-/* Print the board to console */
-void print_board(void) {
-  char board_str[1024];
-  sprint_board(board_str, sizeof(board_str));
-  printf("\n%s\n\n", board_str);
-}
-
 /* Make a move on the board */
-/* Internal helper: perform move on a Board struct directly (no globals). */
 static void do_make_move_on(Board *b, Move *move) {
   if (!b || !move) {
     return;
@@ -464,11 +458,12 @@ static void do_make_move_on(Board *b, Move *move) {
       abs(move->to_col - move->from_col) == 2) {
     if (move->to_col > move->from_col) {
       int rook_row = move->from_row;
-      b->squares[rook_row][5] = b->squares[rook_row][7];
-      b->squares[rook_row][7] = EMPTY;
+      b->squares[rook_row][BOARD_SIZE - 3] =
+          b->squares[rook_row][BOARD_SIZE - 1];
+      b->squares[rook_row][BOARD_SIZE - 1] = EMPTY;
     } else {
       int rook_row = move->from_row;
-      b->squares[rook_row][3] = b->squares[rook_row][0];
+      b->squares[rook_row][BOARD_SIZE - 5] = b->squares[rook_row][0];
       b->squares[rook_row][0] = EMPTY;
     }
   }
@@ -486,27 +481,28 @@ static void do_make_move_on(Board *b, Move *move) {
   }
   if (get_piece_type(move->piece) == ROOK) {
     if (b->current_player == WHITE) {
-      if (move->from_row == 7 && move->from_col == 0)
+      if (move->from_row == (BOARD_SIZE - 1) && move->from_col == 0)
         b->castling_rights &= ~CASTLE_WHITE_QUEEN;
-      if (move->from_row == 7 && move->from_col == 7)
+      if (move->from_row == (BOARD_SIZE - 1) &&
+          move->from_col == (BOARD_SIZE - 1))
         b->castling_rights &= ~CASTLE_WHITE_KING;
     } else {
       if (move->from_row == 0 && move->from_col == 0)
         b->castling_rights &= ~CASTLE_BLACK_QUEEN;
-      if (move->from_row == 0 && move->from_col == 7)
+      if (move->from_row == 0 && move->from_col == (BOARD_SIZE - 1))
         b->castling_rights &= ~CASTLE_BLACK_KING;
     }
   }
   if (move->captured_piece != EMPTY &&
       get_piece_type(move->captured_piece) == ROOK) {
     int cap_r = move->to_row, cap_c = move->to_col;
-    if (cap_r == 7 && cap_c == 0)
+    if (cap_r == (BOARD_SIZE - 1) && cap_c == 0)
       b->castling_rights &= ~CASTLE_WHITE_QUEEN;
-    if (cap_r == 7 && cap_c == 7)
+    if (cap_r == (BOARD_SIZE - 1) && cap_c == (BOARD_SIZE - 1))
       b->castling_rights &= ~CASTLE_WHITE_KING;
     if (cap_r == 0 && cap_c == 0)
       b->castling_rights &= ~CASTLE_BLACK_QUEEN;
-    if (cap_r == 0 && cap_c == 7)
+    if (cap_r == 0 && cap_c == (BOARD_SIZE - 1))
       b->castling_rights &= ~CASTLE_BLACK_KING;
   }
 
@@ -699,6 +695,14 @@ void sprint_board(char *buffer, size_t buffer_size) {
   if (ptr < end) {
     snprintf(ptr, end > ptr ? end - ptr : 0, "  a b c d e f g h");
   }
+}
+
+/* Compatibility wrapper: print the global board to stdout. Kept small to
+ * avoid changing existing callers (e.g., UCI code). */
+void print_board(void) {
+  char buf[1024];
+  sprint_board(buf, sizeof(buf));
+  printf("\n%s\n\n", buf);
 }
 
 /* Helper functions for piece operations */

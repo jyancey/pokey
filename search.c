@@ -16,8 +16,8 @@
 volatile long nodes_searched = 0;
 extern volatile int stop_search;
 
+#include "board.h" /* for KING_VALUE */
 /* Local constants to avoid magic numbers in this file */
-#define CHECKMATE_BASE 20000
 #define PVBUF_SIZE 256
 #define TMPSTR_SIZE 16
 
@@ -72,10 +72,9 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
         is_square_attacked_board(brd, king_row, king_col,
                                  (brd->current_player == WHITE) ? BLACK
                                                                 : WHITE)) {
-      /* Checkmate: a large negative score from the current player's
-       * perspective. Add depth to the score to prefer mates at a shallower
-       * depth. */
-      result.score = -CHECKMATE_BASE - depth;
+      /* Checkmate: use KING_VALUE from board.h so the constant is sourced
+       * centrally; add depth to prefer shorter mates. */
+      result.score = -KING_VALUE - depth;
     } else {
       /* Stalemate */
       result.score = 0;

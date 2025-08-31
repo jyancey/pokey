@@ -258,6 +258,16 @@ void handle_position(const char *command) {
         continue;
       }
 
+      /* Validate move_token characters: file 'a'-'h' and rank '1'-'8' */
+      if (!(move_token[0] >= 'a' && move_token[0] <= 'h' &&
+            move_token[2] >= 'a' && move_token[2] <= 'h' &&
+            move_token[1] >= '1' && move_token[1] <= '8' &&
+            move_token[3] >= '1' && move_token[3] <= '8')) {
+        log_message("Skipping out-of-range move token: %s", move_token);
+        move_token = strtok(NULL, " \t\n");
+        continue;
+      }
+
       int from_col = move_token[0] - 'a';
       int from_row = BOARD_SIZE - (move_token[1] - '0');
       int to_col = move_token[2] - 'a';

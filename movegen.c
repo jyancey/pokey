@@ -13,14 +13,14 @@
 #define KING_MOVE_COUNT 8
 #define DIR_COUNT_4 4
 #define INITIAL_MOVE_LIST_CAP 256
-#define CASTLE_KING_SIDE_SQ1 5
-#define CASTLE_KING_SIDE_SQ2 6
-#define CASTLE_QUEEN_SIDE_SQ1 1
-#define CASTLE_QUEEN_SIDE_SQ2 2
-#define CASTLE_QUEEN_SIDE_SQ3 3
-#define PAWN_START_ROW_WHITE 6
+#define CASTLE_KING_SIDE_SQ1 (BOARD_SIZE - 3)
+#define CASTLE_KING_SIDE_SQ2 (BOARD_SIZE - 2)
+#define CASTLE_QUEEN_SIDE_SQ1 (BOARD_SIZE - 7)
+#define CASTLE_QUEEN_SIDE_SQ2 (BOARD_SIZE - 6)
+#define CASTLE_QUEEN_SIDE_SQ3 (BOARD_SIZE - 5)
+#define PAWN_START_ROW_WHITE (BOARD_SIZE - 2)
 #define PAWN_START_ROW_BLACK 1
-#define KING_FILE 4
+#define KING_FILE (BOARD_SIZE / 2)
 
 /* ensure_capacity
  * Ensure `mlist` has space for at least one more Move. If the internal
@@ -444,12 +444,12 @@ static int pawn_enpassant_moves(
  * perform king-safety filtering.
  */
 int knight_moves(const Board *brd, int row, int col, MoveList *move_list) {
-  int knight_moves[KNIGHT_MOVE_COUNT][2] = {
+  int knight_offsets[KNIGHT_MOVE_COUNT][2] = {
       {-2, -1}, {-2, 1}, {-1, -2}, {-1, 2}, {1, -2}, {1, 2}, {2, -1}, {2, 1}};
 
   for (int i = 0; i < KNIGHT_MOVE_COUNT; i++) {
-    int new_row = row + knight_moves[i][0];
-    int new_col = col + knight_moves[i][1];
+    int new_row = row + knight_offsets[i][0];
+    int new_col = col + knight_offsets[i][1];
 
     if (is_valid_position(new_row, new_col)) {
       int empty = (BOARD_AT(brd, new_row, new_col) == EMPTY);
@@ -601,12 +601,12 @@ int queen_moves(const Board *brd, int row, int col, MoveList *move_list) {
  * check.
  */
 int king_moves(const Board *brd, int row, int col, MoveList *move_list) {
-  int king_moves[KING_MOVE_COUNT][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1},
-                                        {0, 1},   {1, -1}, {1, 0},  {1, 1}};
+  int king_offsets[KING_MOVE_COUNT][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1},
+                                          {0, 1},   {1, -1}, {1, 0},  {1, 1}};
 
   for (int i = 0; i < KING_MOVE_COUNT; i++) {
-    int new_row = row + king_moves[i][0];
-    int new_col = col + king_moves[i][1];
+    int new_row = row + king_offsets[i][0];
+    int new_col = col + king_offsets[i][1];
 
     if (is_valid_position(new_row, new_col)) {
       int empty = (BOARD_AT(brd, new_row, new_col) == EMPTY);
