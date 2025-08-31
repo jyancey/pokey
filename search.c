@@ -145,8 +145,22 @@ Move find_best_move(Board *root_board, int depth) {
     Board tmp;
     board_copy(&tmp, root_board);
     SearchResult res = alphabeta(&tmp, d, INT_MIN, INT_MAX);
-    if (res.best_move.from_row != -1)
+    if (res.best_move.from_row != -1) {
       best = res.best_move;
+    } else {
+      /* No best move returned from alphabeta. This can happen if move
+       * generation failed due to allocation. Try a safe fallback: generate
+       * moves at the root for this depth and pick the first available move
+       * so we still return a legal move when possible. */
+      MoveList fallml;
+      move_list_init(&fallml);
+      if (generate_moves_board(&tmp, &fallml)) {
+        if (fallml.count > 0) {
+          best = fallml.moves[0];
+        }
+      }
+      move_list_free(&fallml);
+    }
 
     /* Build PV string */
     char pvbuf[256] = {0};

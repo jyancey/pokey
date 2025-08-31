@@ -414,8 +414,8 @@ void log_message(const char *format, ...) {
     log_file = fopen("pokey_engine.log", "w");
     if (log_file == NULL) {
       /* If we can't open log file, just print to stderr */
-      fprintf(stderr, "Warning: Could not open log file\n");
-      fflush(stdout);
+      fputs("Warning: Could not open log file\n", stderr);
+      fflush(stderr);
     }
   }
 
@@ -425,15 +425,21 @@ void log_message(const char *format, ...) {
 
   /* Print timestamp */
   if (log_file) {
-    fprintf(log_file, "[%04d-%02d-%02d %02d:%02d:%02d] ",
-            local_time->tm_year + 1900, local_time->tm_mon + 1,
-            local_time->tm_mday, local_time->tm_hour, local_time->tm_min,
-            local_time->tm_sec);
+    char timestr[64];
+    int n = snprintf(
+        timestr, sizeof(timestr), "[%04d-%02d-%02d %02d:%02d:%02d] ",
+        local_time->tm_year + 1900, local_time->tm_mon + 1, local_time->tm_mday,
+        local_time->tm_hour, local_time->tm_min, local_time->tm_sec);
+    if (n > 0 && n < (int)sizeof(timestr))
+      fputs(timestr, log_file);
   } else {
-    fprintf(stderr, "[%04d-%02d-%02d %02d:%02d:%02d] ",
-            local_time->tm_year + 1900, local_time->tm_mon + 1,
-            local_time->tm_mday, local_time->tm_hour, local_time->tm_min,
-            local_time->tm_sec);
+    char timestr[64];
+    int n = snprintf(
+        timestr, sizeof(timestr), "[%04d-%02d-%02d %02d:%02d:%02d] ",
+        local_time->tm_year + 1900, local_time->tm_mon + 1, local_time->tm_mday,
+        local_time->tm_hour, local_time->tm_min, local_time->tm_sec);
+    if (n > 0 && n < (int)sizeof(timestr))
+      fputs(timestr, stderr);
   }
 
   /* Print formatted message */
@@ -442,11 +448,11 @@ void log_message(const char *format, ...) {
 
   if (log_file) {
     vfprintf(log_file, format, args);
-    fprintf(log_file, "\n");
+    fputc('\n', log_file);
     fflush(log_file);
   } else {
     vfprintf(stderr, format, args);
-    fprintf(stderr, "\n");
+    fputc('\n', stderr);
     fflush(stderr);
   }
 

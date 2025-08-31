@@ -38,4 +38,11 @@ test: $(TARGET) unit_tests
 	sh test_uci.sh
 	./unit_tests
 
+.PHONY: lint
+lint:
+	@command -v clang-tidy >/dev/null 2>&1 && \
+	  (clang-tidy $(SOURCES) -- -I. || true) || \
+	  (echo "clang-tidy not found; running clang -fsyntax-only" && \
+	   $(CC) $(CFLAGS) -fsyntax-only $(SOURCES) || true)
+
 .PHONY: clean
