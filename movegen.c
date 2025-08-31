@@ -11,11 +11,13 @@
 #include "movegen.h"
 #include <stdlib.h>
 
-/* Safe append to MoveList with simple bounds checking */
-static void push_move(MoveList *ml, Move m) {
+/* Safe append to MoveList with simple bounds checking.
+ * Returns 1 on success, 0 if the list is full (overflow). */
+static int push_move(MoveList *ml, Move m) {
   if (ml->count >= (int)(sizeof(ml->moves) / sizeof(ml->moves[0])))
-    return; /* drop overflow moves silently for now */
+    return 0; /* overflow */
   ml->moves[ml->count++] = m;
+  return 1;
 }
 
 /* Helper to access piece at row/col on a Board */
@@ -92,7 +94,8 @@ void generate_moves_board(const Board *b, MoveList *move_list) {
     }
 
     if (!attacked) {
-      push_move(move_list, m);
+      if (!push_move(move_list, m))
+        return; /* stop generating if move list is full */
     }
   }
 }
@@ -160,10 +163,14 @@ void generate_pawn_moves_board(const Board *b, int row, int col,
                  KNIGHT,
                  b->castling_rights,
                  ep_sq};
-      push_move(move_list, mq);
-      push_move(move_list, mr);
-      push_move(move_list, mb);
-      push_move(move_list, mn);
+      if (!push_move(move_list, mq))
+        return;
+      if (!push_move(move_list, mr))
+        return;
+      if (!push_move(move_list, mb))
+        return;
+      if (!push_move(move_list, mn))
+        return;
     } else {
       Move move = {row,
                    col,
@@ -174,7 +181,8 @@ void generate_pawn_moves_board(const Board *b, int row, int col,
                    0,
                    b->castling_rights,
                    ep_sq};
-      push_move(move_list, move);
+      if (!push_move(move_list, move))
+        return;
     }
 
     /* Move forward two squares from starting position */
@@ -183,7 +191,8 @@ void generate_pawn_moves_board(const Board *b, int row, int col,
       Move move2 = {
           row,   col, row + 2 * direction, col,  BOARD_AT(b, row, col),
           EMPTY, 0,   b->castling_rights,  ep_sq};
-      push_move(move_list, move2);
+      if (!push_move(move_list, move2))
+        return;
     }
   }
 
@@ -237,10 +246,14 @@ void generate_pawn_moves_board(const Board *b, int row, int col,
                    KNIGHT,
                    b->castling_rights,
                    ep_sq};
-        push_move(move_list, mq);
-        push_move(move_list, mr);
-        push_move(move_list, mb);
-        push_move(move_list, mn);
+        if (!push_move(move_list, mq))
+          return;
+        if (!push_move(move_list, mr))
+          return;
+        if (!push_move(move_list, mb))
+          return;
+        if (!push_move(move_list, mn))
+          return;
       } else {
         Move move = {row,
                      col,
@@ -251,7 +264,8 @@ void generate_pawn_moves_board(const Board *b, int row, int col,
                      0,
                      b->castling_rights,
                      ep_sq};
-        push_move(move_list, move);
+        if (!push_move(move_list, move))
+          return;
       }
     }
   }
@@ -282,7 +296,8 @@ void generate_pawn_moves_board(const Board *b, int row, int col,
                        0,
                        b->castling_rights,
                        ep_sq};
-        push_move(move_list, epmove);
+        if (!push_move(move_list, epmove))
+          return;
       }
     }
   }
@@ -313,7 +328,8 @@ void generate_knight_moves_board(const Board *b, int row, int col,
                      0,
                      b->castling_rights,
                      b->en_passant_sq};
-        push_move(move_list, move);
+        if (!push_move(move_list, move))
+          return;
       }
     }
   }
@@ -341,7 +357,8 @@ void generate_bishop_moves_board(const Board *b, int row, int col,
                      0,
                      b->castling_rights,
                      b->en_passant_sq};
-        push_move(move_list, move);
+        if (!push_move(move_list, move))
+          return;
       } else {
         if ((CURRENT_PLAYER_OF(b) == WHITE &&
              is_black_piece(BOARD_AT(b, new_row, new_col))) ||
@@ -356,7 +373,8 @@ void generate_bishop_moves_board(const Board *b, int row, int col,
                        0,
                        b->castling_rights,
                        b->en_passant_sq};
-          push_move(move_list, move);
+          if (!push_move(move_list, move))
+            return;
         }
         break;
       }
@@ -439,7 +457,8 @@ void generate_king_moves_board(const Board *b, int row, int col,
                      0,
                      b->castling_rights,
                      b->en_passant_sq};
-        push_move(move_list, move);
+        if (!push_move(move_list, move))
+          return;
       }
     }
   }
@@ -463,7 +482,8 @@ void generate_king_moves_board(const Board *b, int row, int col,
                         0,
                         b->castling_rights,
                         b->en_passant_sq};
-          push_move(move_list, kside);
+          if (!push_move(move_list, kside))
+            return;
         }
       }
       if ((b->castling_rights & CASTLE_WHITE_QUEEN) &&
@@ -481,7 +501,8 @@ void generate_king_moves_board(const Board *b, int row, int col,
                         0,
                         b->castling_rights,
                         b->en_passant_sq};
-          push_move(move_list, qside);
+          if (!push_move(move_list, qside))
+            return;
         }
       }
     } else {
@@ -499,7 +520,8 @@ void generate_king_moves_board(const Board *b, int row, int col,
                         0,
                         b->castling_rights,
                         b->en_passant_sq};
-          push_move(move_list, kside);
+          if (!push_move(move_list, kside))
+            return;
         }
       }
       if ((b->castling_rights & CASTLE_BLACK_QUEEN) &&
@@ -517,7 +539,8 @@ void generate_king_moves_board(const Board *b, int row, int col,
                         0,
                         b->castling_rights,
                         b->en_passant_sq};
-          push_move(move_list, qside);
+          if (!push_move(move_list, qside))
+            return;
         }
       }
     }
