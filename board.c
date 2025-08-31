@@ -19,6 +19,16 @@
 /* Named offset used when moving the rook during queen-side castling */
 #define QUEEN_SIDE_ROOK_OFFSET 5
 
+/* Legacy global state (kept for compatibility with existing callers).
+ * Prefer using Board instances via the APIs above; these globals mirror the
+ * active board used by older code paths and the UCI interface.
+ */
+int board[BOARD_SIZE][BOARD_SIZE];
+int current_player = WHITE;
+int move_count = 0;
+int castling_rights = 0;
+int en_passant_sq = EP_NONE;
+
 /* Piece-Square Tables (from white's perspective) */
 static const int pawn_pst[64] = {
     0,  0,  0,  0,   0,   0,  0,  0,  50, 50, 50,  50, 50, 50,  50, 50,
@@ -62,27 +72,27 @@ int board_from_fen(Board *b, const char *fen) {
   }
 
   /* Clear board */
-  for (int r = 0; r < BOARD_SIZE; r++) {
-    for (int c = 0; c < BOARD_SIZE; c++) {
-      b->squares[r][c] = EMPTY;
+  for (int row_i = 0; row_i < BOARD_SIZE; row_i++) {
+    for (int col_i = 0; col_i < BOARD_SIZE; col_i++) {
+      b->squares[row_i][col_i] = EMPTY;
     }
   }
 
   int row = 0;
   int col = 0;
-  const char *p = fen;
+  const char *ptr = fen;
 
   /* Pieces */
-  while (*p && *p != ' ') {
-    if (*p == '/') {
+  while (*ptr && *ptr != ' ') {
+    if (*ptr == '/') {
       row++;
       col = 0;
-    } else if (isdigit((unsigned char)*p)) {
-      col += (*p - '0');
-    } else if (isalpha((unsigned char)*p)) {
+    } else if (isdigit((unsigned char)*ptr)) {
+      col += (*ptr - '0');
+    } else if (isalpha((unsigned char)*ptr)) {
       if (row < BOARD_SIZE && col < BOARD_SIZE) {
         int piece = EMPTY;
-        switch (*p) {
+        switch (*ptr) {
         case 'p':
           piece = BLACK_PAWN;
           break;
@@ -127,36 +137,36 @@ int board_from_fen(Board *b, const char *fen) {
         col++;
       }
     }
-    p++;
+    ptr++;
   }
 
   /* Advance to active color */
-  while (*p && *p != ' ') {
-    p++;
+  while (*ptr && *ptr != ' ') {
+    ptr++;
   }
-  while (*p == ' ') {
-    p++;
+  while (*ptr == ' ') {
+    ptr++;
   }
 
-  if (*p == 'w') {
+  if (*ptr == 'w') {
     b->current_player = WHITE;
-  } else if (*p == 'b') {
+  } else if (*ptr == 'b') {
     b->current_player = BLACK;
   }
 
   /* Advance past active color */
-  while (*p && *p != ' ') {
-    p++;
+  while (*ptr && *ptr != ' ') {
+    ptr++;
   }
-  while (*p == ' ') {
-    p++;
+  while (*ptr == ' ') {
+    ptr++;
   }
 
   /* Castling */
   b->castling_rights = 0;
-  if (*p != '-') {
-    while (*p && *p != ' ') {
-      switch (*p) {
+  if (*ptr != '-') {
+    while (*ptr && *ptr != ' ') {
+      switch (*ptr) {
       case 'K':
         b->castling_rights |= CASTLE_WHITE_KING;
         break;
@@ -172,47 +182,47 @@ int board_from_fen(Board *b, const char *fen) {
       default:
         break;
       }
-      p++;
+      ptr++;
     }
   } else {
-    p++;
+    ptr++;
   }
 
   /* Advance past castling field */
-  while (*p && *p != ' ') {
-    p++;
+  while (*ptr && *ptr != ' ') {
+    ptr++;
   }
-  while (*p == ' ') {
-    p++;
+  while (*ptr == ' ') {
+    ptr++;
   }
 
   /* En-passant */
   b->en_passant_sq = EP_NONE;
-  if (*p != '-') {
-    if (isalpha((unsigned char)*p) && isdigit((unsigned char)*(p + 1))) {
-      char file = *p;
-      char rank = *(p + 1);
+  if (*ptr != '-') {
+    if (isalpha((unsigned char)*ptr) && isdigit((unsigned char)*(ptr + 1))) {
+      char file = *ptr;
+      char rank = *(ptr + 1);
       if (file >= 'a' && file <= 'h' && rank >= '1' && rank <= '8') {
         int col_idx = file - 'a';
         int row_idx = BOARD_SIZE - (rank - '0');
         b->en_passant_sq = row_idx * BOARD_SIZE + col_idx;
       }
-      p += 2;
+      ptr += 2;
     }
   } else {
-    p++;
+    ptr++;
   }
 
   /* Advance to fullmove number (skip spaces) */
-  while (*p && *p != ' ') {
-    p++;
+  while (*ptr && *ptr != ' ') {
+    ptr++;
   }
-  while (*p == ' ') {
-    p++;
+  while (*ptr == ' ') {
+    ptr++;
   }
 
-  if (*p) {
-    int fullmove_number = atoi(p);
+  if (*ptr) {
+    int fullmove_number = atoi(ptr);
     b->fullmove_number = (fullmove_number > 0) ? fullmove_number : 1;
     b->halfmove_clock = 0; /* not parsed here */
   } else {
@@ -228,9 +238,9 @@ void board_copy(Board *dst, const Board *src) {
   if (!dst || !src) {
     return;
   }
-  for (int r = 0; r < BOARD_SIZE; r++) {
-    for (int c = 0; c < BOARD_SIZE; c++) {
-      dst->squares[r][c] = src->squares[r][c];
+  for (int row = 0; row < BOARD_SIZE; row++) {
+    for (int col = 0; col < BOARD_SIZE; col++) {
+      dst->squares[row][col] = src->squares[row][col];
     }
   }
 
@@ -246,9 +256,9 @@ void board_from_globals(Board *dst) {
   if (!dst) {
     return;
   }
-  for (int r = 0; r < BOARD_SIZE; r++) {
-    for (int c = 0; c < BOARD_SIZE; c++) {
-      dst->squares[r][c] = board[r][c];
+  for (int row = 0; row < BOARD_SIZE; row++) {
+    for (int col = 0; col < BOARD_SIZE; col++) {
+      dst->squares[row][col] = board[row][col];
     }
   }
 
@@ -286,26 +296,27 @@ void board_unmake_move(Board *b, Move *move) {
 /* Load a position from a FEN string */
 void load_fen(const char *fen) {
   /* Clear board */
-  for (int r = 0; r < BOARD_SIZE; r++) {
-    for (int c = 0; c < BOARD_SIZE; c++) {
-      board[r][c] = EMPTY;
+  for (int row_i = 0; row_i < BOARD_SIZE; row_i++) {
+    for (int col_i = 0; col_i < BOARD_SIZE; col_i++) {
+      board[row_i][col_i] = EMPTY;
     }
   }
 
-  int row = 0, col = 0;
-  const char *p = fen;
+  int row = 0;
+  int col = 0;
+  const char *ptr = fen;
 
   /* 1. Piece placement */
-  while (*p && *p != ' ') {
-    if (*p == '/') {
+  while (*ptr && *ptr != ' ') {
+    if (*ptr == '/') {
       row++;
       col = 0;
-    } else if (isdigit((unsigned char)*p)) {
-      col += (*p - '0');
-    } else if (isalpha((unsigned char)*p)) {
+    } else if (isdigit((unsigned char)*ptr)) {
+      col += (*ptr - '0');
+    } else if (isalpha((unsigned char)*ptr)) {
       if (row < BOARD_SIZE && col < BOARD_SIZE) {
         int piece = EMPTY;
-        switch (*p) {
+        switch (*ptr) {
         case 'p':
           piece = BLACK_PAWN;
           break;
@@ -347,38 +358,38 @@ void load_fen(const char *fen) {
         col++;
       }
     }
-    p++;
+    ptr++;
   }
 
   /* Skip to active color */
   /* Advance to the active color token (skip spaces) */
-  while (*p && *p == ' ') {
-    p++;
+  while (*ptr && *ptr == ' ') {
+    ptr++;
   }
 
   /* 2. Active color */
-  if (*p == 'w') {
+  if (*ptr == 'w') {
     current_player = WHITE;
-  } else if (*p == 'b') {
+  } else if (*ptr == 'b') {
     current_player = BLACK;
   }
 
   /* Advance past active color field */
-  while (*p && *p != ' ') {
-    p++;
+  while (*ptr && *ptr != ' ') {
+    ptr++;
   }
-  while (*p == ' ') {
-    p++;
+  while (*ptr == ' ') {
+    ptr++;
   }
 
   /* 3. Castling availability */
   castling_rights = 0;
-  if (*p == '-') {
+  if (*ptr == '-') {
     /* no castling rights */
-    p++;
+    ptr++;
   } else {
-    while (*p && *p != ' ') {
-      switch (*p) {
+    while (*ptr && *ptr != ' ') {
+      switch (*ptr) {
       case 'K':
         castling_rights |= CASTLE_WHITE_KING;
         break; /* white king-side */
@@ -392,48 +403,48 @@ void load_fen(const char *fen) {
         castling_rights |= CASTLE_BLACK_QUEEN;
         break; /* black queen-side */
       }
-      p++;
+      ptr++;
     }
   }
 
   /* Advance past castling field */
-  while (*p && *p != ' ') {
-    p++;
+  while (*ptr && *ptr != ' ') {
+    ptr++;
   }
-  while (*p == ' ') {
-    p++;
+  while (*ptr == ' ') {
+    ptr++;
   }
 
   /* 4. En-passant target square */
   en_passant_sq = EP_NONE;
-  if (*p != '-') {
-    if (isalpha((unsigned char)*p) && isdigit((unsigned char)*(p + 1))) {
+  if (*ptr != '-') {
+    if (isalpha((unsigned char)*ptr) && isdigit((unsigned char)*(ptr + 1))) {
       /* expect file then rank, e.g. 'e3' */
-      char file = *p;
-      char rank = *(p + 1);
+      char file = *ptr;
+      char rank = *(ptr + 1);
       if (file >= 'a' && file <= 'h' && rank >= '1' && rank <= '8') {
         int col_idx = file - 'a';
         int row_idx = BOARD_SIZE - (rank - '0');
         en_passant_sq = row_idx * BOARD_SIZE + col_idx;
       }
       /* advance past the two-char square */
-      p += 2;
+      ptr += 2;
     }
   } else {
-    p++;
+    ptr++;
   }
 
   /* Advance to fullmove number (skip spaces) */
-  while (*p && *p != ' ') {
-    p++;
+  while (*ptr && *ptr != ' ') {
+    ptr++;
   }
-  while (*p == ' ') {
-    p++;
+  while (*ptr == ' ') {
+    ptr++;
   }
 
   /* Parse fullmove number if present to estimate move_count (ply) */
-  if (*p) {
-    int fullmove_number = atoi(p);
+  if (*ptr) {
+    int fullmove_number = atoi(ptr);
     if (fullmove_number > 0) {
       move_count = (fullmove_number - 1) * 2 + (current_player == BLACK);
     } else {
@@ -880,11 +891,11 @@ int is_square_attacked_board(const Board *brd, int row, int col, int by_color) {
 int find_king_position_board(const Board *brd, int color, int *prow,
                              int *pcol) {
   int king_piece = (color == WHITE) ? WHITE_KING : BLACK_KING;
-  for (int r = 0; r < BOARD_SIZE; r++) {
-    for (int c = 0; c < BOARD_SIZE; c++) {
-      if (brd->squares[r][c] == king_piece) {
-        *prow = r;
-        *pcol = c;
+  for (int row = 0; row < BOARD_SIZE; row++) {
+    for (int col = 0; col < BOARD_SIZE; col++) {
+      if (brd->squares[row][col] == king_piece) {
+        *prow = row;
+        *pcol = col;
         return 1;
       }
     }
