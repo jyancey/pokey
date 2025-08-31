@@ -12,12 +12,15 @@
 #include "board.h"
 #include "movegen.h"
 
+/* Principal variation buffer size used across search code. */
+#define PV_SIZE 64
+
 typedef struct {
   int depth;
   int score;
   Move best_move;
   /* Principal variation: list of moves from this node. */
-  Move pv[64];
+  Move pv[PV_SIZE];
   int pv_length;
 } SearchResult;
 

@@ -19,11 +19,11 @@
 
 volatile long nodes_searched = 0;
 extern volatile int stop_search;
-
-#include "board.h" /* for KING_VALUE */
 /* Local constants to avoid magic numbers in this file */
 #define PVBUF_SIZE 256
 #define TMPSTR_SIZE 16
+/* Frequency (in nodes) for emitting a sparse progress report. */
+#define NODE_PROGRESS_REPORT_INTERVAL 10000
 
 /* Alpha-Beta search using the negamax framework. The score is always from
  * the perspective of the current player. */
@@ -65,6 +65,14 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
   }
   /* Account for the node we just entered */
   nodes_searched++;
+
+  /* Periodic progress report to help UCI controllers / logs observe search
+   * progress. Keep reporting sparse to avoid overwhelming output. */
+  if (nodes_searched % NODE_PROGRESS_REPORT_INTERVAL == 0) {
+    printf("info nodes %ld depth %d alpha %d beta %d\n", nodes_searched, depth,
+           alpha, beta);
+    fflush(stdout);
+  }
 
   /* Handle terminal nodes (checkmate or stalemate) */
   if (move_list.count == 0) {
@@ -118,6 +126,15 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
 
     alpha = (alpha > eval) ? alpha : eval;
     if (beta <= alpha) {
+      /* Notify about a pruning event with the move that caused it. This
+       * helps debugging and progress visualization in logs. */
+      printf("info prune depth %d nodes %ld alpha %d beta %d move %c%c%c%c\n",
+             depth, nodes_searched, alpha, beta,
+             'a' + move_list.moves[i].from_col,
+             (char)('0' + (BOARD_SIZE - move_list.moves[i].from_row)),
+             'a' + move_list.moves[i].to_col,
+             (char)('0' + (BOARD_SIZE - move_list.moves[i].to_row)));
+      fflush(stdout);
       break; /* Alpha-beta pruning */
     }
   }
@@ -158,7 +175,7 @@ Move find_best_move(Board *root_board, int depth) {
                      root_board->castling_rights,
                      root_board->en_passant_sq};
 
-  for (int d = 1; d <= depth; d++) {
+  for (int depth_iter = 1; depth_iter <= depth; depth_iter++) {
     nodes_searched = 0;
     /* Make a temporary board copy for this depth search so we can safely
      * operate without changing the caller's Board. alphabeta expects the
@@ -167,7 +184,7 @@ Move find_best_move(Board *root_board, int depth) {
      */
     Board tmp;
     board_copy(&tmp, root_board);
-    SearchResult res = alphabeta(&tmp, d, INT_MIN, INT_MAX);
+    SearchResult res = alphabeta(&tmp, depth_iter, INT_MIN, INT_MAX);
     if (res.best_move.from_row != -1) {
       best = res.best_move;
     } else {
@@ -190,14 +207,14 @@ Move find_best_move(Board *root_board, int depth) {
     char tmpstr[TMPSTR_SIZE];
     size_t pvpos = 0;
     for (int i = 0; i < res.pv_length; i++) {
-      Move mv = res.pv[i];
-      if (mv.from_row == -1) {
+      Move pv_move = res.pv[i];
+      if (pv_move.from_row == -1) {
         break;
       }
-      int nbytes =
-          snprintf(tmpstr, sizeof(tmpstr), "%c%c%c%c", 'a' + mv.from_col,
-                   (char)('0' + (BOARD_SIZE - mv.from_row)), 'a' + mv.to_col,
-                   (char)('0' + (BOARD_SIZE - mv.to_row)));
+      int nbytes = snprintf(
+          tmpstr, sizeof(tmpstr), "%c%c%c%c", 'a' + pv_move.from_col,
+          (char)('0' + (BOARD_SIZE - pv_move.from_row)), 'a' + pv_move.to_col,
+          (char)('0' + (BOARD_SIZE - pv_move.to_row)));
       if (nbytes <= 0) {
         continue;
       }
@@ -213,8 +230,8 @@ Move find_best_move(Board *root_board, int depth) {
     }
 
     /* Report info: depth, nodes, score, pv */
-    printf("info depth %d nodes %ld score %d pv %s\n", d, nodes_searched,
-           res.score, pvbuf);
+    printf("info depth %d nodes %ld score %d pv %s\n", depth_iter,
+           nodes_searched, res.score, pvbuf);
     fflush(stdout);
 
     if (stop_search) {
