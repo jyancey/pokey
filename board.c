@@ -49,7 +49,7 @@ int board[BOARD_SIZE][BOARD_SIZE];
 int current_player = WHITE;
 int move_count = 0;
 int castling_rights = 0;
-int en_passant_sq = -1;
+int en_passant_sq = EP_NONE;
 
 /* Initialize a Board struct to the starting position (does not touch globals)
  */
@@ -219,8 +219,8 @@ int board_from_fen(Board *b, const char *fen) {
     char rank = *(p + 1);
     if (file >= 'a' && file <= 'h' && rank >= '1' && rank <= '8') {
       int col_idx = file - 'a';
-      int row_idx = 8 - (rank - '0');
-      b->en_passant_sq = row_idx * 8 + col_idx;
+      int row_idx = BOARD_SIZE - (rank - '0');
+      b->en_passant_sq = row_idx * BOARD_SIZE + col_idx;
     }
     p += 2;
   } else if (*p == '-') {
@@ -419,7 +419,7 @@ void load_fen(const char *fen) {
     p++;
 
   /* 4. En-passant target square */
-  en_passant_sq = -1;
+  en_passant_sq = EP_NONE;
   if (*p != '-' && isalpha(*p)) {
     /* expect file then rank, e.g. 'e3' */
     char file = *p;
@@ -427,7 +427,7 @@ void load_fen(const char *fen) {
     if (file >= 'a' && file <= 'h' && rank >= '1' && rank <= '8') {
       int col_idx = file - 'a';
       int row_idx = 8 - (rank - '0');
-      en_passant_sq = row_idx * 8 + col_idx;
+      en_passant_sq = row_idx * BOARD_SIZE + col_idx;
     }
     /* advance past the two-char square */
     p += 2;
@@ -479,7 +479,7 @@ static void do_make_move_on(Board *b, Move *move) {
 
   /* Handle en-passant capture */
   if (get_piece_type(move->piece) == PAWN &&
-      (move->to_row * 8 + move->to_col) == b->en_passant_sq &&
+      (move->to_row * BOARD_SIZE + move->to_col) == b->en_passant_sq &&
       move->from_col != move->to_col) {
     int cap_row = move->from_row;
     b->squares[cap_row][move->to_col] = EMPTY;
@@ -540,7 +540,7 @@ static void do_make_move_on(Board *b, Move *move) {
   if (get_piece_type(move->piece) == PAWN &&
       abs(move->to_row - move->from_row) == 2) {
     int ep_row = (move->from_row + move->to_row) / 2;
-    b->en_passant_sq = ep_row * 8 + move->to_col;
+    b->en_passant_sq = ep_row * BOARD_SIZE + move->to_col;
   } else {
     b->en_passant_sq = EP_NONE;
   }
@@ -559,7 +559,7 @@ static void do_unmake_move_on(Board *b, Move *move) {
   b->squares[move->to_row][move->to_col] = move->captured_piece;
 
   if (get_piece_type(move->piece) == PAWN && move->from_col != move->to_col &&
-      move->to_row * 8 + move->to_col == move->prev_en_passant_sq) {
+      move->to_row * BOARD_SIZE + move->to_col == move->prev_en_passant_sq) {
     b->squares[move->to_row][move->to_col] = EMPTY;
     int captured_pawn =
         (move->captured_piece != EMPTY)
@@ -621,44 +621,51 @@ int evaluate_board(const Board *b) {
         continue;
       int piece_value = 0;
       int pst_value = 0;
-      int square_index = r * 8 + c;
+      int square_index = r * BOARD_SIZE + c;
       switch (get_piece_type(piece)) {
       case PAWN:
         piece_value = 100;
         pst_value =
-            pawn_pst[is_white_piece(piece) ? square_index : 63 - square_index];
+            pawn_pst[is_white_piece(piece) ? square_index
+                                           : SQUARE_LAST_INDEX - square_index];
         break;
       case KNIGHT:
         piece_value = 320;
-        pst_value = knight_pst[is_white_piece(piece) ? square_index
-                                                     : 63 - square_index];
+        pst_value = knight_pst[is_white_piece(piece)
+                                   ? square_index
+                                   : SQUARE_LAST_INDEX - square_index];
         break;
       case BISHOP:
         piece_value = 330;
-        pst_value = bishop_pst[is_white_piece(piece) ? square_index
-                                                     : 63 - square_index];
+        pst_value = bishop_pst[is_white_piece(piece)
+                                   ? square_index
+                                   : SQUARE_LAST_INDEX - square_index];
         break;
       case ROOK:
         piece_value = 500;
         pst_value =
-            rook_pst[is_white_piece(piece) ? square_index : 63 - square_index];
+            rook_pst[is_white_piece(piece) ? square_index
+                                           : SQUARE_LAST_INDEX - square_index];
         break;
       case QUEEN:
         piece_value = 900;
         pst_value =
-            queen_pst[is_white_piece(piece) ? square_index : 63 - square_index];
+            queen_pst[is_white_piece(piece) ? square_index
+                                            : SQUARE_LAST_INDEX - square_index];
         break;
       case KING:
-        piece_value = 20000;
+        piece_value = /* CHECKMATE_BASE */ 20000;
         pst_value =
-            king_pst[is_white_piece(piece) ? square_index : 63 - square_index];
+            king_pst[is_white_piece(piece) ? square_index
+                                           : SQUARE_LAST_INDEX - square_index];
         break;
       }
 
-      if (is_white_piece(piece))
+      if (is_white_piece(piece)) {
         score += piece_value + pst_value;
-      else
+      } else {
         score -= (piece_value + pst_value);
+      }
     }
   }
   int perspective = (b->current_player == WHITE) ? 1 : -1;
@@ -667,20 +674,21 @@ int evaluate_board(const Board *b) {
 
 /* Create a string representation of the board */
 void sprint_board(char *buffer, size_t buffer_size) {
-  char *p = buffer;
+  char *ptr = buffer;
   const char *end = buffer + buffer_size;
-
-  p += snprintf(p, end > p ? end - p : 0, "  a b c d e f g h\n");
+  ptr += snprintf(ptr, end > ptr ? end - ptr : 0, "  a b c d e f g h\n");
   for (int i = 0; i < BOARD_SIZE; i++) {
-    if (p >= end)
+    if (ptr >= end) {
       break;
-    p += snprintf(p, end > p ? end - p : 0, "%d ", 8 - i);
+    }
+    ptr += snprintf(ptr, end > ptr ? end - ptr : 0, "%d ", BOARD_SIZE - i);
     for (int j = 0; j < BOARD_SIZE; j++) {
-      if (p >= end)
+      if (ptr >= end) {
         break;
+      }
       int piece = board[i][j];
       if (piece == EMPTY) {
-        p += snprintf(p, end > p ? end - p : 0, ". ");
+        ptr += snprintf(ptr, end > ptr ? end - ptr : 0, ". ");
       } else {
         char piece_char = ' ';
         switch (get_piece_type(piece)) {
@@ -703,16 +711,18 @@ void sprint_board(char *buffer, size_t buffer_size) {
           piece_char = 'K';
           break;
         }
-        p += snprintf(p, end > p ? end - p : 0, "%c ",
-                      is_white_piece(piece) ? piece_char : tolower(piece_char));
+        ptr +=
+            snprintf(ptr, end > ptr ? end - ptr : 0, "%c ",
+                     is_white_piece(piece) ? piece_char : tolower(piece_char));
       }
     }
-    if (p >= end)
+    if (ptr >= end) {
       break;
-    p += snprintf(p, end > p ? end - p : 0, "%d\n", 8 - i);
+    }
+    ptr += snprintf(ptr, end > ptr ? end - ptr : 0, "%d\n", BOARD_SIZE - i);
   }
-  if (p < end) {
-    snprintf(p, end > p ? end - p : 0, "  a b c d e f g h");
+  if (ptr < end) {
+    snprintf(ptr, end > ptr ? end - ptr : 0, "  a b c d e f g h");
   }
 }
 
@@ -733,7 +743,9 @@ int get_piece_color(int piece) {
   return (piece & (WHITE | BLACK));
 }
 
-int get_piece_type(int piece) { return (piece & 0x07); }
+/* Use named mask for piece-type extraction to avoid magic number */
+#define PIECE_TYPE_MASK 0x07
+int get_piece_type(int piece) { return (piece & PIECE_TYPE_MASK); }
 
 int is_white_piece(int piece) { return (piece & WHITE); }
 
@@ -746,48 +758,56 @@ int is_square_attacked_board(const Board *b, int row, int col, int by_color) {
   int dir = (by_color == WHITE) ? -1 : 1;
   int pr = row + dir;
   if (pr >= 0 && pr < BOARD_SIZE && col - 1 >= 0) {
-    int p = b->squares[pr][col - 1];
-    if (p == (by_color == WHITE ? WHITE_PAWN : BLACK_PAWN))
+    int piece_at = b->squares[pr][col - 1];
+    if (piece_at == (by_color == WHITE ? WHITE_PAWN : BLACK_PAWN)) {
       return 1;
+    }
   }
   if (pr >= 0 && pr < BOARD_SIZE && col + 1 < BOARD_SIZE) {
-    int p = b->squares[pr][col + 1];
-    if (p == (by_color == WHITE ? WHITE_PAWN : BLACK_PAWN))
+    int piece_at = b->squares[pr][col + 1];
+    if (piece_at == (by_color == WHITE ? WHITE_PAWN : BLACK_PAWN)) {
       return 1;
+    }
   }
 
   /* Knights */
-  int knight_moves[8][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2},
-                            {1, -2},  {1, 2},  {2, -1},  {2, 1}};
-  for (int i = 0; i < 8; i++) {
+  int knight_moves[KNIGHT_DIRS][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2},
+                                      {1, -2},  {1, 2},  {2, -1},  {2, 1}};
+  for (int i = 0; i < KNIGHT_DIRS; i++) {
     int r2 = row + knight_moves[i][0];
     int c2 = col + knight_moves[i][1];
-    if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE)
+    if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE) {
       continue;
-    int p = b->squares[r2][c2];
-    if (p == (by_color == WHITE ? WHITE_KNIGHT : BLACK_KNIGHT))
+    }
+    int piece_at = b->squares[r2][c2];
+    if (piece_at == (by_color == WHITE ? WHITE_KNIGHT : BLACK_KNIGHT)) {
       return 1;
+    }
   }
 
   /* Rook/Queen orthogonal */
   int rook_dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
   for (int d = 0; d < 4; d++) {
     for (int i = 1; i < BOARD_SIZE; i++) {
-      int r2 = row + rook_dirs[d][0] * i;
-      int c2 = col + rook_dirs[d][1] * i;
-      if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE)
+      int r2 = row + (rook_dirs[d][0] * i);
+      int c2 = col + (rook_dirs[d][1] * i);
+      if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE) {
         break;
-      int p = b->squares[r2][c2];
-      if (p == EMPTY)
+      }
+      int piece_at = b->squares[r2][c2];
+      if (piece_at == EMPTY) {
         continue;
-      if ((by_color == WHITE && is_white_piece(p)) ||
-          (by_color == BLACK && is_black_piece(p))) {
-        int t = get_piece_type(p);
-        if (t == ROOK || t == QUEEN)
+      }
+      if ((by_color == WHITE && is_white_piece(piece_at)) ||
+          (by_color == BLACK && is_black_piece(piece_at))) {
+        int pt = get_piece_type(piece_at);
+        if (pt == ROOK || pt == QUEEN) {
           return 1;
+        }
         break;
-      } else
+      } else {
         break;
+      }
     }
   }
 
@@ -795,36 +815,45 @@ int is_square_attacked_board(const Board *b, int row, int col, int by_color) {
   int bishop_dirs[4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
   for (int d = 0; d < 4; d++) {
     for (int i = 1; i < BOARD_SIZE; i++) {
-      int r2 = row + bishop_dirs[d][0] * i;
-      int c2 = col + bishop_dirs[d][1] * i;
-      if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE)
+      int r2 = row + (bishop_dirs[d][0] * i);
+      int c2 = col + (bishop_dirs[d][1] * i);
+      if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE) {
         break;
-      int p = b->squares[r2][c2];
-      if (p == EMPTY)
+      }
+      int piece_at = b->squares[r2][c2];
+      if (piece_at == EMPTY) {
         continue;
-      if ((by_color == WHITE && is_white_piece(p)) ||
-          (by_color == BLACK && is_black_piece(p))) {
-        int t = get_piece_type(p);
-        if (t == BISHOP || t == QUEEN)
+      }
+      if ((by_color == WHITE && is_white_piece(piece_at)) ||
+          (by_color == BLACK && is_black_piece(piece_at))) {
+        int pt = get_piece_type(piece_at);
+        if (pt == BISHOP || pt == QUEEN) {
           return 1;
+        }
         break;
-      } else
+      } else {
         break;
+      }
     }
   }
 
   /* King (adjacent) */
-  for (int dr = -1; dr <= 1; dr++)
+  for (int dr = -1; dr <= 1; dr++) {
     for (int dc = -1; dc <= 1; dc++) {
-      if (dr == 0 && dc == 0)
+      if (dr == 0 && dc == 0) {
         continue;
-      int r2 = row + dr, c2 = col + dc;
-      if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE)
+      }
+      int r2 = row + dr;
+      int c2 = col + dc;
+      if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE) {
         continue;
-      int p = b->squares[r2][c2];
-      if (p == (by_color == WHITE ? WHITE_KING : BLACK_KING))
+      }
+      int piece_at = b->squares[r2][c2];
+      if (piece_at == (by_color == WHITE ? WHITE_KING : BLACK_KING)) {
         return 1;
+      }
     }
+  }
 
   return 0;
 }

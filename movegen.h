@@ -19,8 +19,8 @@ typedef struct {
  * - move_list_free: free any internal storage and reset to empty.
  * These never fail and accept NULL pointers as a no-op.
  */
-void move_list_init(MoveList *ml);
-void move_list_free(MoveList *ml);
+void move_list_init(MoveList *mlist);
+void move_list_free(MoveList *mlist);
 
 /* Public, board-aware move generation APIs (preferred):
  * All functions return 1 on success, 0 on allocation failure.

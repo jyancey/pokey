@@ -112,27 +112,27 @@ static inline int CURRENT_PLAYER_OF(const Board *brd) {
  * provided `Board` instance and append pseudo-legal moves into a MoveList.
  */
 /* ...existing forward declarations... */
-static int filter_pseudo_legal_moves(const Board *bd, MoveList *pseudo,
+static int filter_pseudo_legal_moves(const Board *brd, MoveList *pseudo,
                                      MoveList *move_list);
 static int pawn_forward_moves(
-    const Board *bd, int row, int col, MoveList *move_list, int direction,
+    const Board *brd, int row, int col, MoveList *move_list, int direction,
     int start_row,
     int ep_sq); /* NOLINT(bugprone-easily-swappable-parameters) */
 static int pawn_capture_moves(
-    const Board *bd, int row, int col, MoveList *move_list, int direction,
+    const Board *brd, int row, int col, MoveList *move_list, int direction,
     int ep_sq); /* NOLINT(bugprone-easily-swappable-parameters) */
 static int pawn_enpassant_moves(
-    const Board *bd, int row, int col, MoveList *move_list, int direction,
+    const Board *brd, int row, int col, MoveList *move_list, int direction,
     int ep_sq); /* NOLINT(bugprone-easily-swappable-parameters) */
-int castling_moves(const Board *bd, int row, int col, MoveList *move_list);
-static int slider_moves(const Board *bd, int row, int col,
+int castling_moves(const Board *brd, int row, int col, MoveList *move_list);
+static int slider_moves(const Board *brd, int row, int col,
                         const int directions[][2], int dir_count,
                         MoveList *move_list);
 static int castling_moves_white(
-    const Board *bd, int row, int col,
+    const Board *brd, int row, int col,
     MoveList *move_list); /* NOLINT(bugprone-easily-swappable-parameters) */
 static int castling_moves_black(
-    const Board *bd, int row, int col,
+    const Board *brd, int row, int col,
     MoveList *move_list); /* NOLINT(bugprone-easily-swappable-parameters) */
 
 /* push_promotion_moves_from_move
@@ -411,7 +411,7 @@ static int pawn_capture_moves(
 static int pawn_enpassant_moves(
     const Board *brd, int row, int col, MoveList *move_list, int direction,
     int ep_sq) { /* NOLINT(bugprone-easily-swappable-parameters) */
-  if (ep_sq == -1) {
+  if (ep_sq == EP_NONE) {
     return 1;
   }
   int ep_row = ep_sq / BOARD_SIZE;

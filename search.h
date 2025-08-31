@@ -13,8 +13,8 @@ typedef struct {
   int pv_length;
 } SearchResult;
 
-SearchResult alphabeta(Board *b, int depth, int alpha, int beta);
-Move find_best_move(Board *b, int depth);
+SearchResult alphabeta(Board *brd, int depth, int alpha, int beta);
+Move find_best_move(Board *root_board, int depth);
 
 /* Node counter for reporting */
 extern volatile long nodes_searched;

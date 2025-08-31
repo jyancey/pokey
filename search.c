@@ -14,54 +14,68 @@
 #include <time.h>
 
 volatile long nodes_searched = 0;
+extern volatile int stop_search;
+
+/* Local constants to avoid magic numbers in this file */
+#define CHECKMATE_BASE 20000
+#define PVBUF_SIZE 256
+#define TMPSTR_SIZE 16
 
 /* Alpha-Beta search using the negamax framework. The score is always from
  * the perspective of the current player. */
-SearchResult alphabeta(Board *b, int depth, int alpha, int beta) {
+SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
   SearchResult result;
   result.depth = depth;
   result.score = INT_MIN;
-  result.best_move = (Move){
-      -1, -1, -1, -1, EMPTY, EMPTY, 0, b->castling_rights, b->en_passant_sq};
+  result.best_move = (Move){-1,
+                            -1,
+                            -1,
+                            -1,
+                            EMPTY,
+                            EMPTY,
+                            0,
+                            brd->castling_rights,
+                            brd->en_passant_sq};
 
   /* Base case: evaluate position */
   if (depth == 0) {
     /* Evaluate the provided Board directly */
-    result.score = evaluate_board(b);
+    result.score = evaluate_board(brd);
     return result;
   }
 
   /* Check for external stop request */
-  extern volatile int stop_search;
   if (stop_search) {
-    result.score = evaluate_board(b);
+    result.score = evaluate_board(brd);
     return result;
   }
 
   /* Generate moves for this board using the board-aware `moves()` API */
   MoveList move_list;
   move_list_init(&move_list);
-  if (!moves(b, &move_list)) {
+  if (!moves(brd, &move_list)) {
     /* Allocation failure while generating moves: return conservative eval */
-    result.score = evaluate_board(b);
+    result.score = evaluate_board(brd);
     move_list_free(&move_list);
     return result;
   }
   /* Account for the node we just entered */
-  extern volatile long nodes_searched;
   nodes_searched++;
 
   /* Handle terminal nodes (checkmate or stalemate) */
   if (move_list.count == 0) {
     /* Check if the king is in check to distinguish checkmate from stalemate. */
-    int king_r, king_c;
-    if (find_king_position_board(b, b->current_player, &king_r, &king_c) &&
-        is_square_attacked_board(
-            b, king_r, king_c, (b->current_player == WHITE) ? BLACK : WHITE)) {
+    int king_row;
+    int king_col;
+    if (find_king_position_board(brd, brd->current_player, &king_row,
+                                 &king_col) &&
+        is_square_attacked_board(brd, king_row, king_col,
+                                 (brd->current_player == WHITE) ? BLACK
+                                                                : WHITE)) {
       /* Checkmate: a large negative score from the current player's
        * perspective. Add depth to the score to prefer mates at a shallower
        * depth. */
-      result.score = -20000 - depth;
+      result.score = -CHECKMATE_BASE - depth;
     } else {
       /* Stalemate */
       result.score = 0;
@@ -78,20 +92,20 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta) {
     /* Check for external stop request periodically */
     if (stop_search) {
       /* Return a conservative evaluation so the caller can pick a move */
-      result.score = max_eval == INT_MIN ? evaluate_board(b) : max_eval;
+      result.score = max_eval == INT_MIN ? evaluate_board(brd) : max_eval;
       result.best_move = best_move;
       move_list_free(&move_list);
       return result;
     }
 
     /* Apply move to the board copy using board_make_move/unmake_move */
-    board_make_move(b, &move_list.moves[i]);
+    board_make_move(brd, &move_list.moves[i]);
     /* Recursive call for the other player. The returned score is from their
      * perspective, so we negate it to get it back to our perspective.
      */
-    SearchResult sub_result = alphabeta(b, depth - 1, -beta, -alpha);
+    SearchResult sub_result = alphabeta(brd, depth - 1, -beta, -alpha);
     int eval = -sub_result.score;
-    board_unmake_move(b, &move_list.moves[i]);
+    board_unmake_move(brd, &move_list.moves[i]);
 
     if (eval > max_eval) {
       max_eval = eval;
@@ -100,8 +114,9 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta) {
     }
 
     alpha = (alpha > eval) ? alpha : eval;
-    if (beta <= alpha)
+    if (beta <= alpha) {
       break; /* Alpha-beta pruning */
+    }
   }
 
   result.score = max_eval;
@@ -129,11 +144,16 @@ SearchResult alphabeta(Board *b, int depth, int alpha, int beta) {
 Move find_best_move(Board *root_board, int depth) {
   /* Iterative deepening: perform increasing depth searches so we can report
    * intermediate best moves and be responsive to stop_search. */
-  extern volatile int stop_search;
-  extern volatile long nodes_searched;
-
-  Move best =
-      (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, castling_rights, en_passant_sq};
+  /* use the file-scope stop_search and nodes_searched */
+  Move best = (Move){-1,
+                     -1,
+                     -1,
+                     -1,
+                     EMPTY,
+                     EMPTY,
+                     0,
+                     root_board->castling_rights,
+                     root_board->en_passant_sq};
 
   for (int d = 1; d <= depth; d++) {
     nodes_searched = 0;
@@ -163,21 +183,26 @@ Move find_best_move(Board *root_board, int depth) {
     }
 
     /* Build PV string */
-    char pvbuf[256] = {0};
-    char tmpstr[16];
+    char pvbuf[PVBUF_SIZE] = {0};
+    char tmpstr[TMPSTR_SIZE];
     size_t pvpos = 0;
     for (int i = 0; i < res.pv_length; i++) {
-      Move m = res.pv[i];
-      if (m.from_row == -1)
+      Move mv = res.pv[i];
+      if (mv.from_row == -1) {
         break;
-      int n = snprintf(tmpstr, sizeof(tmpstr), "%c%d%c%d", 'a' + m.from_col,
-                       '8' - m.from_row, 'a' + m.to_col, '8' - m.to_row);
-      if (n <= 0)
+      }
+      int nbytes =
+          snprintf(tmpstr, sizeof(tmpstr), "%c%c%c%c", 'a' + mv.from_col,
+                   (char)('0' + (BOARD_SIZE - mv.from_row)), 'a' + mv.to_col,
+                   (char)('0' + (BOARD_SIZE - mv.to_row)));
+      if (nbytes <= 0) {
         continue;
-      if (pvpos + (size_t)n + 2 >= sizeof(pvbuf))
+      }
+      if (pvpos + (size_t)nbytes + 2 >= PVBUF_SIZE) {
         break;
-      memcpy(pvbuf + pvpos, tmpstr, (size_t)n);
-      pvpos += (size_t)n;
+      }
+      memcpy(pvbuf + pvpos, tmpstr, (size_t)nbytes);
+      pvpos += (size_t)nbytes;
       if (i < res.pv_length - 1) {
         pvbuf[pvpos++] = ' ';
       }
@@ -189,8 +214,9 @@ Move find_best_move(Board *root_board, int depth) {
            res.score, pvbuf);
     fflush(stdout);
 
-    if (stop_search)
+    if (stop_search) {
       break;
+    }
   }
   return best;
 }

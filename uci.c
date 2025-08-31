@@ -108,12 +108,16 @@ static void *search_thread_func(void *arg) {
 
       if (promo_char != '\0') {
         snprintf(uci_move, sizeof(uci_move), "%c%c%c%c%c",
-                 'a' + best_move.from_col, '8' - best_move.from_row,
-                 'a' + best_move.to_col, '8' - best_move.to_row, promo_char);
+                 'a' + best_move.from_col,
+                 (char)('0' + (BOARD_SIZE - best_move.from_row)),
+                 'a' + best_move.to_col,
+                 (char)('0' + (BOARD_SIZE - best_move.to_row)), promo_char);
       } else {
         snprintf(uci_move, sizeof(uci_move), "%c%c%c%c",
-                 'a' + best_move.from_col, '8' - best_move.from_row,
-                 'a' + best_move.to_col, '8' - best_move.to_row);
+                 'a' + best_move.from_col,
+                 (char)('0' + (BOARD_SIZE - best_move.from_row)),
+                 'a' + best_move.to_col,
+                 (char)('0' + (BOARD_SIZE - best_move.to_row)));
       }
     }
 
@@ -255,9 +259,9 @@ void handle_position(const char *command) {
       }
 
       int from_col = move_token[0] - 'a';
-      int from_row = '8' - move_token[1];
+      int from_row = BOARD_SIZE - (move_token[1] - '0');
       int to_col = move_token[2] - 'a';
-      int to_row = '8' - move_token[3];
+      int to_row = BOARD_SIZE - (move_token[3] - '0');
 
       int promotion_piece_type = 0;
       if (strlen(move_token) == PROMO_TOKEN_LEN) {

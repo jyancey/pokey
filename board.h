@@ -4,7 +4,18 @@
 #include <stdio.h>
 
 #define BOARD_SIZE 8
+#define SQUARE_COUNT (BOARD_SIZE * BOARD_SIZE)
+#define SQUARE_LAST_INDEX (SQUARE_COUNT - 1)
 #define EMPTY 0
+#define KNIGHT_DIRS 8
+
+/* Piece values for evaluation */
+#define PAWN_VALUE 100
+#define KNIGHT_VALUE 320
+#define BISHOP_VALUE 330
+#define ROOK_VALUE 500
+#define QUEEN_VALUE 900
+#define KING_VALUE 20000
 #define WHITE 0x08
 #define BLACK 0x10
 #define PAWN 1
@@ -63,29 +74,29 @@ extern int move_count;
 extern int castling_rights;
 extern int en_passant_sq;
 
-void board_init(Board *b);
-int board_from_fen(Board *b, const char *fen);
+void board_init(Board *brd);
+int board_from_fen(Board *brd, const char *fen);
 void board_copy(Board *dst, const Board *src);
 void board_from_globals(Board *dst);
-void board_make_move(Board *b, Move *move);
-void board_unmake_move(Board *b, Move *move);
+void board_make_move(Board *brd, Move *move);
+void board_unmake_move(Board *brd, Move *move);
 
 void load_fen(const char *fen);
 void print_board(void);
-void board_copy_to_globals(const Board *b);
+void board_copy_to_globals(const Board *brd);
 void sprint_board(char *buffer, size_t buffer_size);
 int evaluate_position(void);
-int evaluate_board(const Board *b);
+int evaluate_board(const Board *brd);
 int is_valid_position(int row, int col);
 int is_empty(int row, int col);
 int get_piece_color(int piece);
 int get_piece_type(int piece);
 int is_white_piece(int piece);
 int is_black_piece(int piece);
-void log_message(const char *format, ...);
+/* log_message declared in uci.h; avoid duplicate declaration here */
 
-int is_square_attacked_board(const Board *b, int row, int col, int by_color);
-int find_king_position_board(const Board *b, int color, int *row, int *col);
+int is_square_attacked_board(const Board *brd, int row, int col, int by_color);
+int find_king_position_board(const Board *brd, int color, int *row, int *col);
 
 int is_square_attacked(int row, int col, int by_color);
 int find_king_position(int color, int *row, int *col);
