@@ -3,7 +3,7 @@
 # Compiler and flags
 # Prefer clang on macOS and enable a slightly stricter warning set and lightweight hardening
 CC = clang
-CFLAGS = -Wall -Wextra -Wpedantic -Wshadow -Wcast-align -Wstrict-prototypes -std=c99 -O2 -fno-common -fstack-protector-strong
+CFLAGS = -Wall -Wextra -Wpedantic -Wshadow -Wcast-align -Wstrict-prototypes -std=c23 -O2 -fno-common -fstack-protector-strong
 TARGET = pokey
 LDFLAGS = -pthread
 # Source files
@@ -38,11 +38,10 @@ test: $(TARGET) unit_tests
 	sh test_uci.sh
 	./unit_tests
 
-.PHONY: lint
 lint:
 	@command -v clang-tidy >/dev/null 2>&1 && \
 	  (clang-tidy $(SOURCES) -- -I. || true) || \
 	  (echo "clang-tidy not found; running clang -fsyntax-only" && \
 	   $(CC) $(CFLAGS) -fsyntax-only $(SOURCES) || true)
 
-.PHONY: clean
+.PHONY: clean lint

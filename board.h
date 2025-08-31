@@ -104,7 +104,8 @@ int is_white_piece(int piece);
 int is_black_piece(int piece);
 /* log_message declared in uci.h; avoid duplicate declaration here */
 
-int is_square_attacked_board(const Board *brd, int row, int col, int by_color);
+int is_square_attacked_board(const Board *brd, int row, int col,
+                             int attacker_color);
 int find_king_position_board(const Board *brd, int color, int *row, int *col);
 
 int is_square_attacked(int row, int col, int by_color);

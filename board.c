@@ -68,15 +68,15 @@ void board_init(Board *brd) {
   board_from_fen(brd, start_fen);
 }
 
-int board_from_fen(Board *b, const char *fen) {
-  if (!b || !fen) {
+int board_from_fen(Board *brd, const char *fen) {
+  if (!brd || !fen) {
     return -1;
   }
 
   /* Clear board */
   for (int row_i = 0; row_i < BOARD_SIZE; row_i++) {
     for (int col_i = 0; col_i < BOARD_SIZE; col_i++) {
-      b->squares[row_i][col_i] = EMPTY;
+      brd->squares[row_i][col_i] = EMPTY;
     }
   }
 
@@ -135,7 +135,7 @@ int board_from_fen(Board *b, const char *fen) {
           piece = EMPTY;
           break;
         }
-        b->squares[row][col] = piece;
+        brd->squares[row][col] = piece;
         col++;
       }
     }
@@ -151,9 +151,9 @@ int board_from_fen(Board *b, const char *fen) {
   }
 
   if (*ptr == 'w') {
-    b->current_player = WHITE;
+    brd->current_player = WHITE;
   } else if (*ptr == 'b') {
-    b->current_player = BLACK;
+    brd->current_player = BLACK;
   }
 
   /* Advance past active color */
@@ -165,21 +165,21 @@ int board_from_fen(Board *b, const char *fen) {
   }
 
   /* Castling */
-  b->castling_rights = 0;
+  brd->castling_rights = 0;
   if (*ptr != '-') {
     while (*ptr && *ptr != ' ') {
       switch (*ptr) {
       case 'K':
-        b->castling_rights |= CASTLE_WHITE_KING;
+        brd->castling_rights |= CASTLE_WHITE_KING;
         break;
       case 'Q':
-        b->castling_rights |= CASTLE_WHITE_QUEEN;
+        brd->castling_rights |= CASTLE_WHITE_QUEEN;
         break;
       case 'k':
-        b->castling_rights |= CASTLE_BLACK_KING;
+        brd->castling_rights |= CASTLE_BLACK_KING;
         break;
       case 'q':
-        b->castling_rights |= CASTLE_BLACK_QUEEN;
+        brd->castling_rights |= CASTLE_BLACK_QUEEN;
         break;
       default:
         break;
@@ -199,7 +199,7 @@ int board_from_fen(Board *b, const char *fen) {
   }
 
   /* En-passant */
-  b->en_passant_sq = EP_NONE;
+  brd->en_passant_sq = EP_NONE;
   if (*ptr != '-') {
     if (isalpha((unsigned char)*ptr) && isdigit((unsigned char)*(ptr + 1))) {
       char file = *ptr;
@@ -207,7 +207,7 @@ int board_from_fen(Board *b, const char *fen) {
       if (file >= 'a' && file <= 'h' && rank >= '1' && rank <= '8') {
         int col_idx = file - 'a';
         int row_idx = BOARD_SIZE - (rank - '0');
-        b->en_passant_sq = row_idx * BOARD_SIZE + col_idx;
+        brd->en_passant_sq = row_idx * BOARD_SIZE + col_idx;
       }
       ptr += 2;
     }
@@ -225,11 +225,11 @@ int board_from_fen(Board *b, const char *fen) {
 
   if (*ptr) {
     int fullmove_number = atoi(ptr);
-    b->fullmove_number = (fullmove_number > 0) ? fullmove_number : 1;
-    b->halfmove_clock = 0; /* not parsed here */
+    brd->fullmove_number = (fullmove_number > 0) ? fullmove_number : 1;
+    brd->halfmove_clock = 0; /* not parsed here */
   } else {
-    b->fullmove_number = 1;
-    b->halfmove_clock = 0;
+    brd->fullmove_number = 1;
+    brd->halfmove_clock = 0;
   }
 
   return 0;
@@ -277,22 +277,22 @@ static void do_make_move_on(Board *board_ptr, Move *move);
 static void do_unmake_move_on(Board *board_ptr, Move *move);
 
 /* Apply a move to a Board instance (instance-local, thread-safe) */
-void board_make_move(Board *b, Move *move) {
+void board_make_move(Board *brd, Move *move) {
   /* New implementation forwards to the Board-local helper to avoid
    * temporarily swapping global pointers. This keeps semantics identical
    * but is thread-safe for heap-allocated Boards. */
-  if (!b || !move) {
+  if (!brd || !move) {
     return;
   }
-  do_make_move_on(b, move);
+  do_make_move_on(brd, move);
 }
 
 /* Revert a move on a Board instance (instance-local, thread-safe) */
-void board_unmake_move(Board *b, Move *move) {
-  if (!b || !move) {
+void board_unmake_move(Board *brd, Move *move) {
+  if (!brd || !move) {
     return;
   }
-  do_unmake_move_on(b, move);
+  do_unmake_move_on(brd, move);
 }
 
 /* Load a position from a FEN string */
@@ -458,6 +458,12 @@ void load_fen(const char *fen) {
 }
 
 /* Make a move on the board */
+/* Forward declaration for helper extracted below */
+static void handle_en_passant_capture_on(Board *board_ptr, Move *move_ptr);
+/* Forward declaration for castling helper extracted below */
+static void handle_castling_move_on(Board *board_ptr, Move *move_ptr);
+
+/* Make a move on the board */
 static void do_make_move_on(Board *board_ptr, Move *move) {
   if (!board_ptr || !move) {
     return;
@@ -477,24 +483,15 @@ static void do_make_move_on(Board *board_ptr, Move *move) {
   if (get_piece_type(move->piece) == PAWN &&
       (move->to_row * BOARD_SIZE + move->to_col) == board_ptr->en_passant_sq &&
       move->from_col != move->to_col) {
-    int cap_row = move->from_row;
-    board_ptr->squares[cap_row][move->to_col] = EMPTY;
+    /* delegate to helper to keep do_make_move_on concise */
+    handle_en_passant_capture_on(board_ptr, move);
   }
 
   /* Handle castling: move rook if king moves two squares horizontally */
   if (get_piece_type(move->piece) == KING &&
       abs(move->to_col - move->from_col) == 2) {
-    if (move->to_col > move->from_col) {
-      int rook_row = move->from_row;
-      board_ptr->squares[rook_row][BOARD_SIZE - 3] =
-          board_ptr->squares[rook_row][BOARD_SIZE - 1];
-      board_ptr->squares[rook_row][BOARD_SIZE - 1] = EMPTY;
-    } else {
-      int rook_row = move->from_row;
-      board_ptr->squares[rook_row][BOARD_SIZE - QUEEN_SIDE_ROOK_OFFSET] =
-          board_ptr->squares[rook_row][0];
-      board_ptr->squares[rook_row][0] = EMPTY;
-    }
+    /* delegate to helper to keep do_make_move_on concise */
+    handle_castling_move_on(board_ptr, move);
   }
 
   board_ptr->squares[move->to_row][move->to_col] = piece_to_move;
@@ -555,6 +552,38 @@ static void do_make_move_on(Board *board_ptr, Move *move) {
 
   board_ptr->current_player =
       (board_ptr->current_player == WHITE) ? BLACK : WHITE;
+}
+
+/* Helper: perform the board mutation for an en-passant capture. Extracted
+ * from do_make_move_on to reduce its cognitive complexity and allow focused
+ * testing in the future if desired.
+ */
+static void handle_en_passant_capture_on(Board *board_ptr, Move *move_ptr) {
+  if (!board_ptr || !move_ptr) {
+    return;
+  }
+  int cap_row = move_ptr->from_row;
+  board_ptr->squares[cap_row][move_ptr->to_col] = EMPTY;
+}
+
+/* Helper: perform the rook movement for castling. Extracted from
+ * do_make_move_on to reduce cognitive complexity.
+ */
+static void handle_castling_move_on(Board *board_ptr, Move *move_ptr) {
+  if (!board_ptr || !move_ptr) {
+    return;
+  }
+  if (move_ptr->to_col > move_ptr->from_col) {
+    int rook_row = move_ptr->from_row;
+    board_ptr->squares[rook_row][BOARD_SIZE - 3] =
+        board_ptr->squares[rook_row][BOARD_SIZE - 1];
+    board_ptr->squares[rook_row][BOARD_SIZE - 1] = EMPTY;
+  } else {
+    int rook_row = move_ptr->from_row;
+    board_ptr->squares[rook_row][BOARD_SIZE - QUEEN_SIDE_ROOK_OFFSET] =
+        board_ptr->squares[rook_row][0];
+    board_ptr->squares[rook_row][0] = EMPTY;
+  }
 }
 
 /* Internal helper: undo move on a Board struct directly (no globals). */
@@ -698,35 +727,35 @@ int evaluate_board(const Board *brd) {
  * lower-case for black). Returns '\0' for EMPTY so callers can render '.'
  * instead. Keeping this as a small helper makes the formatting logic much
  * cleaner and easier to test in isolation. */
-static char piece_to_display_char(int piece) {
+static int piece_to_display_char(int piece) {
   if (piece == EMPTY) {
-    return '\0';
+    return 0;
   }
-  char c = ' ';
+  int disp_char = '?';
   switch (get_piece_type(piece)) {
   case PAWN:
-    c = 'P';
+    disp_char = 'P';
     break;
   case KNIGHT:
-    c = 'N';
+    disp_char = 'N';
     break;
   case BISHOP:
-    c = 'B';
+    disp_char = 'B';
     break;
   case ROOK:
-    c = 'R';
+    disp_char = 'R';
     break;
   case QUEEN:
-    c = 'Q';
+    disp_char = 'Q';
     break;
   case KING:
-    c = 'K';
+    disp_char = 'K';
     break;
   default:
-    c = '?';
+    disp_char = '?';
     break;
   }
-  return is_white_piece(piece) ? c : tolower((unsigned char)c);
+  return is_white_piece(piece) ? disp_char : tolower((unsigned char)disp_char);
 }
 
 /* Append a single cell (either ". " or "X ") to the output buffer.
@@ -738,14 +767,14 @@ static int sprint_write_cell(char **ptr, const char *end, int piece) {
     return 0;
   }
   if (piece == EMPTY) {
-    int n = snprintf(*ptr, end > *ptr ? end - *ptr : 0, ". ");
-    *ptr += n;
-    return n;
+    int written = snprintf(*ptr, end > *ptr ? end - *ptr : 0, ". ");
+    *ptr += written;
+    return written;
   }
-  char disp = piece_to_display_char(piece);
-  int n = snprintf(*ptr, end > *ptr ? end - *ptr : 0, "%c ", disp);
-  *ptr += n;
-  return n;
+  int disp = piece_to_display_char(piece);
+  int written = snprintf(*ptr, end > *ptr ? end - *ptr : 0, "%c ", (char)disp);
+  *ptr += written;
+  return written;
 }
 
 /* Create a string representation of the board (simpler, split into
