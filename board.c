@@ -462,6 +462,8 @@ void load_fen(const char *fen) {
 static void handle_en_passant_capture_on(Board *board_ptr, Move *move_ptr);
 /* Forward declaration for castling helper extracted below */
 static void handle_castling_move_on(Board *board_ptr, Move *move_ptr);
+/* Forward declaration for castling-rights update helper */
+static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr);
 
 /* Make a move on the board */
 static void do_make_move_on(Board *board_ptr, Move *move) {
@@ -497,49 +499,8 @@ static void do_make_move_on(Board *board_ptr, Move *move) {
   board_ptr->squares[move->to_row][move->to_col] = piece_to_move;
   board_ptr->squares[move->from_row][move->from_col] = EMPTY;
 
-  /* Update castling rights: if king or rook moved/captured remove rights */
-  if (get_piece_type(move->piece) == KING) {
-    if (board_ptr->current_player == WHITE) {
-      board_ptr->castling_rights &= ~(CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN);
-    } else {
-      board_ptr->castling_rights &= ~(CASTLE_BLACK_KING | CASTLE_BLACK_QUEEN);
-    }
-  }
-  if (get_piece_type(move->piece) == ROOK) {
-    if (board_ptr->current_player == WHITE) {
-      if (move->from_row == (BOARD_SIZE - 1) && move->from_col == 0) {
-        board_ptr->castling_rights &= ~CASTLE_WHITE_QUEEN;
-      }
-      if (move->from_row == (BOARD_SIZE - 1) &&
-          move->from_col == (BOARD_SIZE - 1)) {
-        board_ptr->castling_rights &= ~CASTLE_WHITE_KING;
-      }
-    } else {
-      if (move->from_row == 0 && move->from_col == 0) {
-        board_ptr->castling_rights &= ~CASTLE_BLACK_QUEEN;
-      }
-      if (move->from_row == 0 && move->from_col == (BOARD_SIZE - 1)) {
-        board_ptr->castling_rights &= ~CASTLE_BLACK_KING;
-      }
-    }
-  }
-  if (move->captured_piece != EMPTY &&
-      get_piece_type(move->captured_piece) == ROOK) {
-    int cap_r = move->to_row;
-    int cap_c = move->to_col;
-    if (cap_r == (BOARD_SIZE - 1) && cap_c == 0) {
-      board_ptr->castling_rights &= ~CASTLE_WHITE_QUEEN;
-    }
-    if (cap_r == (BOARD_SIZE - 1) && cap_c == (BOARD_SIZE - 1)) {
-      board_ptr->castling_rights &= ~CASTLE_WHITE_KING;
-    }
-    if (cap_r == 0 && cap_c == 0) {
-      board_ptr->castling_rights &= ~CASTLE_BLACK_QUEEN;
-    }
-    if (cap_r == 0 && cap_c == (BOARD_SIZE - 1)) {
-      board_ptr->castling_rights &= ~CASTLE_BLACK_KING;
-    }
-  }
+  /* Update castling rights (king/rook moved or rook captured) */
+  handle_castling_rights_update_on(board_ptr, move);
 
   /* Update en-passant target */
   if (get_piece_type(move->piece) == PAWN &&
@@ -583,6 +544,64 @@ static void handle_castling_move_on(Board *board_ptr, Move *move_ptr) {
     board_ptr->squares[rook_row][BOARD_SIZE - QUEEN_SIDE_ROOK_OFFSET] =
         board_ptr->squares[rook_row][0];
     board_ptr->squares[rook_row][0] = EMPTY;
+  }
+}
+
+/* Helper: update castling rights when king or rook moves, or when a rook is
+ * captured. Extracted to keep do_make_move_on concise and centralize the
+ * logic that determines which castling bits to clear.
+ */
+static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr) {
+  if (!board_ptr || !move_ptr) {
+    return;
+  }
+
+  /* King moved: clear both castling rights for the current player */
+  if (get_piece_type(move_ptr->piece) == KING) {
+    if (board_ptr->current_player == WHITE) {
+      board_ptr->castling_rights &= ~(CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN);
+    } else {
+      board_ptr->castling_rights &= ~(CASTLE_BLACK_KING | CASTLE_BLACK_QUEEN);
+    }
+  }
+
+  /* Rook moved from an initial corner: clear the corresponding side */
+  if (get_piece_type(move_ptr->piece) == ROOK) {
+    if (board_ptr->current_player == WHITE) {
+      if (move_ptr->from_row == (BOARD_SIZE - 1) && move_ptr->from_col == 0) {
+        board_ptr->castling_rights &= ~CASTLE_WHITE_QUEEN;
+      }
+      if (move_ptr->from_row == (BOARD_SIZE - 1) &&
+          move_ptr->from_col == (BOARD_SIZE - 1)) {
+        board_ptr->castling_rights &= ~CASTLE_WHITE_KING;
+      }
+    } else {
+      if (move_ptr->from_row == 0 && move_ptr->from_col == 0) {
+        board_ptr->castling_rights &= ~CASTLE_BLACK_QUEEN;
+      }
+      if (move_ptr->from_row == 0 && move_ptr->from_col == (BOARD_SIZE - 1)) {
+        board_ptr->castling_rights &= ~CASTLE_BLACK_KING;
+      }
+    }
+  }
+
+  /* If a rook was captured on a corner square, clear the relevant right */
+  if (move_ptr->captured_piece != EMPTY &&
+      get_piece_type(move_ptr->captured_piece) == ROOK) {
+    int cap_r = move_ptr->to_row;
+    int cap_c = move_ptr->to_col;
+    if (cap_r == (BOARD_SIZE - 1) && cap_c == 0) {
+      board_ptr->castling_rights &= ~CASTLE_WHITE_QUEEN;
+    }
+    if (cap_r == (BOARD_SIZE - 1) && cap_c == (BOARD_SIZE - 1)) {
+      board_ptr->castling_rights &= ~CASTLE_WHITE_KING;
+    }
+    if (cap_r == 0 && cap_c == 0) {
+      board_ptr->castling_rights &= ~CASTLE_BLACK_QUEEN;
+    }
+    if (cap_r == 0 && cap_c == (BOARD_SIZE - 1)) {
+      board_ptr->castling_rights &= ~CASTLE_BLACK_KING;
+    }
   }
 }
 
