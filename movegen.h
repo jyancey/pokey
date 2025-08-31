@@ -23,20 +23,15 @@ int generate_queen_moves(int row, int col, MoveList *move_list);
 int generate_king_moves(int row, int col, MoveList *move_list);
 
 /* Board-aware generation APIs (preferred). These operate on the provided
- * Board instance and do not touch globals. Incrementally migrate callers to
- * these functions. */
+ * Board instance and do not touch globals. The shorter function names are
+ * easier to read in call sites; keep the legacy global wrappers for the
+ * original API. */
 int generate_moves_board(const Board *board, MoveList *move_list);
-int generate_pawn_moves_board(const Board *board, int row, int col,
-                              MoveList *move_list);
-int generate_knight_moves_board(const Board *board, int row, int col,
-                                MoveList *move_list);
-int generate_bishop_moves_board(const Board *board, int row, int col,
-                                MoveList *move_list);
-int generate_rook_moves_board(const Board *board, int row, int col,
-                              MoveList *move_list);
-int generate_queen_moves_board(const Board *board, int row, int col,
-                               MoveList *move_list);
-int generate_king_moves_board(const Board *board, int row, int col,
-                              MoveList *move_list);
+int pawn_moves(const Board *board, int row, int col, MoveList *move_list);
+int knight_moves(const Board *board, int row, int col, MoveList *move_list);
+int bishop_moves(const Board *board, int row, int col, MoveList *move_list);
+int rook_moves(const Board *board, int row, int col, MoveList *move_list);
+int queen_moves(const Board *board, int row, int col, MoveList *move_list);
+int king_moves(const Board *board, int row, int col, MoveList *move_list);
 
 #endif

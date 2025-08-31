@@ -1,10 +1,8 @@
 /* movegen.c
  *
- * Move generation for the chess engine.
- * Generates all legal moves for the current position.
- *
- * This implementation first generates all pseudo-legal moves (ignoring checks)
- * and then filters out those that leave the moving side's king in check.
+ * Compact, board-aware move generators for the engine. Generators produce
+ * pseudo-legal moves into a MoveList; callers should use
+ * filter_pseudo_legal_moves to remove moves that leave the king in check.
  */
 
 #include "movegen.h"
@@ -177,6 +175,45 @@ int generate_moves(MoveList *move_list) {
   return generate_moves_board(&tmp, move_list);
 }
 
+/* Backwards-compatible wrappers for the original API that operate on the
+ * global board. These forward to the new, shorter-named board-aware
+ * generators. */
+int generate_pawn_moves(int row, int col, MoveList *move_list) {
+  Board tmp;
+  board_from_globals(&tmp);
+  return pawn_moves(&tmp, row, col, move_list);
+}
+
+int generate_knight_moves(int row, int col, MoveList *move_list) {
+  Board tmp;
+  board_from_globals(&tmp);
+  return knight_moves(&tmp, row, col, move_list);
+}
+
+int generate_bishop_moves(int row, int col, MoveList *move_list) {
+  Board tmp;
+  board_from_globals(&tmp);
+  return bishop_moves(&tmp, row, col, move_list);
+}
+
+int generate_rook_moves(int row, int col, MoveList *move_list) {
+  Board tmp;
+  board_from_globals(&tmp);
+  return rook_moves(&tmp, row, col, move_list);
+}
+
+int generate_queen_moves(int row, int col, MoveList *move_list) {
+  Board tmp;
+  board_from_globals(&tmp);
+  return queen_moves(&tmp, row, col, move_list);
+}
+
+int generate_king_moves(int row, int col, MoveList *move_list) {
+  Board tmp;
+  board_from_globals(&tmp);
+  return king_moves(&tmp, row, col, move_list);
+}
+
 /* Board-aware full move generation: build pseudo-legal list then filter
  * for legality. Returns 1 on success, 0 on allocation failure. */
 int generate_moves_board(
@@ -200,22 +237,22 @@ int generate_moves_board(
       int type = get_piece_type(piece);
       switch (type) {
       case PAWN:
-        ok = generate_pawn_moves_board(board, row, col, &pseudo);
+        ok = pawn_moves(board, row, col, &pseudo);
         break;
       case KNIGHT:
-        ok = generate_knight_moves_board(board, row, col, &pseudo);
+        ok = knight_moves(board, row, col, &pseudo);
         break;
       case BISHOP:
-        ok = generate_bishop_moves_board(board, row, col, &pseudo);
+        ok = bishop_moves(board, row, col, &pseudo);
         break;
       case ROOK:
-        ok = generate_rook_moves_board(board, row, col, &pseudo);
+        ok = rook_moves(board, row, col, &pseudo);
         break;
       case QUEEN:
-        ok = generate_queen_moves_board(board, row, col, &pseudo);
+        ok = queen_moves(board, row, col, &pseudo);
         break;
       case KING:
-        ok = generate_king_moves_board(board, row, col, &pseudo);
+        ok = king_moves(board, row, col, &pseudo);
         break;
       default:
         break;
@@ -234,8 +271,7 @@ int generate_moves_board(
 }
 
 /* Board-aware pawn moves */
-int generate_pawn_moves_board(const Board *board, int row, int col,
-                              MoveList *move_list) {
+int pawn_moves(const Board *board, int row, int col, MoveList *move_list) {
   int direction = (CURRENT_PLAYER_OF(board) == WHITE) ? -1 : 1;
   int start_row = (CURRENT_PLAYER_OF(board) == WHITE) ? PAWN_START_ROW_WHITE
                                                       : PAWN_START_ROW_BLACK;
@@ -390,8 +426,7 @@ static int generate_pawn_enpassant_moves_board(
   return 1;
 }
 
-int generate_knight_moves_board(const Board *board, int row, int col,
-                                MoveList *move_list) {
+int knight_moves(const Board *board, int row, int col, MoveList *move_list) {
   int knight_moves[KNIGHT_MOVE_COUNT][2] = {
       {-2, -1}, {-2, 1}, {-1, -2}, {-1, 2}, {1, -2}, {1, 2}, {2, -1}, {2, 1}};
 
@@ -507,30 +542,26 @@ static int generate_slider_moves_board(const Board *board, int row, int col,
   return 1;
 }
 
-int generate_bishop_moves_board(const Board *board, int row, int col,
-                                MoveList *move_list) {
+int bishop_moves(const Board *board, int row, int col, MoveList *move_list) {
   int directions[DIR_COUNT_4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
   return generate_slider_moves_board(board, row, col, directions, DIR_COUNT_4,
                                      move_list);
 }
 
-int generate_rook_moves_board(const Board *board, int row, int col,
-                              MoveList *move_list) {
+int rook_moves(const Board *board, int row, int col, MoveList *move_list) {
   int directions_rook[DIR_COUNT_4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
   return generate_slider_moves_board(board, row, col, directions_rook,
                                      DIR_COUNT_4, move_list);
 }
 
-int generate_queen_moves_board(const Board *board, int row, int col,
-                               MoveList *move_list) {
+int queen_moves(const Board *board, int row, int col, MoveList *move_list) {
   int directions_queen[DIR_COUNT_4 * 2][2] = {
       {-1, -1}, {-1, 1}, {1, -1}, {1, 1}, {-1, 0}, {1, 0}, {0, -1}, {0, 1}};
   return generate_slider_moves_board(board, row, col, directions_queen,
                                      DIR_COUNT_4 * 2, move_list);
 }
 
-int generate_king_moves_board(const Board *board, int row, int col,
-                              MoveList *move_list) {
+int king_moves(const Board *board, int row, int col, MoveList *move_list) {
   int king_moves[KING_MOVE_COUNT][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1},
                                         {0, 1},   {1, -1}, {1, 0},  {1, 1}};
 
