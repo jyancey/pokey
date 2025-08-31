@@ -1,3 +1,12 @@
+/* @(#)movegen.h - Move generation public API
+ *
+ * Public headers for move generation. This file defines the MoveList type
+ * and declares the board-aware per-piece generators and the top-level
+ * `moves` function. Generators append pseudo-legal moves into a MoveList
+ * which callers can filter to create a final legal-move list.
+ *
+ * Copyright (C) 2025 John
+ */
 #ifndef MOVEGEN_H
 #define MOVEGEN_H
 

@@ -1,5 +1,11 @@
-/* Tests for board_make_move and board_unmake_move: castling, en-passant,
- * promotion */
+/* @(#)make_unmake_tests.c - Make/unmake move test
+ *
+ * Tests that exercise the make/unmake move logic to ensure the board state is
+ * correctly modified and restored. Important for search correctness and
+ * incremental state updates.
+ *
+ * Copyright (C) 2025 John
+ */
 #include "board.h"
 #include <stdio.h>
 

@@ -1,3 +1,11 @@
+/* @(#)search.h - Search API declarations
+ *
+ * Public interface for the engine's search facilities. Declares SearchResult
+ * and the primary search functions. The implementation performs alpha-beta
+ * search with iterative deepening and returns a principal variation.
+ *
+ * Copyright (C) 2025 John
+ */
 #ifndef SEARCH_H
 #define SEARCH_H
 

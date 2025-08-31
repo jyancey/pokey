@@ -1,3 +1,11 @@
+/* @(#)board_tests.c - Board unit tests
+ *
+ * Unit tests for board initialization, piece placement, and basic board
+ * operations. These tests validate the board representation and helper
+ * functions used throughout the engine.
+ *
+ * Copyright (C) 2025 John
+ */
 #include "board.h"
 #include <stdio.h>
 #include <string.h>

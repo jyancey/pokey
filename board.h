@@ -1,3 +1,12 @@
+/* @(#)board.h - Board data structures and constants
+ *
+ * Declarations for the Board structure, Move type and core constants used
+ * across the engine. This header centralizes board dimensions, piece and
+ * castling constants, and the public API for board manipulation and
+ * evaluation.
+ *
+ * Copyright (C) 2025 John
+ */
 #ifndef BOARD_H
 #define BOARD_H
 

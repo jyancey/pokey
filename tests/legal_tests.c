@@ -1,4 +1,3 @@
-/* Legal move generation tests for castling scenarios */
 #include "board.h"
 #include "movegen.h"
 #include <stdio.h>

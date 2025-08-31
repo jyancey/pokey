@@ -1,7 +1,11 @@
-/* search.c - Implements the search algorithms for the chess engine
+/* @(#)search.c - Search and pruning algorithms
  *
- * This file contains the implementation of the alpha-beta pruning algorithm
- * using the negamax framework to find the best move in a given position.
+ * search.c implements the engine's move selection algorithms, including
+ * iterative deepening and alpha-beta/negamax search. It coordinates move
+ * generation, evaluation and time control to produce a best-move choice
+ * given a Board position.
+ *
+ * Copyright (C) 2025 John
  */
 #include "search.h"
 #include "board.h"

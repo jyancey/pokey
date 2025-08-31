@@ -1,6 +1,11 @@
-/* uci.c - UCI protocol handling and search orchestration
+/* @(#)uci.c - UCI protocol handling and I/O orchestration
  *
- * Handles UCI commands, spawns the search thread, and logs engine activity.
+ * uci.c implements the Universal Chess Interface (UCI) protocol parsing
+ * and command dispatch used to control the engine. The module handles
+ * input parsing, option management, and coordinates search execution by
+ * spawning a search thread and reporting bestmove/info lines.
+ *
+ * Copyright (C) 2025 John
  */
 #include "uci.h"
 #include "board.h"

@@ -1,3 +1,11 @@
+/* @(#)uci.h - UCI protocol API
+ *
+ * Declarations for the UCI protocol handling and logging functions. The
+ * UCI module parses commands provided via stdin, dispatches to handlers and
+ * coordinates search execution and reporting.
+ *
+ * Copyright (C) 2025 John
+ */
 #ifndef UCI_H
 #define UCI_H
 

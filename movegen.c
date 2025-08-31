@@ -1,8 +1,13 @@
-/* movegen.c
+/* @(#)movegen.c - Board-aware move generators
  *
- * Compact, board-aware move generators for the engine. Generators produce
- * pseudo-legal moves into a MoveList; callers should use
- * filter_pseudo_legal_moves to remove moves that leave the king in check.
+ * movegen.c implements compact, board-aware pseudo-legal move generators
+ * for each piece type. Generators append candidate moves into a MoveList
+ * which callers may filter to remove moves that leave the king in check.
+ * The module exposes per-piece generators (pawn_moves, knight_moves, ...)
+ * and a top-level `moves` function that returns all legal moves for a
+ * given Board instance.
+ *
+ * Copyright (C) 2025 John
  */
 
 #include "movegen.h"

@@ -1,3 +1,10 @@
+/* @(#)print_moves.c - Test helper: print moves
+ *
+ * Small utility used by test suites to pretty-print moves and move lists to
+ * stdout. Kept minimal and used only by test code.
+ *
+ * Copyright (C) 2025 John
+ */
 #include "board.h"
 #include "movegen.h"
 #include <stdio.h>
