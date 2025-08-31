@@ -181,8 +181,8 @@ void uci_loop(void) {
 
 void handle_uci(void) {
   log_message("Handling UCI command");
-  printf("id name Pokey Engine\n");
-  printf("id author YanceyPantsy\n");
+  printf("id name Pokey Chess Engine\n");
+  printf("id author John Yancey\n");
   /* Advertise options so GUIs can set them */
   printf("option name Hash type spin default %d min 1 max 1024\n", option_hash);
   printf("option name Threads type spin default %d min 1 max 32\n",
