@@ -3,29 +3,35 @@
 
 #include "board.h"
 
+/* MoveList: dynamic container for Move objects produced by generators.
+ * - moves: pointer to allocated Move array (may be NULL until first use)
+ * - count: number of valid entries in `moves`
+ * - capacity: allocated capacity of `moves`
+ */
 typedef struct {
   Move *moves;
   int count;
   int capacity;
 } MoveList;
 
-/* MoveList helpers */
+/* MoveList helpers
+ * - move_list_init: initialize an existing MoveList to an empty state.
+ * - move_list_free: free any internal storage and reset to empty.
+ * These never fail and accept NULL pointers as a no-op.
+ */
 void move_list_init(MoveList *ml);
 void move_list_free(MoveList *ml);
 
-/* Backwards-compatible wrappers (operate on the active/global board) */
-int generate_moves(MoveList *move_list);
-int generate_pawn_moves(int row, int col, MoveList *move_list);
-int generate_knight_moves(int row, int col, MoveList *move_list);
-int generate_bishop_moves(int row, int col, MoveList *move_list);
-int generate_rook_moves(int row, int col, MoveList *move_list);
-int generate_queen_moves(int row, int col, MoveList *move_list);
-int generate_king_moves(int row, int col, MoveList *move_list);
-
-/* Board-aware generation APIs (preferred). These operate on the provided
- * Board instance and do not touch globals. The shorter function names are
- * easier to read in call sites; keep the legacy global wrappers for the
- * original API. */
+/* Public, board-aware move generation APIs (preferred):
+ * All functions return 1 on success, 0 on allocation failure.
+ * Arguments:
+ *  - board: pointer to the Board instance to generate moves for (non-null)
+ *  - move_list: pointer to an initialized MoveList used to append moves
+ * The per-piece generators produce pseudo-legal moves for the piece at
+ * (row,col) owned by the side to move in `board`. Callers should call
+ * `generate_moves_board` (or `filter_pseudo_legal_moves`) to remove moves
+ * that would leave the king in check.
+ */
 int generate_moves_board(const Board *board, MoveList *move_list);
 int pawn_moves(const Board *board, int row, int col, MoveList *move_list);
 int knight_moves(const Board *board, int row, int col, MoveList *move_list);

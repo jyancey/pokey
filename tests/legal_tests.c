@@ -22,9 +22,13 @@ int run_legal_tests(void) {
 
   /* Test 1: castling allowed on both sides */
   load_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
-  if (!generate_moves(&ml)) {
-    printf("FAIL: castling test (alloc failure)\n");
-    failures++;
+  {
+    Board tmpb;
+    board_from_globals(&tmpb);
+    if (!generate_moves_board(&tmpb, &ml)) {
+      printf("FAIL: castling test (alloc failure)\n");
+      failures++;
+    }
   }
   if (has_move(&ml, 7, 4, 7, 6))
     printf("PASS: white can castle king-side (e1g1)\n");
@@ -41,9 +45,13 @@ int run_legal_tests(void) {
 
   /* Test 2: king-side square attacked -> no king-side castling */
   load_fen("r3k2r/8/8/8/8/8/5r2/R3K2R w KQkq - 0 1");
-  if (!generate_moves(&ml)) {
-    printf("FAIL: castling attacked test (alloc failure)\n");
-    failures++;
+  {
+    Board tmpb;
+    board_from_globals(&tmpb);
+    if (!generate_moves_board(&tmpb, &ml)) {
+      printf("FAIL: castling attacked test (alloc failure)\n");
+      failures++;
+    }
   }
 
   move_list_free(&ml);

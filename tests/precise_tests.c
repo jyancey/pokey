@@ -33,9 +33,13 @@ int run_precise_tests(void) {
    * d6. King positioned on d1; no rook on d-file to create a discovered check.
    */
   load_fen("4k3/8/8/3pP3/8/8/3K4 w - d6 0 1");
-  if (!generate_moves(&ml)) {
-    printf("FAIL: en-passant allowed (alloc failure)\n");
-    failures++;
+  {
+    Board tmpb;
+    board_from_globals(&tmpb);
+    if (!generate_moves_board(&tmpb, &ml)) {
+      printf("FAIL: en-passant allowed (alloc failure)\n");
+      failures++;
+    }
   }
   if (has_move(&ml, 3, 4, 2, 3))
     printf("PASS: en-passant allowed (e5xd6)\n");
@@ -48,9 +52,13 @@ int run_precise_tests(void) {
    * is non-trivial.) */
   /* Precise promotion: white pawn on a7 -> a8 promotions (Q,R,B,N) */
   load_fen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
-  if (!generate_moves(&ml)) {
-    printf("FAIL: promotion types test (alloc failure)\n");
-    failures++;
+  {
+    Board tmpb;
+    board_from_globals(&tmpb);
+    if (!generate_moves_board(&tmpb, &ml)) {
+      printf("FAIL: promotion types test (alloc failure)\n");
+      failures++;
+    }
   }
   int got_q = has_move_with_promo(&ml, 1, 0, 0, 0, QUEEN);
   int got_r = has_move_with_promo(&ml, 1, 0, 0, 0, ROOK);
@@ -67,9 +75,13 @@ int run_precise_tests(void) {
   /* Precise promotion capture: pawn on b7 (1,1) captures a8 (0,0) and promotes
    */
   load_fen("r7/1P6/8/8/8/8/8/4K3 w - - 0 1");
-  if (!generate_moves(&ml)) {
-    printf("FAIL: promotion-capture to queen (alloc failure)\n");
-    failures++;
+  {
+    Board tmpb;
+    board_from_globals(&tmpb);
+    if (!generate_moves_board(&tmpb, &ml)) {
+      printf("FAIL: promotion-capture to queen (alloc failure)\n");
+      failures++;
+    }
   }
   if (has_move_with_promo(&ml, 1, 1, 0, 0, QUEEN))
     printf("PASS: promotion-capture to queen generated\n");
@@ -81,9 +93,13 @@ int run_precise_tests(void) {
   /* Pinned rook exact move absence: rook on e2 (6,4) should not be allowed
    * to move off-file to d2 (6,3) if pinned. */
   load_fen("4r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
-  if (!generate_moves(&ml)) {
-    printf("FAIL: pinned rook test (alloc failure)\n");
-    failures++;
+  {
+    Board tmpb;
+    board_from_globals(&tmpb);
+    if (!generate_moves_board(&tmpb, &ml)) {
+      printf("FAIL: pinned rook test (alloc failure)\n");
+      failures++;
+    }
   }
 
   move_list_free(&ml);

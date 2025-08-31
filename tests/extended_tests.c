@@ -33,9 +33,14 @@ int run_extended_tests(void) {
   /* FEN: en-passant target c6 (from d7-c5? — this is a synthetic position). We
    * mainly check engine doesn't crash and correctly includes en-passant if
    * legal */
-  if (!generate_moves(&ml)) {
-    printf("FAIL: extended en-passant generation smoke test (alloc failure)\n");
-    failures++;
+  {
+    Board tmpb;
+    board_from_globals(&tmpb);
+    if (!generate_moves_board(&tmpb, &ml)) {
+      printf(
+          "FAIL: extended en-passant generation smoke test (alloc failure)\n");
+      failures++;
+    }
   }
   /* We're not asserting a specific move coordinate here; just ensure generation
    * succeeded */
@@ -51,9 +56,13 @@ int run_extended_tests(void) {
   /* FEN: white king on e1, white rook on e2, black rook on e8 — rook on e2
    * pinned vertically */
   load_fen("2k1r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
-  if (!generate_moves(&ml)) {
-    printf("FAIL: pinned-piece generation (alloc failure)\n");
-    failures++;
+  {
+    Board tmpb;
+    board_from_globals(&tmpb);
+    if (!generate_moves_board(&tmpb, &ml)) {
+      printf("FAIL: pinned-piece generation (alloc failure)\n");
+      failures++;
+    }
   }
   /* Rook on e2 at (6,4). Moving rook away vertically/horizontally should be
    * illegal if it exposes king - check that at least some moves are filtered */
@@ -69,9 +78,13 @@ int run_extended_tests(void) {
    * pawn reaches last rank */
   /* Ensure both kings exist: black king on e8, pawn on a7, white king on e1 */
   load_fen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
-  if (!generate_moves(&ml)) {
-    printf("FAIL: promotion move generated (basic) (alloc failure)\n");
-    failures++;
+  {
+    Board tmpb;
+    board_from_globals(&tmpb);
+    if (!generate_moves_board(&tmpb, &ml)) {
+      printf("FAIL: promotion move generated (basic) (alloc failure)\n");
+      failures++;
+    }
   }
   /* pawn at a7 (1,0) should have promotion moves to a8 (0,0) */
   if (has_move(&ml, 1, 0, 0, 0))
@@ -84,9 +97,13 @@ int run_extended_tests(void) {
   /* Discovered check: moving a piece reveals attack on king — ensure moves that
    * leave king in check are filtered */
   load_fen("8/5k2/8/8/8/2q5/3P4/3K4 w - - 0 1");
-  if (!generate_moves(&ml)) {
-    printf("FAIL: discovered-check smoke test (alloc failure)\n");
-    failures++;
+  {
+    Board tmpb;
+    board_from_globals(&tmpb);
+    if (!generate_moves_board(&tmpb, &ml)) {
+      printf("FAIL: discovered-check smoke test (alloc failure)\n");
+      failures++;
+    }
   }
 
   /* Simple sanity: generation succeeds */

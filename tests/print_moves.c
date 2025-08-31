@@ -26,9 +26,13 @@ void print_moves_for_fen(const char *fen) {
   MoveList ml;
   move_list_init(&ml);
   load_fen(fen);
-  if (!generate_moves(&ml)) {
-    printf("Failed to generate moves for FEN (alloc failure): %s\n", fen);
-    return;
+  {
+    Board tmpb;
+    board_from_globals(&tmpb);
+    if (!generate_moves_board(&tmpb, &ml)) {
+      printf("Failed to generate moves for FEN (alloc failure): %s\n", fen);
+      return;
+    }
   }
   printf("FEN: %s\n", fen);
   printf("Generated %d moves:\n", ml.count);
