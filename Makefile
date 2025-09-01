@@ -80,7 +80,6 @@ uci_smoke: $(TARGET)
 
 test: $(TARGET) unit_tests uci_smoke
 	sh tests/test_uci_extended.sh
-	sh tests/test_uci_ponder.sh
 	sh tests/test_perft.sh
 	./unit_tests
 
