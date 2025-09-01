@@ -77,6 +77,8 @@ unit_tests_asan: clean
 # Convenience: build+run tests
 test: $(TARGET) unit_tests
 	sh test_uci.sh
+	sh tests/test_uci_extended.sh
+	sh tests/test_perft.sh
 	./unit_tests
 
 # Simple implicit rule
