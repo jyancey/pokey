@@ -8,7 +8,7 @@ cat > /tmp/uci_perft_test <<'EOF'
 uci
 isready
 position startpos
-go depth 1
+go movetime 200
 quit
 EOF
 
