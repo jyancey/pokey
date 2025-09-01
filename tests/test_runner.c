@@ -6,7 +6,7 @@ int run_precise_tests(void);
 int run_extra_precise_tests(void);
 int run_make_unmake_tests(void);
 int run_board_tests(void);
-int run_board_copy_to_globals_test(void);
+int run_copy_into_engine_board_test(void);
 
 int main(void) {
   int failures = 0;
@@ -20,8 +20,8 @@ int main(void) {
   failures += run_extra_precise_tests();
   printf("=== Running board tests ===\n");
   failures += run_board_tests();
-  printf("=== Running board_copy_to_globals test ===\n");
-  failures += run_board_copy_to_globals_test();
+  printf("=== Running copy_into_engine_board test ===\n");
+  failures += run_copy_into_engine_board_test();
   printf("=== Running make/unmake tests ===\n");
   failures += run_make_unmake_tests();
 

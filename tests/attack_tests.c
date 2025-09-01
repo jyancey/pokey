@@ -10,7 +10,7 @@
 
 int run_attack_tests(void) {
   Board board_inst;
-  int attacked, dummy_row, dummy_col;
+  int attacked;
 
   /* Simple pawn attack: white pawn at e5 attacks d6 */
   board_from_fen(&board_inst, "8/8/3P4/8/8/8/8/8 w - - 0 1");

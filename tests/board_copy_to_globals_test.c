@@ -10,7 +10,9 @@ int run_board_copy_to_globals_test(void) {
   b.castling_rights = 0;
   b.en_passant_sq = EP_NONE;
 
-  /* Apply the Board into the canonical engine_board */
+  /* Copy the test Board into the canonical `engine_board` to validate
+   * board_copy behavior. The function name preserves historical test
+   * linkage but the implementation uses `board_copy(&engine_board, &b)`. */
   board_copy(&engine_board, &b);
 
   if (engine_board.squares[4][4] != WHITE_QUEEN) {

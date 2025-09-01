@@ -2,9 +2,9 @@
  *
  * This file implements the Board abstraction used throughout the engine.
  * It contains routines for FEN parsing and serialization, board copy and
- * mutation (make/unmake), evaluation helpers, attack detection and a set
- * of compatibility wrappers that expose legacy global board state for the
- * rest of the codebase.
+ * mutation (make/unmake), evaluation helpers, attack detection and the
+ * canonical `engine_board` instance used during the staged migration away
+ * from legacy global arrays.
  *
  * Copyright (C) 2025 John
  */
@@ -61,8 +61,9 @@ static const int king_pst[PST_SIZE] = {0};
 
 /* Initialize a Board struct to the standard chess starting position */
 void board_init(Board *brd) {
-  if (!brd)
+  if (!brd) {
     return;
+  }
   /* Standard starting FEN */
   const char *start_fen =
       "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -186,9 +187,10 @@ int board_from_fen(Board *brd, const char *fen) {
    * it as an implicit empty rank. */
   if (!(row == (BOARD_SIZE - 1) && col == BOARD_SIZE)) {
     /* If exactly one rank was omitted (row == 6 and col == 8), treat the
-     * last rank as empty and continue. */
+     * last rank as empty and continue. Historically tests sometimes omit the
+     * final empty rank; accept that case. */
     if (row == BOARD_SIZE - 2 && col == BOARD_SIZE) {
-      row = BOARD_SIZE - 1; /* implicit empty final rank */
+      /* implicit empty final rank - nothing to do */
     } else {
       /* parse error: piece placement ended prematurely */
       return 1;
@@ -196,8 +198,9 @@ int board_from_fen(Board *brd, const char *fen) {
   }
 
   /* Skip spaces */
-  while (*p && isspace((unsigned char)*p))
+  while (*p && isspace((unsigned char)*p)) {
     p++;
+  }
   if (!*p) {
     return 0; /* no more fields, accept defaults */
   }
@@ -212,8 +215,9 @@ int board_from_fen(Board *brd, const char *fen) {
   }
 
   /* Skip space */
-  if (*p == ' ')
+  if (*p == ' ') {
     p++;
+  }
 
   /* Castling rights */
   if (*p == '-') {
@@ -244,8 +248,9 @@ int board_from_fen(Board *brd, const char *fen) {
   }
 
   /* Skip space */
-  if (*p == ' ')
+  if (*p == ' ') {
     p++;
+  }
 
   /* token peek (no logging) */
 
@@ -271,20 +276,23 @@ int board_from_fen(Board *brd, const char *fen) {
   }
 
   /* Skip space */
-  if (*p == ' ')
+  if (*p == ' ') {
     p++;
+  }
 
   /* Halfmove clock */
   if (*p && isdigit((unsigned char)*p)) {
     brd->halfmove_clock = atoi(p);
     /* advance to next space */
-    while (*p && *p != ' ')
+    while (*p && *p != ' ') {
       p++;
+    }
   }
 
   /* Skip space */
-  if (*p == ' ')
+  if (*p == ' ') {
     p++;
+  }
 
   /* Fullmove number */
   if (*p && isdigit((unsigned char)*p)) {
@@ -360,7 +368,7 @@ static void do_make_move_on(Board *board_ptr, Move *move) {
    * identical for normal play while making the code robust to parsing/migration
    * issues during the staged refactor. */
   if (get_piece_type(move->piece) == PAWN) {
-    int dest_idx = (move->to_row * BOARD_SIZE + move->to_col);
+  int dest_idx = ((move->to_row * BOARD_SIZE) + move->to_col);
     int is_ep_by_flag = (dest_idx == board_ptr->en_passant_sq &&
                          move->from_col != move->to_col);
     int is_ep_by_move =
@@ -575,7 +583,7 @@ int evaluate_board(const Board *brd) {
       int piece_value = 0;
       int pst_value = 0;
       int square_index = (row * BOARD_SIZE) + col;
-      switch (get_piece_type(piece)) {
+  switch (get_piece_type(piece)) {
       case PAWN:
         piece_value = PAWN_VALUE;
         pst_value =
@@ -611,6 +619,11 @@ int evaluate_board(const Board *brd) {
         pst_value =
             king_pst[is_white_piece(piece) ? square_index
                                            : SQUARE_LAST_INDEX - square_index];
+        break;
+      default:
+        /* Unknown piece type; treat as empty to be defensive. */
+        piece_value = 0;
+        pst_value = 0;
         break;
       }
 

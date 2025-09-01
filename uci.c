@@ -98,7 +98,8 @@ static void *search_thread_func(void *arg) {
   if (!stop_search) {
     char uci_move[UCI_MOVE_MAX];
     if (best_move.from_row == -1) {
-      strcpy(uci_move, "none");
+      /* Copy safely into uci_move, ensuring null-termination */
+      snprintf(uci_move, sizeof(uci_move), "%s", "none");
     } else {
       char promo_char = '\0';
       if (best_move.promotion != 0) {
@@ -253,6 +254,11 @@ void handle_is_ready(void) {
 void handle_position(const char *command) {
   log_message("Handling position command: %s", command);
 
+  /* Temporary Board used to parse FENs and apply moves before copying into
+   * the canonical engine_board. Declared here so both startpos and FEN
+   * branches can reuse it. */
+  Board tmp;
+
   const char *moves_start = strstr(command, "moves");
   const char *startpos_pos = strstr(command, "startpos");
   const char *fen_pos = strstr(command, "fen");
@@ -260,10 +266,9 @@ void handle_position(const char *command) {
   /* Parse position command */
   if (startpos_pos) {
     /* Initialize a stack Board for the standard start position and set the
-     * engine's central Board. This avoids touching legacy globals while
+     * engine's canonical Board. This avoids touching legacy globals while
      * preserving the observable behavior for the rest of the engine via
-     * engine_board during the staged migration. */
-    Board tmp;
+     * `engine_board` during the staged migration. */
     board_init(&tmp);
     board_copy(&engine_board, &tmp);
     log_message("Initialized engine_board with start position");
@@ -278,21 +283,31 @@ void handle_position(const char *command) {
       while (len > 0 && isspace((unsigned char)fen_start[len - 1])) {
         len--;
       }
-      if (len < sizeof(fen_buffer)) {
-        strncpy(fen_buffer, fen_start, len);
-        fen_buffer[len] = '\0'; /* Ensure null termination */
-        load_fen(fen_buffer);
-        /* load_fen writes into engine_board via board_copy_to_globals() in
-         * the current implementation; record that we initialized engine_board
-         * from the FEN string. */
-        log_message("Initialized engine_board with FEN: %s", fen_buffer);
+        if (len < sizeof(fen_buffer)) {
+          /* Copy FEN into buffer safely and null-terminate */
+          if (len > 0) {
+            memcpy(fen_buffer, fen_start, len);
+          }
+          fen_buffer[len] = '\0'; /* Ensure null termination */
+        /* Parse into a Board instance and copy it into the canonical engine
+         * board. */
+        if (board_from_fen(&tmp, fen_buffer) == 0) {
+          board_copy(&engine_board, &tmp);
+          log_message("Initialized engine_board with FEN: %s", fen_buffer);
+        } else {
+          log_message("Failed to parse FEN: %s", fen_buffer);
+        }
       } else {
         log_message("FEN string too long to parse.");
       }
     } else {
       /* No "moves" part, the rest of the command is the FEN */
-      load_fen(fen_start);
-      log_message("Initialized global board state with FEN: %s", fen_start);
+      if (board_from_fen(&tmp, fen_start) == 0) {
+        board_copy(&engine_board, &tmp);
+        log_message("Initialized engine_board with FEN: %s", fen_start);
+      } else {
+        log_message("Failed to parse FEN: %s", fen_start);
+      }
     }
   }
 
@@ -306,8 +321,8 @@ void handle_position(const char *command) {
 
     /* Create a mutable copy for strtok */
     char moves_buffer[MOVES_BUF_SIZE];
-    strncpy(moves_buffer, ptr, sizeof(moves_buffer) - 1);
-    moves_buffer[sizeof(moves_buffer) - 1] = '\0';
+  /* Copy remaining moves safely into buffer and ensure null termination */
+  snprintf(moves_buffer, sizeof(moves_buffer), "%s", ptr);
 
     log_message("Parsing moves: %s", moves_buffer);
 
@@ -354,8 +369,9 @@ void handle_position(const char *command) {
         }
       }
 
-      /* Read current engine Board into a local Board and construct the move
-       * from it so we don't rely on legacy globals during migration. */
+      /* Read current canonical engine Board into a local Board and construct
+       * the move from it so we don't rely on legacy globals during migration.
+       */
       Board cur;
       board_copy(&cur, &engine_board);
 
@@ -370,9 +386,8 @@ void handle_position(const char *command) {
                    .prev_en_passant_sq = cur.en_passant_sq};
 
       /* Apply the move to a temporary Board copy and then store the updated
-       * state into engine_board. We'll keep legacy globals untouched during
-       * migration; other modules should read from engine_board when ready. */
-      Board tmp;
+       * state into `engine_board`. Other modules should read from
+       * `engine_board` as the canonical engine state during the migration. */
       board_copy(&tmp, &cur);
       board_make_move(&tmp, &move);
       board_copy(&engine_board, &tmp);
@@ -550,15 +565,22 @@ void handle_setoption(const char *command) {
     if (name_len >= sizeof(name_buf)) {
       name_len = sizeof(name_buf) - 1;
     }
-    strncpy(name_buf, name_pos + NAME_KEYWORD_LEN, name_len);
-    name_buf[name_len] = '\0';
+      /* Copy option name safely */
+      if (name_len > 0) {
+        size_t copy_len = (name_len < (sizeof(name_buf) - 1)) ? name_len : (sizeof(name_buf) - 1);
+        memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
+        name_buf[copy_len] = '\0';
+      } else {
+        name_buf[0] = '\0';
+      }
 
     /* skip value keyword and whitespace */
     const char *val_ptr = value_pos + VALUE_KEYWORD_LEN;
     while (*val_ptr && isspace((unsigned char)*val_ptr)) {
       val_ptr++;
     }
-    strncpy(value_buf, val_ptr, sizeof(value_buf) - 1);
+      /* Copy value safely */
+      snprintf(value_buf, sizeof(value_buf), "%s", val_ptr);
   } else {
     strncpy(name_buf, name_pos + NAME_KEYWORD_LEN, sizeof(name_buf) - 1);
   }

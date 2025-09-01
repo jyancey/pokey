@@ -1,4 +1,4 @@
-# Pokey — small chess engine
+# Pokey — A Poorly Krafted Chess Engine
 
 Current state (summary)
 
@@ -22,9 +22,9 @@ board_unmake_move(Board *b, Move *m);
 
 Migration notes
 
-1. Create a local `Board`: `board_from_globals(&tmp)`, or use `board_init(&tmp)` / `board_from_fen(&tmp, fen)` for a fresh position.
+1. Create a local `Board`: use `board_init(&tmp)` or `board_from_fen(&tmp, fen)` for a fresh position.
 2. Replace `make_move(&m)` with `board_make_move(&tmp, &m)` and `unmake_move(&m)` with `board_unmake_move(&tmp, &m)`.
-3. If other code still relies on globals, sync with `board_copy_to_globals(&tmp)` or prefer passing `Board *` through the call chain.
+3. If other code still relies on legacy global arrays, sync by copying into the canonical `engine_board` using `board_copy(&engine_board, &tmp)`, or prefer passing `Board *` through the call chain.
 
 Quick compile & run (from repo root)
 
@@ -82,5 +82,3 @@ Unit tests in `tests/` include:
 Developer notes (2025-08-29)
 
 The codebase was migrated to use Board-centric APIs. Top-level move generation now accepts a `const Board *` and a `MoveList *` and returns an int error code for allocation failure. Per-piece helpers were renamed to shorter names (for example: `pawn_moves`, `slider_moves`, `castling_moves`) and function parameters that reference a Board use the name `brd` to avoid shadowing the global `board` array.
-
-If you want a stricter lint pass (clang-tidy) or further README polishing, tell me and I'll run it next.
