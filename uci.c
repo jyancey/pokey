@@ -5,7 +5,7 @@
  * input parsing, option management, and coordinates search execution by
  * spawning a search thread and reporting bestmove/info lines.
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 #include "uci.h"
 #include "board.h"
@@ -18,6 +18,9 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include "uci_move.h"
+#include "uci_time.h"
+#include "uci_position.h"
 
 /* Local constants to avoid magic numbers */
 #define DEFAULT_HASH 16
@@ -76,14 +79,14 @@ static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 static int option_hash = DEFAULT_HASH;
 static int option_threads = DEFAULT_THREADS;
 /* Additional UCI options (advertised but initially no-op) */
-static int option_ponder = 0;               /* check */
-static int option_ownbook = 0;              /* check */
-static int option_multipv = 1;              /* spin */
-static int option_ucishowcurrline = 0;      /* check */
-static int option_ucishowrefutations = 0;   /* check */
-static int option_uci_limit_strength = 0;   /* check */
-static int option_uci_elo = DEFAULT_UCI_ELO;           /* spin */
-static int option_uci_analyse_mode = 0;     /* check */
+static int option_ponder = 0;                /* check */
+static int option_ownbook = 0;               /* check */
+static int option_multipv = 1;               /* spin */
+static int option_ucishowcurrline = 0;       /* check */
+static int option_ucishowrefutations = 0;    /* check */
+static int option_uci_limit_strength = 0;    /* check */
+static int option_uci_elo = DEFAULT_UCI_ELO; /* spin */
+static int option_uci_analyse_mode = 0;      /* check */
 
 /* (Constants defined above in the UCI option constants section.) */
 /* Suppress warnings about unused engine options until they are implemented. */
@@ -127,62 +130,13 @@ static void *search_thread_func(void *arg) {
 
   /* thread_board_ptr is a heap-allocated Board belonging to this thread. Pass
    * it directly. */
-  Move best_move = find_best_move(thread_board_ptr, params.depth);
+  /* TODO: pass SearchOptions here once handle_go constructs it. For now pass
+   * NULL to preserve existing behavior and keep build/test working. */
+  Move best_move = find_best_move(thread_board_ptr, params.depth, NULL);
 
   if (!stop_search) {
     char uci_move[UCI_MOVE_MAX];
-    if (best_move.from_row == -1) {
-      /* No legal move / nullmove: UCI uses "0000" */
-      int tmpn = snprintf(uci_move, sizeof(uci_move), "%s", "0000");
-        if (tmpn < 0 || tmpn >= (int)sizeof(uci_move)) {
-        /* Fallback to an explicit safe value */
-          uci_move[0] = '\0';
-      }
-    } else {
-      char promo_char = '\0';
-      if (best_move.promotion != 0) {
-        switch (best_move.promotion & PROMO_MASK) {
-        case ROOK:
-          promo_char = 'r';
-          break;
-        case BISHOP:
-          promo_char = 'b';
-          break;
-        case KNIGHT:
-          promo_char = 'n';
-          break;
-        case QUEEN:
-          promo_char = 'q';
-          break;
-        default:
-          promo_char = '\0';
-          break;
-        }
-      }
-
-      if (promo_char != '\0') {
-        int tmpn = snprintf(uci_move, sizeof(uci_move), "%c%c%c%c%c",
-                            'a' + best_move.from_col,
-                            (char)('0' + (BOARD_SIZE - best_move.from_row)),
-                            'a' + best_move.to_col,
-                            (char)('0' + (BOARD_SIZE - best_move.to_row)),
-                            promo_char);
-        if (tmpn < 0 || tmpn >= (int)sizeof(uci_move)) {
-          /* Truncate to safe empty string on error */
-          uci_move[0] = '\0';
-        }
-      } else {
-        int tmpn = snprintf(uci_move, sizeof(uci_move), "%c%c%c%c",
-                            'a' + best_move.from_col,
-                            (char)('0' + (BOARD_SIZE - best_move.from_row)),
-                            'a' + best_move.to_col,
-                            (char)('0' + (BOARD_SIZE - best_move.to_row)));
-        if (tmpn < 0 || tmpn >= (int)sizeof(uci_move)) {
-          uci_move[0] = '\0';
-        }
-      }
-    }
-
+    format_uci_move(&best_move, uci_move, sizeof(uci_move));
     log_message("Search thread best move: %s", uci_move);
     printf("bestmove %s\n", uci_move);
     fflush(stdout);
@@ -309,225 +263,30 @@ void handle_is_ready(void) {
 void handle_position(const char *command) {
   log_message("Handling position command: %s", command);
 
-  /* Temporary Board used to parse FENs and apply moves before copying into
-   * the canonical engine_board. Declared here so both startpos and FEN
-   * branches can reuse it. */
   Board tmp;
+  char moves_buf[MOVES_BUF_SIZE];
 
-  const char *moves_start = strstr(command, "moves");
-  const char *startpos_pos = strstr(command, "startpos");
-  const char *fen_pos = strstr(command, "fen");
-
-  /* Parse position command */
-  if (startpos_pos) {
-    /* Initialize a stack Board for the standard start position and set the
-     * engine's canonical Board. This avoids touching legacy globals while
-     * preserving the observable behavior for the rest of the engine via
-     * `engine_board` during the staged migration. */
-    board_init(&tmp);
+  if (uci_parse_position(command, &tmp, moves_buf, sizeof(moves_buf)) == 0) {
+    /* Copy parsed Board into canonical engine_board and apply moves if any */
     board_copy(&engine_board, &tmp);
-    log_message("Initialized engine_board with start position");
-  } else if (fen_pos) {
-    const char *fen_start = fen_pos + FEN_PREFIX_LEN; /* Skip "fen " */
-    char fen_buffer[FEN_BUF_SIZE];
-
-    if (moves_start) {
-      /* FEN is between "fen " and " moves" */
-      size_t len = moves_start - fen_start;
-      /* Trim trailing whitespace */
-      while (len > 0 && isspace((unsigned char)fen_start[len - 1])) {
-        len--;
-      }
-      if (len < sizeof(fen_buffer)) {
-        /* Copy FEN into buffer safely and null-terminate */
-        if (len > 0) {
-          memcpy(fen_buffer, fen_start, len);
-        }
-        fen_buffer[len] = '\0'; /* Ensure null termination */
-        /* Parse into a Board instance and copy it into the canonical engine
-         * board. */
-        if (board_from_fen(&tmp, fen_buffer) == 0) {
-          board_copy(&engine_board, &tmp);
-          log_message("Initialized engine_board with FEN: %s", fen_buffer);
-        } else {
-          log_message("Failed to parse FEN: %s", fen_buffer);
-        }
+    log_message("Initialized engine_board from position command");
+    if (moves_buf[0] != '\0') {
+      if (uci_apply_moves(&engine_board, moves_buf) != 0) {
+        log_message("Failed to apply moves: %s", moves_buf);
       } else {
-        log_message("FEN string too long to parse.");
-      }
-    } else {
-      /* No "moves" part, the rest of the command is the FEN */
-      if (board_from_fen(&tmp, fen_start) == 0) {
-        board_copy(&engine_board, &tmp);
-        log_message("Initialized engine_board with FEN: %s", fen_start);
-      } else {
-        log_message("Failed to parse FEN: %s", fen_start);
+        log_board_state();
       }
     }
-  }
-
-  /* Parse moves if present */
-  if (moves_start) {
-    /* Advance pointer past "moves" and any whitespace */
-    const char *ptr = moves_start + MOVES_PREFIX_LEN;
-    while (*ptr && isspace((unsigned char)*ptr)) {
-      ptr++;
-    }
-
-    /* Create a mutable copy for strtok */
-    char moves_buffer[MOVES_BUF_SIZE];
-    /* Copy remaining moves safely into buffer and ensure null termination.
-     * Use snprintf return value to detect truncation. */
-    int mvn = snprintf(moves_buffer, sizeof(moves_buffer), "%s", ptr);
-    if (mvn < 0) {
-      moves_buffer[0] = '\0';
-    } else if (mvn >= (int)sizeof(moves_buffer)) {
-      /* Truncated: ensure last byte is NUL */
-      moves_buffer[sizeof(moves_buffer) - 1] = '\0';
-    }
-
-    log_message("Parsing moves: %s", moves_buffer);
-
-    char *move_token = strtok(moves_buffer, " \t\n");
-    while (move_token != NULL) {
-      if (strlen(move_token) < 4) {
-        log_message("Skipping invalid move token: %s", move_token);
-        move_token = strtok(NULL, " \t\n");
-        continue;
-      }
-
-      /* Validate move_token characters: file 'a'-'h' and rank '1'-'8' */
-      if (!(move_token[0] >= 'a' && move_token[0] <= 'h' &&
-            move_token[2] >= 'a' && move_token[2] <= 'h' &&
-            move_token[1] >= '1' && move_token[1] <= '8' &&
-            move_token[3] >= '1' && move_token[3] <= '8')) {
-        log_message("Skipping out-of-range move token: %s", move_token);
-        move_token = strtok(NULL, " \t\n");
-        continue;
-      }
-
-      int from_col = move_token[0] - 'a';
-      int from_row = BOARD_SIZE - (move_token[1] - '0');
-      int to_col = move_token[2] - 'a';
-      int to_row = BOARD_SIZE - (move_token[3] - '0');
-
-      int promotion_piece_type = 0;
-      if (strlen(move_token) == PROMO_TOKEN_LEN) {
-        switch (tolower((unsigned char)move_token[4])) {
-        case 'q':
-          promotion_piece_type = QUEEN;
-          break;
-        case 'r':
-          promotion_piece_type = ROOK;
-          break;
-        case 'b':
-          promotion_piece_type = BISHOP;
-          break;
-        case 'n':
-          promotion_piece_type = KNIGHT;
-          break;
-        default:
-          break;
-        }
-      }
-
-      /* Read current canonical engine Board into a local Board and construct
-       * the move from it so we don't rely on legacy globals during migration.
-       */
-      Board cur;
-      board_copy(&cur, &engine_board);
-
-      Move move = {.from_row = from_row,
-                   .from_col = from_col,
-                   .to_row = to_row,
-                   .to_col = to_col,
-                   .piece = cur.squares[from_row][from_col],
-                   .captured_piece = cur.squares[to_row][to_col],
-                   .promotion = promotion_piece_type,
-                   .prev_castling_rights = cur.castling_rights,
-                   .prev_en_passant_sq = cur.en_passant_sq};
-
-      /* Apply the move to a temporary Board copy and then store the updated
-       * state into `engine_board`. Other modules should read from
-       * `engine_board` as the canonical engine state during the migration. */
-      board_copy(&tmp, &cur);
-      board_make_move(&tmp, &move);
-      board_copy(&engine_board, &tmp);
-      move_token = strtok(NULL, " \t\n");
-    }
-    log_board_state();
+  } else {
+    log_message("No position recognized in command");
   }
 }
 
 void handle_go(const char *command) {
   log_message("Handling go command: %s", command);
 
-  /* Default depth for search */
-  int depth = DEFAULT_SEARCH_DEPTH;
-
-  /* Parse depth if specified in command */
-  const char *depth_pos = strstr(command, "depth");
-  if (depth_pos) {
-    /* Extract the number after "depth" */
-    char *endptr;
-    long parsed_long =
-        strtol(depth_pos + DEPTH_KEYWORD_LEN, &endptr, DECIMAL_BASE);
-    if (parsed_long > 0 && parsed_long <= MAX_SEARCH_DEPTH) {
-      depth = (int)parsed_long;
-    }
-  }
-
-  /* Parse simple time controls: movetime, wtime, btime, movestogo.
-   * Priority: movetime (explicit) > time-per-side (wtime/btime with movestogo)
-   */
-  long time_for_move_ms = -1;
-  const char *movetime_pos = strstr(command, "movetime");
-  if (movetime_pos) {
-    char *endptr;
-    long movetime_val =
-        strtol(movetime_pos + MOVETIME_KEYWORD_LEN, &endptr, DECIMAL_BASE);
-    if (movetime_val > 0) {
-      time_for_move_ms = movetime_val;
-    }
-  } else {
-    const char *wtime_pos = strstr(command, "wtime");
-    const char *btime_pos = strstr(command, "btime");
-    const char *movestogo_pos = strstr(command, "movestogo");
-    long movestogo = DEFAULT_MOVES_TO_GO; /* fallback estimate */
-    if (movestogo_pos) {
-      char *endptr;
-      long moves_to_go_val =
-          strtol(movestogo_pos + MOVESTOGO_KEYWORD_LEN, &endptr, DECIMAL_BASE);
-      if (moves_to_go_val > 0) {
-        movestogo = moves_to_go_val;
-      }
-    }
-
-    /* Determine which time to use based on side to move; consult the
-     * engine_board (the canonical Board during migration) rather than
-     * legacy globals. */
-    if (wtime_pos || btime_pos) {
-      if (engine_board.current_player == WHITE) {
-        if (wtime_pos) {
-          char *endptr;
-          long wtime_val =
-              strtol(wtime_pos + WTIME_KEYWORD_LEN, &endptr, DECIMAL_BASE);
-          if (wtime_val > 0) {
-            time_for_move_ms = wtime_val / movestogo;
-          }
-        }
-      } else {
-        if (btime_pos) {
-          char *endptr;
-          long btime_val =
-              strtol(btime_pos + BTIME_KEYWORD_LEN, &endptr, DECIMAL_BASE);
-          if (btime_val > 0) {
-            time_for_move_ms = btime_val / movestogo;
-          }
-        }
-      }
-    }
-  }
+  int depth = uci_parse_depth(command, DEFAULT_SEARCH_DEPTH);
+  long time_for_move_ms = uci_parse_time_for_move_ms(command, &engine_board);
 
   if (search_active) {
     log_message("Search already active, ignoring 'go' request");

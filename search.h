@@ -24,8 +24,13 @@ typedef struct {
   int pv_length;
 } SearchResult;
 
+typedef struct {
+  int ponder;              /* whether pondering mode is enabled */
+  const char *searchmoves; /* NULL or space-separated UCI moves to limit search */
+} SearchOptions;
+
 SearchResult alphabeta(Board *brd, int depth, int alpha, int beta);
-Move find_best_move(Board *root_board, int depth);
+Move find_best_move(Board *root_board, int depth, const SearchOptions *opts);
 
 /* Node counter for reporting */
 extern volatile long nodes_searched;

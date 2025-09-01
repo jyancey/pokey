@@ -165,7 +165,169 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
 }
 
 /* Find the best move using advanced search */
-Move find_best_move(Board *root_board, int depth) {
+/* Helper: check if a move (in UCI notation) appears in a space-separated
+ * list of allowed moves. Returns 1 if allowed or if `searchmoves` is NULL.
+ */
+static int searchmoves_allows(const char *searchmoves, const Move *move) {
+  if (!searchmoves || searchmoves[0] == '\0') {
+    return 1;
+  }
+  /* Local buffer size for UCI move strings e.g. "e2e4" plus NUL */
+  enum { UCI_MOVE_BUFSZ = 8 };
+  char buf[UCI_MOVE_BUFSZ];
+  int num_chars = snprintf(buf, sizeof(buf), "%c%c%c%c",
+                           'a' + move->from_col,
+                           (char)('0' + (BOARD_SIZE - move->from_row)),
+                           'a' + move->to_col,
+                           (char)('0' + (BOARD_SIZE - move->to_row)));
+  if (num_chars <= 0) {
+    return 0;
+  }
+  const char *ptr = searchmoves;
+  size_t len = (size_t)num_chars;
+  while (*ptr) {
+    while (*ptr == ' ') {
+      ptr++;
+    }
+    if (*ptr == '\0') {
+      break;
+    }
+    const char *start = ptr;
+    while (*ptr && *ptr != ' ') {
+      ptr++;
+    }
+    size_t toklen = (size_t)(ptr - start);
+    if (toklen == len && strncmp(start, buf, len) == 0) {
+      return 1;
+    }
+    if (*ptr == ' ') {
+      ptr++;
+    }
+  }
+  return 0;
+}
+
+/* Collect root moves, filter them by `searchmoves` if provided, and return
+ * a MoveList owned by the caller. Returns 1 on success, 0 on failure.
+ */
+static int collect_and_filter_root_moves(Board *board, const char *searchmoves, MoveList *out_ml) {
+  move_list_init(out_ml);
+  if (!moves(board, out_ml)) {
+    return 0;
+  }
+  if (!searchmoves || searchmoves[0] == '\0') {
+    return 1;
+  }
+  int write_idx = 0;
+  for (int i = 0; i < out_ml->count; i++) {
+    if (searchmoves_allows(searchmoves, &out_ml->moves[i])) {
+      out_ml->moves[write_idx++] = out_ml->moves[i];
+    }
+  }
+  out_ml->count = write_idx;
+  return 1;
+}
+
+/* Forward declaration: evaluate_root_moves is defined later in the file.
+ * Declared here so search_at_depth can call it. */
+static void evaluate_root_moves(Board *working, MoveList *out_ml, int depth, SearchResult *res);
+
+/* Perform search at a single depth. This abstracts the root-level
+ * 'searchmoves' handling and returns a SearchResult for that depth.
+ */
+static SearchResult search_at_depth(Board *search_board, int depth_iter, const SearchOptions *opts) {
+  SearchResult res = {0};
+  if (opts && opts->searchmoves && opts->searchmoves[0] != '\0') {
+    MoveList root_ml;
+    move_list_init(&root_ml);
+    if (collect_and_filter_root_moves(search_board, opts->searchmoves, &root_ml)) {
+      evaluate_root_moves(search_board, &root_ml, depth_iter, &res);
+      move_list_free(&root_ml);
+    } else {
+      res = alphabeta(search_board, depth_iter, INT_MIN, INT_MAX);
+    }
+  } else {
+    res = alphabeta(search_board, depth_iter, INT_MIN, INT_MAX);
+  }
+  return res;
+}
+
+/* Build a space-separated PV string from a SearchResult into pvbuf. */
+static void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz) {
+  if (!res || !pvbuf || pvbufsz == 0) {
+    return;
+  }
+  size_t pvpos = 0;
+  pvbuf[0] = '\0';
+  char tmpstr[TMPSTR_SIZE];
+  for (int i = 0; i < res->pv_length; i++) {
+    Move pv_move = res->pv[i];
+    if (pv_move.from_row == -1) {
+      break;
+    }
+    int nbytes = snprintf(
+        tmpstr, sizeof(tmpstr), "%c%c%c%c", 'a' + pv_move.from_col,
+        (char)('0' + (BOARD_SIZE - pv_move.from_row)), 'a' + pv_move.to_col,
+        (char)('0' + (BOARD_SIZE - pv_move.to_row)));
+    if (nbytes <= 0) {
+      continue;
+    }
+    if (pvpos + (size_t)nbytes + 2 >= pvbufsz) {
+      break;
+    }
+    memcpy(pvbuf + pvpos, tmpstr, (size_t)nbytes);
+    pvpos += (size_t)nbytes;
+    if (i < res->pv_length - 1) {
+      pvbuf[pvpos++] = ' ';
+    }
+    pvbuf[pvpos] = '\0';
+  }
+}
+
+/* Fallback: pick first legal move at root if search failed to return a move. */
+static Move fallback_select_move(Board *search_board) {
+  Move fallback = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  MoveList ml;
+  move_list_init(&ml);
+  if (moves(search_board, &ml)) {
+    if (ml.count > 0) {
+      fallback = ml.moves[0];
+    }
+  }
+  move_list_free(&ml);
+  return fallback;
+}
+
+/* Evaluate filtered root moves (in out_ml) by performing a shallow search
+ * (calling alphabeta on each candidate) and populate `res` with the best
+ * result. Caller should have applied/undone moves on a separate working
+ * board when calling alphabeta; this function will make/unmake moves on the
+ * provided board.
+ */
+static void evaluate_root_moves(Board *working, MoveList *out_ml, int depth, SearchResult *res) {
+  int best_eval = INT_MIN;
+  Move best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  for (int ri = 0; ri < out_ml->count; ri++) {
+    board_make_move(working, &out_ml->moves[ri]);
+    SearchResult sub = alphabeta(working, depth - 1, INT_MIN, INT_MAX);
+    int eval = -sub.score;
+    board_unmake_move(working, &out_ml->moves[ri]);
+    if (eval > best_eval) {
+      best_eval = eval;
+      best_move = out_ml->moves[ri];
+      /* copy PV from sub into res (minimal) */
+      res->pv_length = 0;
+      if (best_move.from_row != -1) {
+        res->pv[0] = best_move;
+        res->pv_length = 1;
+      }
+    }
+  }
+  res->score = best_eval;
+  res->best_move = best_move;
+}
+
+Move find_best_move(Board *root_board, int depth, const SearchOptions *opts) {
   /* Iterative deepening: perform increasing depth searches so we can report
    * intermediate best moves and be responsive to stop_search. */
   /* use the file-scope stop_search and nodes_searched */
@@ -180,64 +342,26 @@ Move find_best_move(Board *root_board, int depth) {
   best.prev_en_passant_sq = root_board->en_passant_sq;
 
   for (int depth_iter = 1; depth_iter <= depth; depth_iter++) {
+    /* Delegate iterative deepening and reporting to helper to keep this
+     * function small and easier to lint. The helper will update `best` when
+     * it finds a legal move. */
     nodes_searched = 0;
-    /* Make a temporary board copy for this depth search so we can safely
-     * operate without changing the caller's Board. alphabeta expects the
-     * active board pointer to be set to the board passed in for move gen
-     * and other helpers; we will set it temporarily inside alphabeta.
-     */
     Board search_board;
     board_copy(&search_board, root_board);
-    SearchResult res = alphabeta(&search_board, depth_iter, INT_MIN, INT_MAX);
+    SearchResult res = search_at_depth(&search_board, depth_iter, opts);
     if (res.best_move.from_row != -1) {
       best = res.best_move;
     } else {
-      /* No best move returned from alphabeta. This can happen if move
-       * generation failed due to allocation. Try a safe fallback: generate
-       * moves at the root for this depth and pick the first available move
-       * so we still return a legal move when possible. */
-      MoveList fallml;
-      move_list_init(&fallml);
-      if (moves(&search_board, &fallml)) {
-        if (fallml.count > 0) {
-          best = fallml.moves[0];
-        }
+      Move fallback = fallback_select_move(&search_board);
+      if (fallback.from_row != -1) {
+        best = fallback;
       }
-      move_list_free(&fallml);
     }
-
-    /* Build PV string */
     char pvbuf[PVBUF_SIZE] = {0};
-    char tmpstr[TMPSTR_SIZE];
-    size_t pvpos = 0;
-    for (int i = 0; i < res.pv_length; i++) {
-      Move pv_move = res.pv[i];
-      if (pv_move.from_row == -1) {
-        break;
-      }
-      int nbytes = snprintf(
-          tmpstr, sizeof(tmpstr), "%c%c%c%c", 'a' + pv_move.from_col,
-          (char)('0' + (BOARD_SIZE - pv_move.from_row)), 'a' + pv_move.to_col,
-          (char)('0' + (BOARD_SIZE - pv_move.to_row)));
-      if (nbytes <= 0) {
-        continue;
-      }
-      if (pvpos + (size_t)nbytes + 2 >= PVBUF_SIZE) {
-        break;
-      }
-      memcpy(pvbuf + pvpos, tmpstr, (size_t)nbytes);
-      pvpos += (size_t)nbytes;
-      if (i < res.pv_length - 1) {
-        pvbuf[pvpos++] = ' ';
-      }
-      pvbuf[pvpos] = '\0';
-    }
-
-    /* Report info: depth, nodes, score, pv */
+    build_pv_string(&res, pvbuf, sizeof(pvbuf));
     printf("info depth %d nodes %ld score %d pv %s\n", depth_iter,
            nodes_searched, res.score, pvbuf);
     fflush(stdout);
-
     if (stop_search) {
       break;
     }
