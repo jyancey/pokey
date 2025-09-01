@@ -88,36 +88,19 @@ void board_copy(Board *dst, const Board *src) {
   dst->fullmove_number = src->fullmove_number;
 }
 
-/* Parse a FEN string into the provided Board instance.
- * Returns 0 on success, non-zero on parse error.
- */
-int board_from_fen(Board *brd, const char *fen) {
-  if (!brd || !fen) {
-    return 1;
-  }
-
-  /* Initialize board to empty/defaults */
-  for (int row_i = 0; row_i < BOARD_SIZE; row_i++) {
-    for (int col_i = 0; col_i < BOARD_SIZE; col_i++) {
-      brd->squares[row_i][col_i] = EMPTY;
-    }
-  }
-  brd->current_player = WHITE;
-  brd->castling_rights = 0;
-  brd->en_passant_sq = EP_NONE;
-  brd->halfmove_clock = 0;
-  brd->fullmove_number = 1;
-
-  const char *ptr = fen;
-  int row = 0; /* row 0 == rank 8 */
+/* Helper: parse piece placement field of FEN. Advances *ptrp to the next
+ * character after the piece-placement field. Returns 0 on success, 1 on
+ * parse error. This isolates the large placement loop from the main
+ * board_from_fen function to reduce cognitive complexity. */
+static int parse_piece_placement(const char **ptrp, Board *brd) {
+  const char *ptr = *ptrp;
+  int row = 0;
   int col = 0;
 
-  /* Piece placement: stop when we hit a space separating FEN fields */
   while (*ptr && row < BOARD_SIZE && *ptr != ' ') {
     char chc = *ptr++;
     if (chc == '/') {
       if (col != BOARD_SIZE) {
-        /* parse error */
         return 1;
       }
       row++;
@@ -132,7 +115,6 @@ int board_from_fen(Board *brd, const char *fen) {
       }
       continue;
     }
-    /* Piece character */
     int piece = EMPTY;
     switch (chc) {
     case 'P':
@@ -172,29 +154,152 @@ int board_from_fen(Board *brd, const char *fen) {
       piece = BLACK_KING;
       break;
     default:
-      /* parse error: unexpected piece char */
       return 1;
     }
     if (col >= BOARD_SIZE) {
-      /* parse error: column overflow */
       return 1;
     }
     brd->squares[row][col] = piece;
     col++;
   }
-  /* piece placement must have filled 8 ranks. Historically some test FENs
-   * omit the final (rank 1) field when it's empty; accept that by treating
-   * it as an implicit empty rank. */
+
   if (!(row == (BOARD_SIZE - 1) && col == BOARD_SIZE)) {
-    /* If exactly one rank was omitted (row == 6 and col == 8), treat the
-     * last rank as empty and continue. Historically tests sometimes omit the
-     * final empty rank; accept that case. */
     if (row == BOARD_SIZE - 2 && col == BOARD_SIZE) {
-      /* implicit empty final rank - nothing to do */
+      /* implicit empty final rank - acceptable */
     } else {
-      /* parse error: piece placement ended prematurely */
       return 1;
     }
+  }
+
+  *ptrp = ptr;
+  return 0;
+}
+
+/* Helper: parse castling rights field of FEN. Advances *ptrp past the
+ * castling field. Returns 0 on success, 1 on parse error. */
+static int parse_castling_rights(const char **ptrp, Board *brd) {
+  const char *ptr = *ptrp;
+  brd->castling_rights = 0;
+  if (*ptr == '-') {
+    ptr++;
+    *ptrp = ptr;
+    return 0;
+  }
+  while (*ptr && *ptr != ' ') {
+    switch (*ptr) {
+    case 'K':
+      brd->castling_rights |= CASTLE_WHITE_KING;
+      break;
+    case 'Q':
+      brd->castling_rights |= CASTLE_WHITE_QUEEN;
+      break;
+    case 'k':
+      brd->castling_rights |= CASTLE_BLACK_KING;
+      break;
+    case 'q':
+      brd->castling_rights |= CASTLE_BLACK_QUEEN;
+      break;
+    default:
+      return 1;
+    }
+    ptr++;
+  }
+  *ptrp = ptr;
+  return 0;
+}
+
+/* Helper: parse en-passant square from FEN. Advances *ptrp past the token.
+ * Returns 0 on success, 1 on parse error. */
+static int parse_en_passant(const char **ptrp, Board *brd) {
+  const char *ptr = *ptrp;
+  if (*ptr == '-') {
+    brd->en_passant_sq = EP_NONE;
+    ptr++;
+    *ptrp = ptr;
+    return 0;
+  }
+  if (isalpha((unsigned char)*ptr) && isdigit((unsigned char)*(ptr + 1))) {
+    char file = *ptr++;
+    char rankch = *ptr++;
+    int file_idx = tolower((unsigned char)file) - 'a';
+    int rank = rankch - '0';
+    if (file_idx < 0 || file_idx >= BOARD_SIZE || rank < 1 ||
+        rank > BOARD_SIZE) {
+      return 1;
+    }
+    int ep_row = BOARD_SIZE - rank;
+    int ep_col = file_idx;
+    brd->en_passant_sq = ep_row * BOARD_SIZE + ep_col;
+    *ptrp = ptr;
+    return 0;
+  }
+  return 1;
+}
+
+/* Helper: parse active color ('w' or 'b'). Advances *ptrp past the
+ * character. Returns 0 on success, 1 on parse error. */
+static int parse_active_color(const char **ptrp, Board *brd) {
+  const char *ptr = *ptrp;
+  if (*ptr == 'w' || *ptr == 'b') {
+    brd->current_player = (*ptr == 'w') ? WHITE : BLACK;
+    *ptrp = ptr + 1;
+    return 0;
+  }
+  return 1;
+}
+
+/* Helper: parse halfmove and fullmove counters. Advances *ptrp past any
+ * numeric tokens. This function is permissive and treats missing counters
+ * as defaults already set by caller. */
+static void parse_move_counters(const char **ptrp, Board *brd) {
+  const char *ptr = *ptrp;
+  /* Skip space if present */
+  if (*ptr == ' ') {
+    ptr++;
+  }
+  if (*ptr && isdigit((unsigned char)*ptr)) {
+    brd->halfmove_clock = atoi(ptr);
+    while (*ptr && *ptr != ' ') {
+      ptr++;
+    }
+  }
+  if (*ptr == ' ') {
+    ptr++;
+  }
+  if (*ptr && isdigit((unsigned char)*ptr)) {
+    brd->fullmove_number = atoi(ptr);
+    while (*ptr && *ptr != ' ') {
+      ptr++;
+    }
+  }
+  *ptrp = ptr;
+}
+
+/* Parse a FEN string into the provided Board instance.
+ * Returns 0 on success, non-zero on parse error.
+ */
+int board_from_fen(Board *brd, const char *fen) {
+  if (!brd || !fen) {
+    return 1;
+  }
+
+  /* Initialize board to empty/defaults */
+  for (int row_i = 0; row_i < BOARD_SIZE; row_i++) {
+    for (int col_i = 0; col_i < BOARD_SIZE; col_i++) {
+      brd->squares[row_i][col_i] = EMPTY;
+    }
+  }
+  brd->current_player = WHITE;
+  brd->castling_rights = 0;
+  brd->en_passant_sq = EP_NONE;
+  brd->halfmove_clock = 0;
+  brd->fullmove_number = 1;
+
+  const char *ptr = fen;
+
+  /* Parse piece placement using extracted helper to reduce complexity */
+  if (parse_piece_placement(&ptr, brd) != 0) {
+    return 1;
   }
 
   /* Skip spaces */
@@ -219,32 +324,9 @@ int board_from_fen(Board *brd, const char *fen) {
     ptr++;
   }
 
-  /* Castling rights */
-  if (*ptr == '-') {
-    brd->castling_rights = 0;
-    ptr++;
-  } else {
-    brd->castling_rights = 0;
-    while (*ptr && *ptr != ' ') {
-      switch (*ptr) {
-      case 'K':
-        brd->castling_rights |= CASTLE_WHITE_KING;
-        break;
-      case 'Q':
-        brd->castling_rights |= CASTLE_WHITE_QUEEN;
-        break;
-      case 'k':
-        brd->castling_rights |= CASTLE_BLACK_KING;
-        break;
-      case 'q':
-        brd->castling_rights |= CASTLE_BLACK_QUEEN;
-        break;
-      default:
-        /* parse error: unexpected castling char */
-        return 1;
-      }
-      ptr++;
-    }
+  /* Parse castling rights via helper */
+  if (parse_castling_rights(&ptr, brd) != 0) {
+    return 1;
   }
 
   /* Skip space */
@@ -331,89 +413,6 @@ void board_unmake_move(Board *brd, Move *move) {
     return;
   }
   do_unmake_move_on(brd, move);
-}
-
-/* Load a position from a FEN string */
-/* Load a position from a FEN string into the canonical engine board. */
-void load_fen(const char *fen) { board_from_fen(&engine_board, fen); }
-
-/* Make a move on the board */
-/* Forward declaration for helper extracted below */
-static void handle_en_passant_capture_on(Board *board_ptr, Move *move_ptr);
-/* Forward declaration for castling helper extracted below */
-static void handle_castling_move_on(Board *board_ptr, Move *move_ptr);
-/* Forward declaration for castling-rights update helper */
-static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr);
-
-/* Make a move on the board */
-static void do_make_move_on(Board *board_ptr, Move *move) {
-  if (!board_ptr || !move) {
-    return;
-  }
-
-  /* Save previous special state into the move so unmake can restore it */
-  move->prev_castling_rights = board_ptr->castling_rights;
-  move->prev_en_passant_sq = board_ptr->en_passant_sq;
-
-  int piece_to_move = move->piece;
-  if (move->promotion != 0) {
-    /* Handle promotion */
-    piece_to_move = move->promotion | get_piece_color(move->piece);
-  }
-
-  /* Handle en-passant capture */
-  /* En-passant: primary detection uses the board's en_passant_sq. Some
-   * callers/tests may construct Move objects directly; provide a small
-   * fallback that recognizes a diagonal pawn capture onto an empty square
-   * where the move carries a pawn as `captured_piece`. This keeps behavior
-   * identical for normal play while making the code robust to parsing/migration
-   * issues during the staged refactor. */
-  if (get_piece_type(move->piece) == PAWN) {
-    int dest_idx = ((move->to_row * BOARD_SIZE) + move->to_col);
-    int is_ep_by_flag = (dest_idx == board_ptr->en_passant_sq &&
-                         move->from_col != move->to_col);
-    int is_ep_by_move =
-        (move->from_col != move->to_col &&
-         is_valid_position(move->to_row, move->to_col) &&
-         board_ptr->squares[move->to_row][move->to_col] == EMPTY &&
-         (move->captured_piece == WHITE_PAWN ||
-          move->captured_piece == BLACK_PAWN));
-    if (is_ep_by_flag || is_ep_by_move) {
-      /* If we detected an en-passant capture by inspecting the move rather
-       * than the board's en_passant_sq (fallback for migration), record the
-       * destination as the prev_en_passant_sq so unmake logic recognizes
-       * and restores the captured pawn correctly. */
-      if (!is_ep_by_flag) {
-        move->prev_en_passant_sq = dest_idx;
-      }
-      handle_en_passant_capture_on(board_ptr, move);
-    }
-  }
-
-  /* Handle castling: move rook if king moves two squares horizontally */
-  if (get_piece_type(move->piece) == KING &&
-      abs(move->to_col - move->from_col) == 2) {
-    /* delegate to helper to keep do_make_move_on concise */
-    handle_castling_move_on(board_ptr, move);
-  }
-
-  board_ptr->squares[move->to_row][move->to_col] = piece_to_move;
-  board_ptr->squares[move->from_row][move->from_col] = EMPTY;
-
-  /* Update castling rights (king/rook moved or rook captured) */
-  handle_castling_rights_update_on(board_ptr, move);
-
-  /* Update en-passant target */
-  if (get_piece_type(move->piece) == PAWN &&
-      abs(move->to_row - move->from_row) == 2) {
-    int ep_row = (move->from_row + move->to_row) / 2;
-    board_ptr->en_passant_sq = ep_row * BOARD_SIZE + move->to_col;
-  } else {
-    board_ptr->en_passant_sq = EP_NONE;
-  }
-
-  board_ptr->current_player =
-      (board_ptr->current_player == WHITE) ? BLACK : WHITE;
 }
 
 /* Helper: perform the board mutation for an en-passant capture. Extracted
@@ -549,6 +548,68 @@ static void do_unmake_move_on(Board *board_ptr, Move *move) {
 
   board_ptr->castling_rights = move->prev_castling_rights;
   board_ptr->en_passant_sq = move->prev_en_passant_sq;
+}
+
+/* Internal helper: apply a move on a Board struct directly (no globals).
+ * This mirrors the previous implementation but uses small helpers for the
+ * sub-operations. It sets move->prev_* fields for undo and updates board
+ * state (castling rights, en-passant square, current_player).
+ */
+static void do_make_move_on(Board *board_ptr, Move *move) {
+  if (!board_ptr || !move) {
+    return;
+  }
+
+  /* Save previous state for undo */
+  move->prev_castling_rights = board_ptr->castling_rights;
+  move->prev_en_passant_sq = board_ptr->en_passant_sq;
+
+  int fr = move->from_row;
+  int fc = move->from_col;
+  int tr = move->to_row;
+  int tc = move->to_col;
+
+  /* Default captured piece is whatever sits on destination */
+  move->captured_piece = board_ptr->squares[tr][tc];
+
+  /* Handle en-passant capture: pawn moves diagonally into empty square */
+  if (get_piece_type(move->piece) == PAWN && fc != tc && move->captured_piece == EMPTY) {
+    /* captured pawn is on the from_row at the to_col */
+    move->captured_piece = board_ptr->squares[fr][tc];
+    board_ptr->squares[fr][tc] = EMPTY;
+  }
+
+  /* Move the piece off the from square */
+  board_ptr->squares[fr][fc] = EMPTY;
+
+  /* Handle promotion: if promotion field set, use it, preserving color */
+  int placed_piece = move->piece;
+  if (get_piece_type(move->piece) == PAWN && move->promotion != 0 && (tr == 0 || tr == BOARD_SIZE - 1)) {
+    /* Preserve color bits from the original pawn */
+    int color = is_white_piece(move->piece) ? WHITE : BLACK;
+    placed_piece = (move->promotion & 0x07) | color;
+  }
+
+  board_ptr->squares[tr][tc] = placed_piece;
+
+  /* If king moved two squares, perform castling rook move */
+  if (get_piece_type(move->piece) == KING && abs(tc - fc) == 2) {
+    handle_castling_move_on(board_ptr, move);
+  }
+
+  /* Update castling rights based on the move */
+  handle_castling_rights_update_on(board_ptr, move);
+
+  /* Update en-passant square: set if pawn moved two squares */
+  board_ptr->en_passant_sq = EP_NONE;
+  if (get_piece_type(move->piece) == PAWN && abs(tr - fr) == 2) {
+    int ep_row = (fr + tr) / 2;
+    int ep_col = fc;
+    board_ptr->en_passant_sq = ep_row * BOARD_SIZE + ep_col;
+  }
+
+  /* Toggle player to move */
+  board_ptr->current_player = (board_ptr->current_player == WHITE) ? BLACK : WHITE;
 }
 
 /* Legacy `board_copy_to_globals` removed. Use `board_copy(&engine_board, brd)`
@@ -726,6 +787,16 @@ void print_board(void) {
   char buf[SPRINT_BUF_SIZE];
   sprint_board(buf, sizeof(buf));
   printf("\n%s\n\n", buf);
+}
+
+/* Compatibility shim: load a FEN into the canonical engine_board. Tests and
+ * older callers use load_fen; prefer using board_from_fen on explicit Board
+ * instances in new code. */
+void load_fen(const char *fen) {
+  if (!fen) {
+    return;
+  }
+  board_from_fen(&engine_board, fen);
 }
 
 /* Helper functions for piece operations */

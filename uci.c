@@ -99,7 +99,13 @@ static void *search_thread_func(void *arg) {
     char uci_move[UCI_MOVE_MAX];
     if (best_move.from_row == -1) {
       /* Copy safely into uci_move, ensuring null-termination */
-      snprintf(uci_move, sizeof(uci_move), "%s", "none");
+      int tmpn = snprintf(uci_move, sizeof(uci_move), "%s", "none");
+      if (tmpn < 0 || tmpn >= (int)sizeof(uci_move)) {
+        /* Fallback to an explicit safe value */
+        if (sizeof(uci_move) > 0) {
+          uci_move[0] = '\0';
+        }
+      }
     } else {
       char promo_char = '\0';
       if (best_move.promotion != 0) {
@@ -123,17 +129,29 @@ static void *search_thread_func(void *arg) {
       }
 
       if (promo_char != '\0') {
-        snprintf(uci_move, sizeof(uci_move), "%c%c%c%c%c",
-                 'a' + best_move.from_col,
-                 (char)('0' + (BOARD_SIZE - best_move.from_row)),
-                 'a' + best_move.to_col,
-                 (char)('0' + (BOARD_SIZE - best_move.to_row)), promo_char);
+        int tmpn = snprintf(uci_move, sizeof(uci_move), "%c%c%c%c%c",
+                            'a' + best_move.from_col,
+                            (char)('0' + (BOARD_SIZE - best_move.from_row)),
+                            'a' + best_move.to_col,
+                            (char)('0' + (BOARD_SIZE - best_move.to_row)),
+                            promo_char);
+        if (tmpn < 0 || tmpn >= (int)sizeof(uci_move)) {
+          /* Truncate to safe empty string on error */
+          if (sizeof(uci_move) > 0) {
+            uci_move[0] = '\0';
+          }
+        }
       } else {
-        snprintf(uci_move, sizeof(uci_move), "%c%c%c%c",
-                 'a' + best_move.from_col,
-                 (char)('0' + (BOARD_SIZE - best_move.from_row)),
-                 'a' + best_move.to_col,
-                 (char)('0' + (BOARD_SIZE - best_move.to_row)));
+        int tmpn = snprintf(uci_move, sizeof(uci_move), "%c%c%c%c",
+                            'a' + best_move.from_col,
+                            (char)('0' + (BOARD_SIZE - best_move.from_row)),
+                            'a' + best_move.to_col,
+                            (char)('0' + (BOARD_SIZE - best_move.to_row)));
+        if (tmpn < 0 || tmpn >= (int)sizeof(uci_move)) {
+          if (sizeof(uci_move) > 0) {
+            uci_move[0] = '\0';
+          }
+        }
       }
     }
 
@@ -321,8 +339,15 @@ void handle_position(const char *command) {
 
     /* Create a mutable copy for strtok */
     char moves_buffer[MOVES_BUF_SIZE];
-    /* Copy remaining moves safely into buffer and ensure null termination */
-    snprintf(moves_buffer, sizeof(moves_buffer), "%s", ptr);
+    /* Copy remaining moves safely into buffer and ensure null termination.
+     * Use snprintf return value to detect truncation. */
+    int mvn = snprintf(moves_buffer, sizeof(moves_buffer), "%s", ptr);
+    if (mvn < 0) {
+      moves_buffer[0] = '\0';
+    } else if (mvn >= (int)sizeof(moves_buffer)) {
+      /* Truncated: ensure last byte is NUL */
+      moves_buffer[sizeof(moves_buffer) - 1] = '\0';
+    }
 
     log_message("Parsing moves: %s", moves_buffer);
 

@@ -21,7 +21,7 @@ volatile long nodes_searched = 0;
 extern volatile int stop_search;
 /* Local constants to avoid magic numbers in this file */
 #define PVBUF_SIZE 256
-#define TMPSTR_SIZE 16
+#define TMPSTR_SIZE 32
 /* Frequency (in nodes) for emitting a sparse progress report. */
 #define NODE_PROGRESS_REPORT_INTERVAL 10000
 
@@ -31,15 +31,19 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
   SearchResult result;
   result.depth = depth;
   result.score = INT_MIN;
-  result.best_move = (Move){-1,
-                            -1,
-                            -1,
-                            -1,
-                            EMPTY,
-                            EMPTY,
-                            0,
-                            brd->castling_rights,
-                            brd->en_passant_sq};
+  /* Defensive: avoid dereferencing brd in initializer in case a caller
+   * mistakenly passes NULL. Fill with safe defaults and set fields later
+   * when brd is known-good. */
+  result.best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+
+  if (!brd) {
+    /* Invalid input: return conservative default result */
+    result.score = 0;
+    return result;
+  }
+  /* Now that brd is valid, update any fields that depend on it */
+  result.best_move.prev_castling_rights = brd->castling_rights;
+  result.best_move.prev_en_passant_sq = brd->en_passant_sq;
 
   /* Base case: evaluate position */
   if (depth == 0) {
@@ -165,15 +169,15 @@ Move find_best_move(Board *root_board, int depth) {
   /* Iterative deepening: perform increasing depth searches so we can report
    * intermediate best moves and be responsive to stop_search. */
   /* use the file-scope stop_search and nodes_searched */
-  Move best = (Move){-1,
-                     -1,
-                     -1,
-                     -1,
-                     EMPTY,
-                     EMPTY,
-                     0,
-                     root_board->castling_rights,
-                     root_board->en_passant_sq};
+  /* Defensive: avoid dereferencing root_board in initializer. If caller
+   * passes NULL, return a default invalid move. */
+  Move best = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  if (!root_board) {
+    return best;
+  }
+  /* populate board-dependent fields */
+  best.prev_castling_rights = root_board->castling_rights;
+  best.prev_en_passant_sq = root_board->en_passant_sq;
 
   for (int depth_iter = 1; depth_iter <= depth; depth_iter++) {
     nodes_searched = 0;
