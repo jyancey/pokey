@@ -77,22 +77,18 @@ typedef struct {
   int prev_en_passant_sq;
 } Move;
 
-extern int board[BOARD_SIZE][BOARD_SIZE];
-extern int current_player;
-extern int move_count;
-extern int castling_rights;
-extern int en_passant_sq;
+extern Board engine_board;
 
 void board_init(Board *brd);
 int board_from_fen(Board *brd, const char *fen);
 void board_copy(Board *dst, const Board *src);
-void board_from_globals(Board *dst);
 void board_make_move(Board *brd, Move *move);
 void board_unmake_move(Board *brd, Move *move);
 
 void load_fen(const char *fen);
 void print_board(void);
-void board_copy_to_globals(const Board *brd);
+// Legacy global sync functions removed; use `engine_board` and
+// `board_copy()` directly.
 void sprint_board(char *buffer, size_t buffer_size);
 int evaluate_position(void);
 int evaluate_board(const Board *brd);

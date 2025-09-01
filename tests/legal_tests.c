@@ -25,7 +25,7 @@ int run_legal_tests(void) {
   load_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: castling test (alloc failure)\n");
       failures++;
@@ -48,7 +48,7 @@ int run_legal_tests(void) {
   load_fen("r3k2r/8/8/8/8/8/5r2/R3K2R w KQkq - 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: castling attacked test (alloc failure)\n");
       failures++;

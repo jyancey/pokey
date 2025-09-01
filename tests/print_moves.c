@@ -35,7 +35,7 @@ void print_moves_for_fen(const char *fen) {
   load_fen(fen);
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("Failed to build moves list for FEN (alloc failure): %s\n", fen);
       return;

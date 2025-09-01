@@ -39,7 +39,7 @@ int run_precise_tests(void) {
   load_fen("4k3/8/8/3pP3/8/8/3K4 w - d6 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: en-passant allowed (alloc failure)\n");
       failures++;
@@ -52,13 +52,11 @@ int run_precise_tests(void) {
     failures++;
   }
 
-  /* (Removed complex en-passant blocked test — crafting a correct exposing case
-   * is non-trivial.) */
   /* Precise promotion: white pawn on a7 -> a8 promotions (Q,R,B,N) */
   load_fen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: promotion types test (alloc failure)\n");
       failures++;
@@ -81,7 +79,7 @@ int run_precise_tests(void) {
   load_fen("r7/1P6/8/8/8/8/8/4K3 w - - 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: promotion-capture to queen (alloc failure)\n");
       failures++;
@@ -99,7 +97,7 @@ int run_precise_tests(void) {
   load_fen("4r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: pinned rook test (alloc failure)\n");
       failures++;

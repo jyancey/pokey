@@ -10,15 +10,20 @@ int run_board_copy_to_globals_test(void) {
   b.castling_rights = 0;
   b.en_passant_sq = EP_NONE;
 
-  board_copy_to_globals(&b);
+  /* Apply the Board into the canonical engine_board */
+  board_copy(&engine_board, &b);
 
-  if (board[4][4] != WHITE_QUEEN)
+  if (engine_board.squares[4][4] != WHITE_QUEEN) {
     return 1;
-  if (current_player != BLACK)
+  }
+  if (engine_board.current_player != BLACK) {
     return 2;
-  if (castling_rights != 0)
+  }
+  if (engine_board.castling_rights != 0) {
     return 3;
-  if (en_passant_sq != EP_NONE)
+  }
+  if (engine_board.en_passant_sq != EP_NONE) {
     return 4;
+  }
   return 0;
 }

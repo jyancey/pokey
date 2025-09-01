@@ -19,7 +19,7 @@ static int king_moves_into_attacked_square_for_fen(const char *fen) {
   load_fen(fen);
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       move_list_free(&move_list);
       return 0; /* treat alloc failure as no such king-move */
@@ -34,7 +34,7 @@ static int king_moves_into_attacked_square_for_fen(const char *fen) {
        * square is attacked by opponent */
       /* Simulate move on a temporary Board to avoid touching globals */
       Board tmp;
-      board_from_globals(&tmp);
+      board_copy(&tmp, &engine_board);
       board_make_move(&tmp, &mov);
       int attacked =
           is_square_attacked_board(&tmp, to_row, to_col, tmp.current_player);
@@ -58,7 +58,7 @@ int run_extra_precise_tests(void) {
   load_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: no own-captures test (alloc failure)\n");
       failures++;
@@ -79,7 +79,7 @@ int run_extra_precise_tests(void) {
   load_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: null-move test (alloc failure)\n");
       failures++;
@@ -104,7 +104,7 @@ int run_extra_precise_tests(void) {
   load_fen("4k3/7P/8/8/8/8/8/4K3 w - - 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: h-pawn promotions test (alloc failure)\n");
       failures++;
@@ -128,7 +128,7 @@ int run_extra_precise_tests(void) {
   load_fen("r7/1P6/8/8/8/8/8/4K3 w - - 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: promotion-capture test (alloc failure)\n");
       failures++;
@@ -154,7 +154,7 @@ int run_extra_precise_tests(void) {
   load_fen("3r4/8/8/3pP3/8/8/3K4 w - d6 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: en-passant candidate test (alloc failure)\n");
       failures++;
@@ -183,7 +183,7 @@ int run_extra_precise_tests(void) {
       "r1bqkbnr/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: scholar mate test (alloc failure)\n");
       failures++;
@@ -192,12 +192,12 @@ int run_extra_precise_tests(void) {
   int king_r;
   int king_c;
   /* Use a Board copy instead of touching board_ptr directly */
-  Board board_copy;
-  board_from_globals(&board_copy);
-  int found = find_king_position_board(&board_copy, BLACK, &king_r, &king_c);
+  Board local_board;
+  board_copy(&local_board, &engine_board);
+  int found = find_king_position_board(&local_board, BLACK, &king_r, &king_c);
   int in_check = 0;
   if (found) {
-    in_check = is_square_attacked_board(&board_copy, king_r, king_c, WHITE);
+    in_check = is_square_attacked_board(&local_board, king_r, king_c, WHITE);
   }
   if (move_list.count == 0 && in_check) {
     printf("PASS: scholar mate detected as checkmate\n");
@@ -211,18 +211,18 @@ int run_extra_precise_tests(void) {
   load_fen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
   {
     Board tmpb;
-    board_from_globals(&tmpb);
+    board_copy(&tmpb, &engine_board);
     if (!moves(&tmpb, &move_list)) {
       printf("FAIL: stalemate detection test (alloc failure)\n");
       failures++;
     }
   }
-  board_from_globals(&board_copy);
-  found = find_king_position_board(&board_copy, BLACK, &king_r, &king_c);
+  board_copy(&local_board, &engine_board);
+  found = find_king_position_board(&local_board, BLACK, &king_r, &king_c);
   int black_in_check = 0;
   if (found) {
     black_in_check =
-        is_square_attacked_board(&board_copy, king_r, king_c, WHITE);
+        is_square_attacked_board(&local_board, king_r, king_c, WHITE);
   }
   if (move_list.count == 0 && !black_in_check) {
     printf("PASS: stalemate detected\n");

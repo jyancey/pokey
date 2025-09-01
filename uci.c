@@ -226,10 +226,6 @@ void uci_loop(void) {
       handle_quit();
     } else if (strncmp(input, "print", CMD_PRINT_LEN) == 0) {
       print_board();
-    } else if (strncmp(input, "debug", CMD_DEBUG_LEN) == 0) {
-      /* Debug command - just echo it */
-      printf("debug: %s\n", input);
-      fflush(stdout);
     }
   }
 }
@@ -263,12 +259,14 @@ void handle_position(const char *command) {
 
   /* Parse position command */
   if (startpos_pos) {
-    /* Initialize a stack Board for the standard start position and copy to
-     * the global board state. Avoid heap allocation and leaking memory. */
+    /* Initialize a stack Board for the standard start position and set the
+     * engine's central Board. This avoids touching legacy globals while
+     * preserving the observable behavior for the rest of the engine via
+     * engine_board during the staged migration. */
     Board tmp;
     board_init(&tmp);
-    board_copy_to_globals(&tmp); /* sync local Board back to global state */
-    log_message("Initialized global board state with start position");
+    board_copy(&engine_board, &tmp);
+    log_message("Initialized engine_board with start position");
   } else if (fen_pos) {
     const char *fen_start = fen_pos + FEN_PREFIX_LEN; /* Skip "fen " */
     char fen_buffer[FEN_BUF_SIZE];
@@ -284,7 +282,10 @@ void handle_position(const char *command) {
         strncpy(fen_buffer, fen_start, len);
         fen_buffer[len] = '\0'; /* Ensure null termination */
         load_fen(fen_buffer);
-        log_message("Initialized global board state with FEN: %s", fen_buffer);
+        /* load_fen writes into engine_board via board_copy_to_globals() in
+         * the current implementation; record that we initialized engine_board
+         * from the FEN string. */
+        log_message("Initialized engine_board with FEN: %s", fen_buffer);
       } else {
         log_message("FEN string too long to parse.");
       }
@@ -353,9 +354,10 @@ void handle_position(const char *command) {
         }
       }
 
-      /* Read current globals into a Board and construct the move from it */
+      /* Read current engine Board into a local Board and construct the move
+       * from it so we don't rely on legacy globals during migration. */
       Board cur;
-      board_from_globals(&cur);
+      board_copy(&cur, &engine_board);
 
       Move move = {.from_row = from_row,
                    .from_col = from_col,
@@ -367,16 +369,13 @@ void handle_position(const char *command) {
                    .prev_castling_rights = cur.castling_rights,
                    .prev_en_passant_sq = cur.en_passant_sq};
 
-      /* Apply the move to a temporary Board copy and then copy the updated
-       * state back into the global arrays so the rest of the program sees
-       * the move. */
+      /* Apply the move to a temporary Board copy and then store the updated
+       * state into engine_board. We'll keep legacy globals untouched during
+       * migration; other modules should read from engine_board when ready. */
       Board tmp;
       board_copy(&tmp, &cur);
       board_make_move(&tmp, &move);
-      /* Copy the updated temporary Board back into the legacy globals using
-       * the central wrapper to avoid duplicating logic and to remain
-       * consistent with other code paths. */
-      board_copy_to_globals(&tmp);
+      board_copy(&engine_board, &tmp);
       move_token = strtok(NULL, " \t\n");
     }
     log_board_state();
@@ -427,9 +426,11 @@ void handle_go(const char *command) {
       }
     }
 
-    /* Determine which time to use based on side to move; use legacy global */
+    /* Determine which time to use based on side to move; consult the
+     * engine_board (the canonical Board during migration) rather than
+     * legacy globals. */
     if (wtime_pos || btime_pos) {
-      if (current_player == WHITE) {
+      if (engine_board.current_player == WHITE) {
         if (wtime_pos) {
           char *endptr;
           long wtime_val =
@@ -470,7 +471,9 @@ void handle_go(const char *command) {
     search_active = 0;
     return;
   }
-  board_from_globals(thread_board);
+  /* Populate the thread-local Board from engine_board (migration target)
+   * instead of legacy globals. */
+  board_copy(thread_board, &engine_board);
 
   SearchParams *params = malloc(sizeof(SearchParams));
   if (!params) {
