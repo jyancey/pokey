@@ -57,6 +57,11 @@
 #define BOARD_STR_SIZE 1024
 #define DECIMAL_BASE 10
 #define DEFAULT_MOVES_TO_GO 40
+/* UCI option constants */
+#define MULTIPV_MAX 32
+#define UCI_ELO_MIN 100
+#define UCI_ELO_MAX 3000
+#define DEFAULT_UCI_ELO 2000
 
 /* Global variable to track search status */
 static int search_active = 0;
@@ -70,11 +75,40 @@ static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 /* Engine options (example) */
 static int option_hash = DEFAULT_HASH;
 static int option_threads = DEFAULT_THREADS;
+/* Additional UCI options (advertised but initially no-op) */
+static int option_ponder = 0;               /* check */
+static int option_ownbook = 0;              /* check */
+static int option_multipv = 1;              /* spin */
+static int option_ucishowcurrline = 0;      /* check */
+static int option_ucishowrefutations = 0;   /* check */
+static int option_uci_limit_strength = 0;   /* check */
+static int option_uci_elo = DEFAULT_UCI_ELO;           /* spin */
+static int option_uci_analyse_mode = 0;     /* check */
 
+/* (Constants defined above in the UCI option constants section.) */
 /* Suppress warnings about unused engine options until they are implemented. */
 static void use_engine_options(void) {
   (void)option_hash;
   (void)option_threads;
+  (void)option_ponder;
+  (void)option_ownbook;
+  (void)option_multipv;
+  (void)option_ucishowcurrline;
+  (void)option_ucishowrefutations;
+  (void)option_uci_limit_strength;
+  (void)option_uci_elo;
+  (void)option_uci_analyse_mode;
+}
+
+/* Parse a boolean-like option value. Empty value or "true" -> 1, else 0. */
+static int parse_bool_option(const char *value) {
+  if (!value) {
+    return 0;
+  }
+  if (value[0] == '\0') {
+    return 1;
+  }
+  return (strcasecmp(value, "true") == 0) ? 1 : 0;
 }
 
 /* Structure to pass parameters into the search thread */
@@ -98,13 +132,11 @@ static void *search_thread_func(void *arg) {
   if (!stop_search) {
     char uci_move[UCI_MOVE_MAX];
     if (best_move.from_row == -1) {
-      /* Copy safely into uci_move, ensuring null-termination */
-      int tmpn = snprintf(uci_move, sizeof(uci_move), "%s", "none");
-      if (tmpn < 0 || tmpn >= (int)sizeof(uci_move)) {
+      /* No legal move / nullmove: UCI uses "0000" */
+      int tmpn = snprintf(uci_move, sizeof(uci_move), "%s", "0000");
+        if (tmpn < 0 || tmpn >= (int)sizeof(uci_move)) {
         /* Fallback to an explicit safe value */
-        if (sizeof(uci_move) > 0) {
           uci_move[0] = '\0';
-        }
       }
     } else {
       char promo_char = '\0';
@@ -137,9 +169,7 @@ static void *search_thread_func(void *arg) {
                             promo_char);
         if (tmpn < 0 || tmpn >= (int)sizeof(uci_move)) {
           /* Truncate to safe empty string on error */
-          if (sizeof(uci_move) > 0) {
-            uci_move[0] = '\0';
-          }
+          uci_move[0] = '\0';
         }
       } else {
         int tmpn = snprintf(uci_move, sizeof(uci_move), "%c%c%c%c",
@@ -148,9 +178,7 @@ static void *search_thread_func(void *arg) {
                             'a' + best_move.to_col,
                             (char)('0' + (BOARD_SIZE - best_move.to_row)));
         if (tmpn < 0 || tmpn >= (int)sizeof(uci_move)) {
-          if (sizeof(uci_move) > 0) {
-            uci_move[0] = '\0';
-          }
+          uci_move[0] = '\0';
         }
       }
     }
@@ -257,6 +285,15 @@ void handle_uci(void) {
   printf("option name Hash type spin default %d min 1 max 1024\n", option_hash);
   printf("option name Threads type spin default %d min 1 max 32\n",
          option_threads);
+  /* Advertise additional standard UCI options (implemented as no-ops for now) */
+  printf("option name Ponder type check default %s\n", option_ponder ? "true" : "false");
+  printf("option name OwnBook type check default %s\n", option_ownbook ? "true" : "false");
+  printf("option name MultiPV type spin default %d min 1 max 32\n", option_multipv);
+  printf("option name UCI_ShowCurrLine type check default %s\n", option_ucishowcurrline ? "true" : "false");
+  printf("option name UCI_ShowRefutations type check default %s\n", option_ucishowrefutations ? "true" : "false");
+  printf("option name UCI_LimitStrength type check default %s\n", option_uci_limit_strength ? "true" : "false");
+  printf("option name UCI_Elo type spin default %d min 100 max 3000\n", option_uci_elo);
+  printf("option name UCI_AnalyseMode type check default %s\n", option_uci_analyse_mode ? "true" : "false");
   printf("uciok\n");
   /* Suppress unused variable warnings until options are implemented. */
   use_engine_options();
@@ -576,7 +613,6 @@ void handle_quit(void) {
 
 void handle_setoption(const char *command) {
   log_message("handle_setoption: %s", command);
-  /* Parse commands like: setoption name Hash value 32 */
   const char *name_pos = strstr(command, "name");
   const char *value_pos = strstr(command, "value");
   if (!name_pos) {
@@ -585,41 +621,32 @@ void handle_setoption(const char *command) {
 
   char name_buf[NAME_BUF_SIZE] = {0};
   char value_buf[VALUE_BUF_SIZE] = {0};
+
   if (value_pos) {
     size_t name_len = (size_t)(value_pos - (name_pos + NAME_KEYWORD_LEN));
     if (name_len >= sizeof(name_buf)) {
       name_len = sizeof(name_buf) - 1;
     }
-    /* Copy option name safely */
     if (name_len > 0) {
-      size_t copy_len = (name_len < (sizeof(name_buf) - 1))
-                            ? name_len
-                            : (sizeof(name_buf) - 1);
+      size_t copy_len = (name_len < (sizeof(name_buf) - 1)) ? name_len
+                                                              : (sizeof(name_buf) - 1);
       memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
       name_buf[copy_len] = '\0';
-    } else {
-      name_buf[0] = '\0';
     }
-
-    /* skip value keyword and whitespace */
     const char *val_ptr = value_pos + VALUE_KEYWORD_LEN;
     while (*val_ptr && isspace((unsigned char)*val_ptr)) {
       val_ptr++;
     }
-    /* Copy value safely */
     snprintf(value_buf, sizeof(value_buf), "%s", val_ptr);
   } else {
-    /* No value part: copy name safely */
     snprintf(name_buf, sizeof(name_buf), "%s", name_pos + NAME_KEYWORD_LEN);
   }
 
   /* Trim trailing spaces */
-  for (int i = (int)strlen(name_buf) - 1;
-       i >= 0 && isspace((unsigned char)name_buf[i]); i--) {
+  for (int i = (int)strlen(name_buf) - 1; i >= 0 && isspace((unsigned char)name_buf[i]); i--) {
     name_buf[i] = '\0';
   }
-  for (int i = (int)strlen(value_buf) - 1;
-       i >= 0 && isspace((unsigned char)value_buf[i]); i--) {
+  for (int i = (int)strlen(value_buf) - 1; i >= 0 && isspace((unsigned char)value_buf[i]); i--) {
     value_buf[i] = '\0';
   }
 
@@ -629,76 +656,93 @@ void handle_setoption(const char *command) {
       option_hash = val_int;
     }
     log_message("Set option Hash=%d", option_hash);
+  } else if (strcasecmp(name_buf, "Ponder") == 0) {
+    option_ponder = parse_bool_option(value_buf);
+    log_message("Set option Ponder=%d", option_ponder);
+  } else if (strcasecmp(name_buf, "OwnBook") == 0) {
+    option_ownbook = parse_bool_option(value_buf);
+    log_message("Set option OwnBook=%d", option_ownbook);
+  } else if (strcasecmp(name_buf, "MultiPV") == 0) {
+    int val_int = atoi(value_buf);
+    if (value_buf[0] == '\0') {
+      option_multipv = 1;
+    } else if (val_int >= 1 && val_int <= MULTIPV_MAX) {
+      option_multipv = val_int;
+    }
+    log_message("Set option MultiPV=%d", option_multipv);
+  } else if (strcasecmp(name_buf, "UCI_ShowCurrLine") == 0) {
+    option_ucishowcurrline = parse_bool_option(value_buf);
+    log_message("Set option UCI_ShowCurrLine=%d", option_ucishowcurrline);
+  } else if (strcasecmp(name_buf, "UCI_ShowRefutations") == 0) {
+    option_ucishowrefutations = parse_bool_option(value_buf);
+    log_message("Set option UCI_ShowRefutations=%d", option_ucishowrefutations);
+  } else if (strcasecmp(name_buf, "UCI_LimitStrength") == 0) {
+    option_uci_limit_strength = parse_bool_option(value_buf);
+    log_message("Set option UCI_LimitStrength=%d", option_uci_limit_strength);
+  } else if (strcasecmp(name_buf, "UCI_Elo") == 0) {
+    int val_int = atoi(value_buf);
+    if (value_buf[0] == '\0') {
+      option_uci_elo = DEFAULT_UCI_ELO;
+    } else if (val_int >= UCI_ELO_MIN && val_int <= UCI_ELO_MAX) {
+      option_uci_elo = val_int;
+    }
+    log_message("Set option UCI_Elo=%d", option_uci_elo);
+  } else if (strcasecmp(name_buf, "UCI_AnalyseMode") == 0) {
+    option_uci_analyse_mode = parse_bool_option(value_buf);
+    log_message("Set option UCI_AnalyseMode=%d", option_uci_analyse_mode);
   } else if (strcasecmp(name_buf, "Threads") == 0) {
     int val_int = atoi(value_buf);
-    if (val_int > 0) {
+    if (val_int >= 1) {
       option_threads = val_int;
     }
     log_message("Set option Threads=%d", option_threads);
   } else {
-    log_message("Unknown option: %s", name_buf);
+    log_message("Unknown setoption name: %s", name_buf);
   }
 }
 
-void handle_ucinewgame(void) {
-  log_message("handle_ucinewgame called");
-  /* Reset internal caches, TT, history if implemented. */
-}
-
-/* Logging functions */
+/* Thread-safe logging helper used across the UCI module. Writes to
+ * `pokey_engine.log` when possible; falls back to stderr. Prefixes
+ * messages with a timestamp. */
 void log_message(const char *format, ...) {
-  static FILE *log_file = NULL;
-
-  /* Open log file if not already open */
   pthread_mutex_lock(&log_mutex);
-  if (log_file == NULL) {
-    log_file = fopen("pokey_engine.log", "w");
-    if (log_file == NULL) {
-      /* If we can't open log file, just print to stderr */
-      fputs("Warning: Could not open log file\n", stderr);
-      fflush(stderr);
-    }
+  static FILE *log_file = NULL;
+  if (!log_file) {
+    log_file = fopen("pokey_engine.log", "a");
+    /* If fopen fails, we'll write to stderr instead. */
   }
 
-  /* Get current time */
   time_t now = time(NULL);
-  struct tm *local_time = localtime(&now);
+  struct tm local_time;
+  localtime_r(&now, &local_time);
 
-  /* Print timestamp */
+  char timestr[TIME_STR_SIZE];
+  int timestr_len = snprintf(timestr, sizeof(timestr),
+                             "[%04d-%02d-%02d %02d:%02d:%02d] ",
+                             local_time.tm_year + 1900,
+                             local_time.tm_mon + 1,
+                             local_time.tm_mday,
+                             local_time.tm_hour,
+                             local_time.tm_min,
+                             local_time.tm_sec);
+
+  va_list args;
+  va_start(args, format);
   if (log_file) {
-    char timestr[TIME_STR_SIZE];
-    int timestr_len = snprintf(
-        timestr, sizeof(timestr), "[%04d-%02d-%02d %02d:%02d:%02d] ",
-        local_time->tm_year + 1900, local_time->tm_mon + 1, local_time->tm_mday,
-        local_time->tm_hour, local_time->tm_min, local_time->tm_sec);
     if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
       fputs(timestr, log_file);
     }
-  } else {
-    char timestr[TIME_STR_SIZE];
-    int timestr_len = snprintf(
-        timestr, sizeof(timestr), "[%04d-%02d-%02d %02d:%02d:%02d] ",
-        local_time->tm_year + 1900, local_time->tm_mon + 1, local_time->tm_mday,
-        local_time->tm_hour, local_time->tm_min, local_time->tm_sec);
-    if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
-      fputs(timestr, stderr);
-    }
-  }
-
-  /* Print formatted message */
-  va_list args;
-  va_start(args, format);
-
-  if (log_file) {
     vfprintf(log_file, format, args);
     fputc('\n', log_file);
     fflush(log_file);
   } else {
+    if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
+      fputs(timestr, stderr);
+    }
     vfprintf(stderr, format, args);
     fputc('\n', stderr);
     fflush(stderr);
   }
-
   va_end(args);
   pthread_mutex_unlock(&log_mutex);
 }
