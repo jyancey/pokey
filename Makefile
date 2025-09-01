@@ -56,7 +56,7 @@ UNIT_TEST_SRCS := \
 	tests/integration_ponder.c
 UNIT_RUNNER := tests/test_runner.c
 
-.PHONY: all clean test unit_tests unit_tests_asan lint uci_smoke
+.PHONY: all clean test unit_tests unit_tests_asan lint uci_smoke uci_ponder
 
 .all: $(TARGET)
 
@@ -80,6 +80,7 @@ uci_smoke: $(TARGET)
 
 test: $(TARGET) unit_tests uci_smoke
 	sh tests/test_uci_extended.sh
+	sh tests/test_uci_ponder.sh
 	sh tests/test_perft.sh
 	./unit_tests
 

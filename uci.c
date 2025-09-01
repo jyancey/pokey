@@ -173,8 +173,9 @@ static void *search_thread_func(void *arg) {
     params->opts.ponder = 0;
   }
 
-  Move best_move =
-      find_best_move(thread_board_ptr, params->depth, &params->opts);
+  log_message("Search thread invoking find_best_move (depth=%d)", params->depth);
+  Move best_move = find_best_move(thread_board_ptr, params->depth, &params->opts);
+  log_message("find_best_move returned in search thread");
 
   if (!stop_search) {
     char uci_move[UCI_MOVE_MAX];
@@ -588,11 +589,23 @@ void log_message(const char *format, ...) {
     vfprintf(log_file, format, args);
     fputc('\n', log_file);
     fflush(log_file);
+    /* Echo logs to stderr only when POKEY_DEBUG=1 to avoid noisy normal runs. */
+    const char *dbg = getenv("POKEY_DEBUG");
+    if (dbg && strcmp(dbg, "1") == 0) {
+      if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
+        fputs(timestr, stderr);
+      }
+      va_list args2;
+      va_copy(args2, args);
+      vfprintf(stderr, format, args2);
+      va_end(args2);
+      fputc('\n', stderr);
+    }
   } else {
     if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
       fputs(timestr, stderr);
     }
-    vfprintf(stderr, format, args);
+  vfprintf(stderr, format, args);
     fputc('\n', stderr);
     fflush(stderr);
   }

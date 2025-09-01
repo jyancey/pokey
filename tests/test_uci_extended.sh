@@ -51,7 +51,7 @@ cat > /tmp/uci_badfen_test <<'EOF'
 uci
 isready
 position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR_INVALID
-go depth 1
+go movetime 200
 quit
 EOF
 ./pokey < /tmp/uci_badfen_test | tee /tmp/uci_badfen_out.txt
