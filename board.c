@@ -20,12 +20,9 @@
 #define PST_SIZE (BOARD_SIZE * BOARD_SIZE)
 /* Named offset used when moving the rook during queen-side castling */
 #define QUEEN_SIDE_ROOK_OFFSET 5
+/* Mask to extract the piece type from a piece value (low 3 bits) */
+#define PIECE_TYPE_MASK 0x07
 
-/* Legacy global state (kept for compatibility with existing callers).
- * Prefer using Board instances via the APIs above; these globals mirror the
- * active board used by older code paths and the UCI interface.
- */
-// Legacy globals removed; use `engine_board` instead.
 /* New: central engine Board instance to migrate callers away from legacy
  * globals. This will be populated from globals during the staged migration and
  * then used directly by higher-level code before removing legacy globals.
@@ -208,72 +205,8 @@ static int parse_castling_rights(const char **ptrp, Board *brd) {
   return 0;
 }
 
-/* Helper: parse en-passant square from FEN. Advances *ptrp past the token.
- * Returns 0 on success, 1 on parse error. */
-static int parse_en_passant(const char **ptrp, Board *brd) {
-  const char *ptr = *ptrp;
-  if (*ptr == '-') {
-    brd->en_passant_sq = EP_NONE;
-    ptr++;
-    *ptrp = ptr;
-    return 0;
-  }
-  if (isalpha((unsigned char)*ptr) && isdigit((unsigned char)*(ptr + 1))) {
-    char file = *ptr++;
-    char rankch = *ptr++;
-    int file_idx = tolower((unsigned char)file) - 'a';
-    int rank = rankch - '0';
-    if (file_idx < 0 || file_idx >= BOARD_SIZE || rank < 1 ||
-        rank > BOARD_SIZE) {
-      return 1;
-    }
-    int ep_row = BOARD_SIZE - rank;
-    int ep_col = file_idx;
-    brd->en_passant_sq = ep_row * BOARD_SIZE + ep_col;
-    *ptrp = ptr;
-    return 0;
-  }
-  return 1;
-}
 
-/* Helper: parse active color ('w' or 'b'). Advances *ptrp past the
- * character. Returns 0 on success, 1 on parse error. */
-static int parse_active_color(const char **ptrp, Board *brd) {
-  const char *ptr = *ptrp;
-  if (*ptr == 'w' || *ptr == 'b') {
-    brd->current_player = (*ptr == 'w') ? WHITE : BLACK;
-    *ptrp = ptr + 1;
-    return 0;
-  }
-  return 1;
-}
 
-/* Helper: parse halfmove and fullmove counters. Advances *ptrp past any
- * numeric tokens. This function is permissive and treats missing counters
- * as defaults already set by caller. */
-static void parse_move_counters(const char **ptrp, Board *brd) {
-  const char *ptr = *ptrp;
-  /* Skip space if present */
-  if (*ptr == ' ') {
-    ptr++;
-  }
-  if (*ptr && isdigit((unsigned char)*ptr)) {
-    brd->halfmove_clock = atoi(ptr);
-    while (*ptr && *ptr != ' ') {
-      ptr++;
-    }
-  }
-  if (*ptr == ' ') {
-    ptr++;
-  }
-  if (*ptr && isdigit((unsigned char)*ptr)) {
-    brd->fullmove_number = atoi(ptr);
-    while (*ptr && *ptr != ' ') {
-      ptr++;
-    }
-  }
-  *ptrp = ptr;
-}
 
 /* Parse a FEN string into the provided Board instance.
  * Returns 0 on success, non-zero on parse error.
@@ -334,8 +267,6 @@ int board_from_fen(Board *brd, const char *fen) {
     ptr++;
   }
 
-  /* token peek (no logging) */
-
   /* En-passant target */
   if (*ptr == '-') {
     brd->en_passant_sq = EP_NONE;
@@ -387,10 +318,6 @@ int board_from_fen(Board *brd, const char *fen) {
   return 0;
 }
 
-/* Legacy compatibility wrapper removed. Use `board_copy(dst, &engine_board)`
- * where a snapshot of the current engine position is required.
- */
-
 /* Forward declarations for Board-local move helpers so callers above can
  * reference them. */
 static void do_make_move_on(Board *board_ptr, Move *move);
@@ -415,17 +342,7 @@ void board_unmake_move(Board *brd, Move *move) {
   do_unmake_move_on(brd, move);
 }
 
-/* Helper: perform the board mutation for an en-passant capture. Extracted
- * from do_make_move_on to reduce its cognitive complexity and allow focused
- * testing in the future if desired.
- */
-static void handle_en_passant_capture_on(Board *board_ptr, Move *move_ptr) {
-  if (!board_ptr || !move_ptr) {
-    return;
-  }
-  int cap_row = move_ptr->from_row;
-  board_ptr->squares[cap_row][move_ptr->to_col] = EMPTY;
-}
+
 
 /* Helper: perform the rook movement for castling. Extracted from
  * do_make_move_on to reduce cognitive complexity.
@@ -510,6 +427,7 @@ static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr) {
  * (positive for white pieces, negative for black). Keeps evaluation logic
  * extracted from the big switch in evaluate_board. */
 static int score_of_piece(const Board *brd, int piece, int square_index) {
+  (void)brd; /* brd is not used currently but kept for future expansions */
   if (piece == EMPTY) {
     return 0;
   }
@@ -612,36 +530,36 @@ static void do_make_move_on(Board *board_ptr, Move *move) {
   move->prev_castling_rights = board_ptr->castling_rights;
   move->prev_en_passant_sq = board_ptr->en_passant_sq;
 
-  int fr = move->from_row;
-  int fc = move->from_col;
-  int tr = move->to_row;
-  int tc = move->to_col;
+  int from_row = move->from_row;
+  int from_col = move->from_col;
+  int to_row = move->to_row;
+  int to_col = move->to_col;
 
   /* Default captured piece is whatever sits on destination */
-  move->captured_piece = board_ptr->squares[tr][tc];
+  move->captured_piece = board_ptr->squares[to_row][to_col];
 
   /* Handle en-passant capture: pawn moves diagonally into empty square */
-  if (get_piece_type(move->piece) == PAWN && fc != tc && move->captured_piece == EMPTY) {
+  if (get_piece_type(move->piece) == PAWN && from_col != to_col && move->captured_piece == EMPTY) {
     /* captured pawn is on the from_row at the to_col */
-    move->captured_piece = board_ptr->squares[fr][tc];
-    board_ptr->squares[fr][tc] = EMPTY;
+    move->captured_piece = board_ptr->squares[from_row][to_col];
+    board_ptr->squares[from_row][to_col] = EMPTY;
   }
 
   /* Move the piece off the from square */
-  board_ptr->squares[fr][fc] = EMPTY;
+  board_ptr->squares[from_row][from_col] = EMPTY;
 
   /* Handle promotion: if promotion field set, use it, preserving color */
   int placed_piece = move->piece;
-  if (get_piece_type(move->piece) == PAWN && move->promotion != 0 && (tr == 0 || tr == BOARD_SIZE - 1)) {
+  if (get_piece_type(move->piece) == PAWN && move->promotion != 0 && (to_row == 0 || to_row == BOARD_SIZE - 1)) {
     /* Preserve color bits from the original pawn */
     int color = is_white_piece(move->piece) ? WHITE : BLACK;
-    placed_piece = (move->promotion & 0x07) | color;
+    placed_piece = (move->promotion & PIECE_TYPE_MASK) | color;
   }
 
-  board_ptr->squares[tr][tc] = placed_piece;
+  board_ptr->squares[to_row][to_col] = placed_piece;
 
   /* If king moved two squares, perform castling rook move */
-  if (get_piece_type(move->piece) == KING && abs(tc - fc) == 2) {
+  if (get_piece_type(move->piece) == KING && abs(to_col - from_col) == 2) {
     handle_castling_move_on(board_ptr, move);
   }
 
@@ -650,24 +568,15 @@ static void do_make_move_on(Board *board_ptr, Move *move) {
 
   /* Update en-passant square: set if pawn moved two squares */
   board_ptr->en_passant_sq = EP_NONE;
-  if (get_piece_type(move->piece) == PAWN && abs(tr - fr) == 2) {
-    int ep_row = (fr + tr) / 2;
-    int ep_col = fc;
+  if (get_piece_type(move->piece) == PAWN && abs(to_row - from_row) == 2) {
+    int ep_row = (from_row + to_row) / 2;
+    int ep_col = from_col;
     board_ptr->en_passant_sq = ep_row * BOARD_SIZE + ep_col;
   }
 
   /* Toggle player to move */
   board_ptr->current_player = (board_ptr->current_player == WHITE) ? BLACK : WHITE;
 }
-
-/* Legacy `board_copy_to_globals` removed. Use `board_copy(&engine_board, brd)`
- * to make the canonical engine board reflect a Board instance. If other code
- * required the old global arrays, migrate those call sites to use
- * `engine_board` instead.
- */
-
-/* Legacy global unmake implementation removed - use the compatibility wrapper
- * above. */
 
 /* Simple evaluation function */
 int evaluate_position(void) {
