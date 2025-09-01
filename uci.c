@@ -283,12 +283,12 @@ void handle_position(const char *command) {
       while (len > 0 && isspace((unsigned char)fen_start[len - 1])) {
         len--;
       }
-        if (len < sizeof(fen_buffer)) {
-          /* Copy FEN into buffer safely and null-terminate */
-          if (len > 0) {
-            memcpy(fen_buffer, fen_start, len);
-          }
-          fen_buffer[len] = '\0'; /* Ensure null termination */
+      if (len < sizeof(fen_buffer)) {
+        /* Copy FEN into buffer safely and null-terminate */
+        if (len > 0) {
+          memcpy(fen_buffer, fen_start, len);
+        }
+        fen_buffer[len] = '\0'; /* Ensure null termination */
         /* Parse into a Board instance and copy it into the canonical engine
          * board. */
         if (board_from_fen(&tmp, fen_buffer) == 0) {
@@ -321,8 +321,8 @@ void handle_position(const char *command) {
 
     /* Create a mutable copy for strtok */
     char moves_buffer[MOVES_BUF_SIZE];
-  /* Copy remaining moves safely into buffer and ensure null termination */
-  snprintf(moves_buffer, sizeof(moves_buffer), "%s", ptr);
+    /* Copy remaining moves safely into buffer and ensure null termination */
+    snprintf(moves_buffer, sizeof(moves_buffer), "%s", ptr);
 
     log_message("Parsing moves: %s", moves_buffer);
 
@@ -565,24 +565,27 @@ void handle_setoption(const char *command) {
     if (name_len >= sizeof(name_buf)) {
       name_len = sizeof(name_buf) - 1;
     }
-      /* Copy option name safely */
-      if (name_len > 0) {
-        size_t copy_len = (name_len < (sizeof(name_buf) - 1)) ? name_len : (sizeof(name_buf) - 1);
-        memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
-        name_buf[copy_len] = '\0';
-      } else {
-        name_buf[0] = '\0';
-      }
+    /* Copy option name safely */
+    if (name_len > 0) {
+      size_t copy_len = (name_len < (sizeof(name_buf) - 1))
+                            ? name_len
+                            : (sizeof(name_buf) - 1);
+      memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
+      name_buf[copy_len] = '\0';
+    } else {
+      name_buf[0] = '\0';
+    }
 
     /* skip value keyword and whitespace */
     const char *val_ptr = value_pos + VALUE_KEYWORD_LEN;
     while (*val_ptr && isspace((unsigned char)*val_ptr)) {
       val_ptr++;
     }
-      /* Copy value safely */
-      snprintf(value_buf, sizeof(value_buf), "%s", val_ptr);
+    /* Copy value safely */
+    snprintf(value_buf, sizeof(value_buf), "%s", val_ptr);
   } else {
-    strncpy(name_buf, name_pos + NAME_KEYWORD_LEN, sizeof(name_buf) - 1);
+    /* No value part: copy name safely */
+    snprintf(name_buf, sizeof(name_buf), "%s", name_pos + NAME_KEYWORD_LEN);
   }
 
   /* Trim trailing spaces */

@@ -97,9 +97,9 @@ int board_from_fen(Board *brd, const char *fen) {
   }
 
   /* Initialize board to empty/defaults */
-  for (int r = 0; r < BOARD_SIZE; r++) {
-    for (int c = 0; c < BOARD_SIZE; c++) {
-      brd->squares[r][c] = EMPTY;
+  for (int row_i = 0; row_i < BOARD_SIZE; row_i++) {
+    for (int col_i = 0; col_i < BOARD_SIZE; col_i++) {
+      brd->squares[row_i][col_i] = EMPTY;
     }
   }
   brd->current_player = WHITE;
@@ -108,14 +108,14 @@ int board_from_fen(Board *brd, const char *fen) {
   brd->halfmove_clock = 0;
   brd->fullmove_number = 1;
 
-  const char *p = fen;
+  const char *ptr = fen;
   int row = 0; /* row 0 == rank 8 */
   int col = 0;
 
   /* Piece placement: stop when we hit a space separating FEN fields */
-  while (*p && row < BOARD_SIZE && *p != ' ') {
-    char ch = *p++;
-    if (ch == '/') {
+  while (*ptr && row < BOARD_SIZE && *ptr != ' ') {
+    char chc = *ptr++;
+    if (chc == '/') {
       if (col != BOARD_SIZE) {
         /* parse error */
         return 1;
@@ -124,8 +124,8 @@ int board_from_fen(Board *brd, const char *fen) {
       col = 0;
       continue;
     }
-    if (ch >= '1' && ch <= '8') {
-      int skip = ch - '0';
+    if (chc >= '1' && chc <= '8') {
+      int skip = chc - '0';
       col += skip;
       if (col > BOARD_SIZE) {
         return 1;
@@ -134,7 +134,7 @@ int board_from_fen(Board *brd, const char *fen) {
     }
     /* Piece character */
     int piece = EMPTY;
-    switch (ch) {
+    switch (chc) {
     case 'P':
       piece = WHITE_PAWN;
       break;
@@ -198,35 +198,35 @@ int board_from_fen(Board *brd, const char *fen) {
   }
 
   /* Skip spaces */
-  while (*p && isspace((unsigned char)*p)) {
-    p++;
+  while (*ptr && isspace((unsigned char)*ptr)) {
+    ptr++;
   }
-  if (!*p) {
+  if (!*ptr) {
     return 0; /* no more fields, accept defaults */
   }
 
   /* Active color */
-  if (*p == 'w' || *p == 'b') {
-    brd->current_player = (*p == 'w') ? WHITE : BLACK;
-    p++;
+  if (*ptr == 'w' || *ptr == 'b') {
+    brd->current_player = (*ptr == 'w') ? WHITE : BLACK;
+    ptr++;
   } else {
     /* parse error: expected active color */
     return 1;
   }
 
   /* Skip space */
-  if (*p == ' ') {
-    p++;
+  if (*ptr == ' ') {
+    ptr++;
   }
 
   /* Castling rights */
-  if (*p == '-') {
+  if (*ptr == '-') {
     brd->castling_rights = 0;
-    p++;
+    ptr++;
   } else {
     brd->castling_rights = 0;
-    while (*p && *p != ' ') {
-      switch (*p) {
+    while (*ptr && *ptr != ' ') {
+      switch (*ptr) {
       case 'K':
         brd->castling_rights |= CASTLE_WHITE_KING;
         break;
@@ -243,24 +243,25 @@ int board_from_fen(Board *brd, const char *fen) {
         /* parse error: unexpected castling char */
         return 1;
       }
-      p++;
+      ptr++;
     }
   }
 
   /* Skip space */
-  if (*p == ' ') {
-    p++;
+  if (*ptr == ' ') {
+    ptr++;
   }
 
   /* token peek (no logging) */
 
   /* En-passant target */
-  if (*p == '-') {
+  if (*ptr == '-') {
     brd->en_passant_sq = EP_NONE;
-    p++;
-  } else if (isalpha((unsigned char)*p) && isdigit((unsigned char)*(p + 1))) {
-    char file = *p++;
-    char rankch = *p++;
+    ptr++;
+  } else if (isalpha((unsigned char)*ptr) &&
+             isdigit((unsigned char)*(ptr + 1))) {
+    char file = *ptr++;
+    char rankch = *ptr++;
     int file_idx = tolower((unsigned char)file) - 'a';
     int rank = rankch - '0';
     if (file_idx < 0 || file_idx >= BOARD_SIZE || rank < 1 ||
@@ -276,27 +277,27 @@ int board_from_fen(Board *brd, const char *fen) {
   }
 
   /* Skip space */
-  if (*p == ' ') {
-    p++;
+  if (*ptr == ' ') {
+    ptr++;
   }
 
   /* Halfmove clock */
-  if (*p && isdigit((unsigned char)*p)) {
-    brd->halfmove_clock = atoi(p);
+  if (*ptr && isdigit((unsigned char)*ptr)) {
+    brd->halfmove_clock = atoi(ptr);
     /* advance to next space */
-    while (*p && *p != ' ') {
-      p++;
+    while (*ptr && *ptr != ' ') {
+      ptr++;
     }
   }
 
   /* Skip space */
-  if (*p == ' ') {
-    p++;
+  if (*ptr == ' ') {
+    ptr++;
   }
 
   /* Fullmove number */
-  if (*p && isdigit((unsigned char)*p)) {
-    brd->fullmove_number = atoi(p);
+  if (*ptr && isdigit((unsigned char)*ptr)) {
+    brd->fullmove_number = atoi(ptr);
   }
 
   /* parsed en_passant_sq set in brd->en_passant_sq */
@@ -368,7 +369,7 @@ static void do_make_move_on(Board *board_ptr, Move *move) {
    * identical for normal play while making the code robust to parsing/migration
    * issues during the staged refactor. */
   if (get_piece_type(move->piece) == PAWN) {
-  int dest_idx = ((move->to_row * BOARD_SIZE) + move->to_col);
+    int dest_idx = ((move->to_row * BOARD_SIZE) + move->to_col);
     int is_ep_by_flag = (dest_idx == board_ptr->en_passant_sq &&
                          move->from_col != move->to_col);
     int is_ep_by_move =
@@ -583,7 +584,7 @@ int evaluate_board(const Board *brd) {
       int piece_value = 0;
       int pst_value = 0;
       int square_index = (row * BOARD_SIZE) + col;
-  switch (get_piece_type(piece)) {
+      switch (get_piece_type(piece)) {
       case PAWN:
         piece_value = PAWN_VALUE;
         pst_value =
