@@ -56,9 +56,9 @@ UNIT_TEST_SRCS := \
 	tests/integration_ponder.c
 UNIT_RUNNER := tests/test_runner.c
 
-.PHONY: all clean test unit_tests unit_tests_asan lint
+.PHONY: all clean test unit_tests unit_tests_asan lint uci_smoke
 
-all: $(TARGET)
+.all: $(TARGET)
 
 # Build the main engine
 $(TARGET): $(ENGINE_OBJS)
@@ -75,8 +75,10 @@ unit_tests_asan: clean
 	$(CC) $(CFLAGS) -I. -o unit_tests_asan board.c board_eval.c board_fen.c board_move.c movegen.c search.c uci.c uci_move.c uci_time.c uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # Convenience: build+run tests
-test: $(TARGET) unit_tests
-	sh test_uci.sh
+uci_smoke: $(TARGET)
+	sh tests/test_uci.sh
+
+test: $(TARGET) unit_tests uci_smoke
 	sh tests/test_uci_extended.sh
 	sh tests/test_perft.sh
 	./unit_tests
