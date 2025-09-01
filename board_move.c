@@ -1,0 +1,182 @@
+/* board_move.c - Move application and undo logic extracted from board.c
+ *
+ * Contains castling, en-passant, promotion handling and state updates.
+ *
+ * Copyright (C) 2025 John
+ */
+#include "board_move.h"
+#include <stdlib.h>
+
+/* Named offset used when moving the rook during queen-side castling */
+#define QUEEN_SIDE_ROOK_OFFSET 5
+#define PIECE_TYPE_MASK 0x07
+
+static void handle_castling_move_on(Board *board_ptr, Move *move_ptr) {
+  if (!board_ptr || !move_ptr) {
+    return;
+  }
+  if (move_ptr->to_col > move_ptr->from_col) {
+    int rook_row = move_ptr->from_row;
+    board_ptr->squares[rook_row][BOARD_SIZE - 3] =
+        board_ptr->squares[rook_row][BOARD_SIZE - 1];
+    board_ptr->squares[rook_row][BOARD_SIZE - 1] = EMPTY;
+  } else {
+    int rook_row = move_ptr->from_row;
+    board_ptr->squares[rook_row][BOARD_SIZE - QUEEN_SIDE_ROOK_OFFSET] =
+        board_ptr->squares[rook_row][0];
+    board_ptr->squares[rook_row][0] = EMPTY;
+  }
+}
+
+static void clear_king_castling_rights(Board *board, Move *move) {
+  if ((move->piece & PIECE_TYPE_MASK) == KING) {
+    if (board->current_player == WHITE) {
+      board->castling_rights &= ~(CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN);
+    } else {
+      board->castling_rights &= ~(CASTLE_BLACK_KING | CASTLE_BLACK_QUEEN);
+    }
+  }
+}
+
+static void clear_rook_origin_castling_rights(Board *board, Move *move) {
+  if ((move->piece & PIECE_TYPE_MASK) != ROOK) {
+    return;
+  }
+  int from_row_idx = move->from_row;
+  int from_col_idx = move->from_col;
+  if (board->current_player == WHITE) {
+    if (from_row_idx == (BOARD_SIZE - 1) && from_col_idx == 0) {
+      board->castling_rights &= ~CASTLE_WHITE_QUEEN;
+    }
+    if (from_row_idx == (BOARD_SIZE - 1) && from_col_idx == (BOARD_SIZE - 1)) {
+      board->castling_rights &= ~CASTLE_WHITE_KING;
+    }
+  } else {
+    if (from_row_idx == 0 && from_col_idx == 0) {
+      board->castling_rights &= ~CASTLE_BLACK_QUEEN;
+    }
+    if (from_row_idx == 0 && from_col_idx == (BOARD_SIZE - 1)) {
+      board->castling_rights &= ~CASTLE_BLACK_KING;
+    }
+  }
+}
+
+static void clear_captured_rook_castling_rights(Board *board, Move *move) {
+  if (move->captured_piece == EMPTY || ((move->captured_piece & PIECE_TYPE_MASK) != ROOK)) {
+    return;
+  }
+  int cap_row_idx = move->to_row;
+  int cap_col_idx = move->to_col;
+  if (cap_row_idx == (BOARD_SIZE - 1) && cap_col_idx == 0) {
+    board->castling_rights &= ~CASTLE_WHITE_QUEEN;
+  }
+  if (cap_row_idx == (BOARD_SIZE - 1) && cap_col_idx == (BOARD_SIZE - 1)) {
+    board->castling_rights &= ~CASTLE_WHITE_KING;
+  }
+  if (cap_row_idx == 0 && cap_col_idx == 0) {
+    board->castling_rights &= ~CASTLE_BLACK_QUEEN;
+  }
+  if (cap_row_idx == 0 && cap_col_idx == (BOARD_SIZE - 1)) {
+    board->castling_rights &= ~CASTLE_BLACK_KING;
+  }
+}
+
+static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr) {
+  if (!board_ptr || !move_ptr) {
+    return;
+  }
+
+  clear_king_castling_rights(board_ptr, move_ptr);
+  clear_rook_origin_castling_rights(board_ptr, move_ptr);
+  clear_captured_rook_castling_rights(board_ptr, move_ptr);
+}
+
+void do_unmake_move_on(Board *board_ptr, Move *move) {
+  if (!board_ptr || !move) {
+    return;
+  }
+
+  board_ptr->current_player =
+      (board_ptr->current_player == WHITE) ? BLACK : WHITE;
+
+  board_ptr->squares[move->from_row][move->from_col] = move->piece;
+  board_ptr->squares[move->to_row][move->to_col] = move->captured_piece;
+
+  if ((move->piece & PIECE_TYPE_MASK) == PAWN && move->from_col != move->to_col &&
+      move->to_row * BOARD_SIZE + move->to_col == move->prev_en_passant_sq) {
+    board_ptr->squares[move->to_row][move->to_col] = EMPTY;
+    int captured_pawn;
+    if (move->captured_piece != EMPTY) {
+      captured_pawn = move->captured_piece;
+    } else if (board_ptr->current_player == WHITE) {
+      captured_pawn = BLACK_PAWN;
+    } else {
+      captured_pawn = WHITE_PAWN;
+    }
+    board_ptr->squares[move->from_row][move->to_col] = captured_pawn;
+  }
+
+  if ((move->piece & PIECE_TYPE_MASK) == KING &&
+      abs(move->to_col - move->from_col) == 2) {
+    if (move->to_col > move->from_col) {
+      int rook_row = move->from_row;
+      board_ptr->squares[rook_row][BOARD_SIZE - 1] =
+          board_ptr->squares[rook_row][BOARD_SIZE - 3];
+      board_ptr->squares[rook_row][BOARD_SIZE - 3] = EMPTY;
+    } else {
+      int rook_row = move->from_row;
+      board_ptr->squares[rook_row][0] =
+          board_ptr->squares[rook_row][BOARD_SIZE - 4];
+      board_ptr->squares[rook_row][BOARD_SIZE - 4] = EMPTY;
+    }
+  }
+
+  board_ptr->castling_rights = move->prev_castling_rights;
+  board_ptr->en_passant_sq = move->prev_en_passant_sq;
+}
+
+void do_make_move_on(Board *board_ptr, Move *move) {
+  if (!board_ptr || !move) {
+    return;
+  }
+
+  move->prev_castling_rights = board_ptr->castling_rights;
+  move->prev_en_passant_sq = board_ptr->en_passant_sq;
+
+  int from_row = move->from_row;
+  int from_col = move->from_col;
+  int to_row = move->to_row;
+  int to_col = move->to_col;
+
+  move->captured_piece = board_ptr->squares[to_row][to_col];
+
+  if ((move->piece & PIECE_TYPE_MASK) == PAWN && from_col != to_col && move->captured_piece == EMPTY) {
+    move->captured_piece = board_ptr->squares[from_row][to_col];
+    board_ptr->squares[from_row][to_col] = EMPTY;
+  }
+
+  board_ptr->squares[from_row][from_col] = EMPTY;
+
+  int placed_piece = move->piece;
+  if ((move->piece & PIECE_TYPE_MASK) == PAWN && move->promotion != 0 && (to_row == 0 || to_row == BOARD_SIZE - 1)) {
+    int color = (move->piece & WHITE) ? WHITE : BLACK;
+    placed_piece = (move->promotion & PIECE_TYPE_MASK) | color;
+  }
+
+  board_ptr->squares[to_row][to_col] = placed_piece;
+
+  if ((move->piece & PIECE_TYPE_MASK) == KING && abs(to_col - from_col) == 2) {
+    handle_castling_move_on(board_ptr, move);
+  }
+
+  handle_castling_rights_update_on(board_ptr, move);
+
+  board_ptr->en_passant_sq = EP_NONE;
+  if ((move->piece & PIECE_TYPE_MASK) == PAWN && abs(to_row - from_row) == 2) {
+    int ep_row = (from_row + to_row) / 2;
+    int ep_col = from_col;
+    board_ptr->en_passant_sq = ep_row * BOARD_SIZE + ep_col;
+  }
+
+  board_ptr->current_player = (board_ptr->current_player == WHITE) ? BLACK : WHITE;
+}

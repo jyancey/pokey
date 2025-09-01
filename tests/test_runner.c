@@ -7,6 +7,8 @@ int run_extra_precise_tests(void);
 int run_make_unmake_tests(void);
 int run_board_tests(void);
 int run_copy_into_engine_board_test(void);
+int run_castling_rights_tests(void);
+int run_fen_malformed_tests(void);
 
 int main(void) {
   int failures = 0;
@@ -22,6 +24,10 @@ int main(void) {
   failures += run_board_tests();
   printf("=== Running copy_into_engine_board test ===\n");
   failures += run_copy_into_engine_board_test();
+  printf("=== Running castling-rights tests ===\n");
+  failures += run_castling_rights_tests();
+  printf("=== Running FEN malformed tests ===\n");
+  failures += run_fen_malformed_tests();
   printf("=== Running make/unmake tests ===\n");
   failures += run_make_unmake_tests();
 

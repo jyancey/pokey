@@ -7,7 +7,7 @@ CFLAGS = -Wall -Wextra -Wpedantic -Wshadow -Wcast-align -Wstrict-prototypes -std
 TARGET = pokey
 LDFLAGS = -pthread
 # Source files
-SOURCES = main.c board.c movegen.c search.c uci.c
+SOURCES = main.c board.c board_eval.c board_fen.c board_move.c movegen.c search.c uci.c
 OBJECTS = $(SOURCES:.c=.o)
 
 # Build the main pokey executable
@@ -15,19 +15,19 @@ $(TARGET): $(OBJECTS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
 
 # Unit test sources (explicit list) — keep stable order and avoid test helpers
-UNIT_SOURCES = tests/legal_tests.c tests/extended_tests.c tests/precise_tests.c tests/extra_precise_tests.c tests/board_tests.c tests/make_unmake_tests.c tests/copy_into_engine_board_test.c tests/attack_tests.c
+UNIT_SOURCES = tests/legal_tests.c tests/extended_tests.c tests/precise_tests.c tests/extra_precise_tests.c tests/board_tests.c tests/make_unmake_tests.c tests/castling_rights_tests.c tests/fen_malformed_tests.c tests/copy_into_engine_board_test.c tests/attack_tests.c
 UNIT_OBJECTS = $(UNIT_SOURCES:.c=.o)
 
 unit_tests: $(SOURCES) $(UNIT_SOURCES)
 	# Build unit_tests (test runner) without main.c and uci.c to avoid duplicate main()
-	$(CC) $(CFLAGS) -I. -o unit_tests board.c movegen.c search.c tests/test_stubs.c $(UNIT_SOURCES) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -I. -o unit_tests board.c board_eval.c board_fen.c board_move.c movegen.c search.c tests/test_stubs.c $(UNIT_SOURCES) $(UNIT_RUNNER)
 
 UNIT_RUNNER = tests/test_runner.c
 
 # ASAN build for static/dynamic analysis
 unit_tests_asan: CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 unit_tests_asan: clean
-	$(CC) $(CFLAGS) -I. -o unit_tests_asan board.c movegen.c search.c tests/test_stubs.c $(UNIT_SOURCES) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -I. -o unit_tests_asan board.c board_eval.c board_fen.c board_move.c movegen.c search.c tests/test_stubs.c $(UNIT_SOURCES) $(UNIT_RUNNER)
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@

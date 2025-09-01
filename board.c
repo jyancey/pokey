@@ -13,6 +13,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "board_eval.h"
+#include "board_fen.h"
 
 /* Local helper constants */
 #define SPRINT_BUF_SIZE 1024
@@ -29,32 +31,9 @@
  */
 Board engine_board;
 
-/* Piece-Square Tables (from white's perspective) */
-static const int pawn_pst[PST_SIZE] = {
-    0,  0,  0,  0,   0,   0,  0,  0,  50, 50, 50,  50, 50, 50,  50, 50,
-    10, 10, 20, 30,  30,  20, 10, 10, 5,  5,  10,  25, 25, 10,  5,  5,
-    0,  0,  0,  20,  20,  0,  0,  0,  5,  -5, -10, 0,  0,  -10, -5, 5,
-    5,  10, 10, -20, -20, 10, 10, 5,  0,  0,  0,   0,  0,  0,   0,  0};
-
-static const int knight_pst[PST_SIZE] = {
-    -50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0,   0,   0,
-    0,   -20, -40, -30, 0,   10,  15,  15,  10,  0,   -30, -30, 5,
-    15,  20,  20,  15,  5,   -30, -30, 0,   15,  20,  20,  15,  0,
-    -30, -30, 5,   10,  15,  15,  10,  5,   -30, -40, -20, 0,   5,
-    5,   0,   -20, -40, -50, -40, -30, -30, -30, -30, -40, -50};
-
-static const int bishop_pst[PST_SIZE] = {
-    -20, -10, -10, -10, -10, -10, -10, -20, -10, 0,   0,   0,   0,
-    0,   0,   -10, -10, 0,   5,   10,  10,  5,   0,   -10, -10, 5,
-    5,   10,  10,  5,   5,   -10, -10, 0,   10,  10,  10,  10,  0,
-    -10, -10, 10,  10,  10,  10,  10,  10,  -10, -10, 5,   0,   0,
-    0,   0,   5,   -10, -20, -10, -10, -10, -10, -10, -10, -20};
-
-static const int rook_pst[PST_SIZE] = {0};
-
-static const int queen_pst[PST_SIZE] = {0};
-
-static const int king_pst[PST_SIZE] = {0};
+/* Evaluation helpers (piece-square tables and score_of_piece) moved to
+ * board_eval.c / board_eval.h to reduce board.c size and separate
+ * evaluation concerns. See board_eval.h for the public API. */
 
 /* Initialize a Board struct to the standard chess starting position */
 void board_init(Board *brd) {
@@ -85,125 +64,8 @@ void board_copy(Board *dst, const Board *src) {
   dst->fullmove_number = src->fullmove_number;
 }
 
-/* Helper: parse piece placement field of FEN. Advances *ptrp to the next
- * character after the piece-placement field. Returns 0 on success, 1 on
- * parse error. This isolates the large placement loop from the main
- * board_from_fen function to reduce cognitive complexity. */
-static int parse_piece_placement(const char **ptrp, Board *brd) {
-  const char *ptr = *ptrp;
-  int row = 0;
-  int col = 0;
-
-  while (*ptr && row < BOARD_SIZE && *ptr != ' ') {
-    char chc = *ptr++;
-    if (chc == '/') {
-      if (col != BOARD_SIZE) {
-        return 1;
-      }
-      row++;
-      col = 0;
-      continue;
-    }
-    if (chc >= '1' && chc <= '8') {
-      int skip = chc - '0';
-      col += skip;
-      if (col > BOARD_SIZE) {
-        return 1;
-      }
-      continue;
-    }
-    int piece = EMPTY;
-    switch (chc) {
-    case 'P':
-      piece = WHITE_PAWN;
-      break;
-    case 'N':
-      piece = WHITE_KNIGHT;
-      break;
-    case 'B':
-      piece = WHITE_BISHOP;
-      break;
-    case 'R':
-      piece = WHITE_ROOK;
-      break;
-    case 'Q':
-      piece = WHITE_QUEEN;
-      break;
-    case 'K':
-      piece = WHITE_KING;
-      break;
-    case 'p':
-      piece = BLACK_PAWN;
-      break;
-    case 'n':
-      piece = BLACK_KNIGHT;
-      break;
-    case 'b':
-      piece = BLACK_BISHOP;
-      break;
-    case 'r':
-      piece = BLACK_ROOK;
-      break;
-    case 'q':
-      piece = BLACK_QUEEN;
-      break;
-    case 'k':
-      piece = BLACK_KING;
-      break;
-    default:
-      return 1;
-    }
-    if (col >= BOARD_SIZE) {
-      return 1;
-    }
-    brd->squares[row][col] = piece;
-    col++;
-  }
-
-  if (!(row == (BOARD_SIZE - 1) && col == BOARD_SIZE)) {
-    if (row == BOARD_SIZE - 2 && col == BOARD_SIZE) {
-      /* implicit empty final rank - acceptable */
-    } else {
-      return 1;
-    }
-  }
-
-  *ptrp = ptr;
-  return 0;
-}
-
-/* Helper: parse castling rights field of FEN. Advances *ptrp past the
- * castling field. Returns 0 on success, 1 on parse error. */
-static int parse_castling_rights(const char **ptrp, Board *brd) {
-  const char *ptr = *ptrp;
-  brd->castling_rights = 0;
-  if (*ptr == '-') {
-    ptr++;
-    *ptrp = ptr;
-    return 0;
-  }
-  while (*ptr && *ptr != ' ') {
-    switch (*ptr) {
-    case 'K':
-      brd->castling_rights |= CASTLE_WHITE_KING;
-      break;
-    case 'Q':
-      brd->castling_rights |= CASTLE_WHITE_QUEEN;
-      break;
-    case 'k':
-      brd->castling_rights |= CASTLE_BLACK_KING;
-      break;
-    case 'q':
-      brd->castling_rights |= CASTLE_BLACK_QUEEN;
-      break;
-    default:
-      return 1;
-    }
-    ptr++;
-  }
-  *ptrp = ptr;
-  return 0;
-}
+/* FEN parsing helpers moved to board_fen.c (board_fen.h) to reduce file
+ * size and surface smaller, testable units. See board_fen_{parse_*}. */
 
 
 
@@ -231,7 +93,7 @@ int board_from_fen(Board *brd, const char *fen) {
   const char *ptr = fen;
 
   /* Parse piece placement using extracted helper to reduce complexity */
-  if (parse_piece_placement(&ptr, brd) != 0) {
+  if (board_fen_parse_piece_placement(&ptr, brd) != 0) {
     return 1;
   }
 
@@ -258,7 +120,7 @@ int board_from_fen(Board *brd, const char *fen) {
   }
 
   /* Parse castling rights via helper */
-  if (parse_castling_rights(&ptr, brd) != 0) {
+  if (board_fen_parse_castling_rights(&ptr, brd) != 0) {
     return 1;
   }
 
@@ -267,50 +129,16 @@ int board_from_fen(Board *brd, const char *fen) {
     ptr++;
   }
 
-  /* En-passant target */
-  if (*ptr == '-') {
-    brd->en_passant_sq = EP_NONE;
-    ptr++;
-  } else if (isalpha((unsigned char)*ptr) &&
-             isdigit((unsigned char)*(ptr + 1))) {
-    char file = *ptr++;
-    char rankch = *ptr++;
-    int file_idx = tolower((unsigned char)file) - 'a';
-    int rank = rankch - '0';
-    if (file_idx < 0 || file_idx >= BOARD_SIZE || rank < 1 ||
-        rank > BOARD_SIZE) {
-      return 1;
-    }
-    int ep_row = BOARD_SIZE - rank;
-    int ep_col = file_idx;
-    brd->en_passant_sq = ep_row * BOARD_SIZE + ep_col;
-  } else {
-    /* parse error: invalid en-passant token */
+  /* En-passant target + move counters: delegate to board_fen helpers */
+  if (board_fen_parse_en_passant(&ptr, brd) != 0) {
     return 1;
   }
-
-  /* Skip space */
-  if (*ptr == ' ') {
+  /* Skip spaces then parse move counters */
+  while (*ptr && isspace((unsigned char)*ptr)) {
     ptr++;
   }
-
-  /* Halfmove clock */
-  if (*ptr && isdigit((unsigned char)*ptr)) {
-    brd->halfmove_clock = atoi(ptr);
-    /* advance to next space */
-    while (*ptr && *ptr != ' ') {
-      ptr++;
-    }
-  }
-
-  /* Skip space */
-  if (*ptr == ' ') {
-    ptr++;
-  }
-
-  /* Fullmove number */
-  if (*ptr && isdigit((unsigned char)*ptr)) {
-    brd->fullmove_number = atoi(ptr);
+  if (board_fen_parse_move_counters(&ptr, brd) != 0) {
+    return 1;
   }
 
   /* parsed en_passant_sq set in brd->en_passant_sq */
@@ -318,10 +146,8 @@ int board_from_fen(Board *brd, const char *fen) {
   return 0;
 }
 
-/* Forward declarations for Board-local move helpers so callers above can
- * reference them. */
-static void do_make_move_on(Board *board_ptr, Move *move);
-static void do_unmake_move_on(Board *board_ptr, Move *move);
+/* Move application/undo implemented in board_move.c */
+#include "board_move.h"
 
 /* Apply a move to a Board instance (instance-local, thread-safe) */
 void board_make_move(Board *brd, Move *move) {
@@ -344,239 +170,10 @@ void board_unmake_move(Board *brd, Move *move) {
 
 
 
-/* Helper: perform the rook movement for castling. Extracted from
- * do_make_move_on to reduce cognitive complexity.
- */
-static void handle_castling_move_on(Board *board_ptr, Move *move_ptr) {
-  if (!board_ptr || !move_ptr) {
-    return;
-  }
-  if (move_ptr->to_col > move_ptr->from_col) {
-    int rook_row = move_ptr->from_row;
-    board_ptr->squares[rook_row][BOARD_SIZE - 3] =
-        board_ptr->squares[rook_row][BOARD_SIZE - 1];
-    board_ptr->squares[rook_row][BOARD_SIZE - 1] = EMPTY;
-  } else {
-    int rook_row = move_ptr->from_row;
-    board_ptr->squares[rook_row][BOARD_SIZE - QUEEN_SIDE_ROOK_OFFSET] =
-        board_ptr->squares[rook_row][0];
-    board_ptr->squares[rook_row][0] = EMPTY;
-  }
-}
 
-/* Helper: update castling rights when king or rook moves, or when a rook is
- * captured. Extracted to keep do_make_move_on concise and centralize the
- * logic that determines which castling bits to clear.
- */
-static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr) {
-  if (!board_ptr || !move_ptr) {
-    return;
-  }
-  /* Delegate to focused helpers to keep this function small. */
-  if (get_piece_type(move_ptr->piece) == KING) {
-    /* clear both rights for the mover */
-    if (board_ptr->current_player == WHITE) {
-      board_ptr->castling_rights &= ~(CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN);
-    } else {
-      board_ptr->castling_rights &= ~(CASTLE_BLACK_KING | CASTLE_BLACK_QUEEN);
-    }
-  }
+/* score_of_piece implemented in board_eval.c */
 
-  /* Rook moved from an initial corner -> clear corresponding right */
-  if (get_piece_type(move_ptr->piece) == ROOK) {
-    /* white initial rank */
-    if (board_ptr->current_player == WHITE) {
-      if (move_ptr->from_row == (BOARD_SIZE - 1) && move_ptr->from_col == 0) {
-        board_ptr->castling_rights &= ~CASTLE_WHITE_QUEEN;
-      }
-      if (move_ptr->from_row == (BOARD_SIZE - 1) &&
-          move_ptr->from_col == (BOARD_SIZE - 1)) {
-        board_ptr->castling_rights &= ~CASTLE_WHITE_KING;
-      }
-    } else {
-      if (move_ptr->from_row == 0 && move_ptr->from_col == 0) {
-        board_ptr->castling_rights &= ~CASTLE_BLACK_QUEEN;
-      }
-      if (move_ptr->from_row == 0 && move_ptr->from_col == (BOARD_SIZE - 1)) {
-        board_ptr->castling_rights &= ~CASTLE_BLACK_KING;
-      }
-    }
-  }
-
-  /* Rook captured on a corner square -> clear the relevant right */
-  if (move_ptr->captured_piece != EMPTY &&
-      get_piece_type(move_ptr->captured_piece) == ROOK) {
-    int captured_row = move_ptr->to_row;
-    int captured_col = move_ptr->to_col;
-    if (captured_row == (BOARD_SIZE - 1) && captured_col == 0) {
-      board_ptr->castling_rights &= ~CASTLE_WHITE_QUEEN;
-    }
-    if (captured_row == (BOARD_SIZE - 1) && captured_col == (BOARD_SIZE - 1)) {
-      board_ptr->castling_rights &= ~CASTLE_WHITE_KING;
-    }
-    if (captured_row == 0 && captured_col == 0) {
-      board_ptr->castling_rights &= ~CASTLE_BLACK_QUEEN;
-    }
-    if (captured_row == 0 && captured_col == (BOARD_SIZE - 1)) {
-      board_ptr->castling_rights &= ~CASTLE_BLACK_KING;
-    }
-  }
-}
-
-/* Compute the signed material+PST value contributed by a single piece
- * (positive for white pieces, negative for black). Keeps evaluation logic
- * extracted from the big switch in evaluate_board. */
-static int score_of_piece(const Board *brd, int piece, int square_index) {
-  (void)brd; /* brd is not used currently but kept for future expansions */
-  if (piece == EMPTY) {
-    return 0;
-  }
-  int piece_value = 0;
-  int pst_value = 0;
-  switch (get_piece_type(piece)) {
-  case PAWN:
-    piece_value = PAWN_VALUE;
-    pst_value = pawn_pst[is_white_piece(piece) ? square_index
-                                              : SQUARE_LAST_INDEX - square_index];
-    break;
-  case KNIGHT:
-    piece_value = KNIGHT_VALUE;
-    pst_value = knight_pst[is_white_piece(piece) ? square_index
-                                                : SQUARE_LAST_INDEX - square_index];
-    break;
-  case BISHOP:
-    piece_value = BISHOP_VALUE;
-    pst_value = bishop_pst[is_white_piece(piece) ? square_index
-                                                : SQUARE_LAST_INDEX - square_index];
-    break;
-  case ROOK:
-    piece_value = ROOK_VALUE;
-    pst_value = rook_pst[is_white_piece(piece) ? square_index
-                                              : SQUARE_LAST_INDEX - square_index];
-    break;
-  case QUEEN:
-    piece_value = QUEEN_VALUE;
-    pst_value = queen_pst[is_white_piece(piece) ? square_index
-                                                : SQUARE_LAST_INDEX - square_index];
-    break;
-  case KING:
-    piece_value = KING_VALUE;
-    pst_value = king_pst[is_white_piece(piece) ? square_index
-                                              : SQUARE_LAST_INDEX - square_index];
-    break;
-  default:
-    return 0;
-  }
-  int signed_val = piece_value + pst_value;
-  return is_white_piece(piece) ? signed_val : -signed_val;
-}
-
-/* Internal helper: undo move on a Board struct directly (no globals). */
-static void do_unmake_move_on(Board *board_ptr, Move *move) {
-  if (!board_ptr || !move) {
-    return;
-  }
-
-  board_ptr->current_player =
-      (board_ptr->current_player == WHITE) ? BLACK : WHITE;
-
-  board_ptr->squares[move->from_row][move->from_col] = move->piece;
-  board_ptr->squares[move->to_row][move->to_col] = move->captured_piece;
-
-  if (get_piece_type(move->piece) == PAWN && move->from_col != move->to_col &&
-      move->to_row * BOARD_SIZE + move->to_col == move->prev_en_passant_sq) {
-    board_ptr->squares[move->to_row][move->to_col] = EMPTY;
-    int captured_pawn;
-    if (move->captured_piece != EMPTY) {
-      captured_pawn = move->captured_piece;
-    } else if (board_ptr->current_player == WHITE) {
-      captured_pawn = BLACK_PAWN;
-    } else {
-      captured_pawn = WHITE_PAWN;
-    }
-    board_ptr->squares[move->from_row][move->to_col] = captured_pawn;
-  }
-
-  if (get_piece_type(move->piece) == KING &&
-      abs(move->to_col - move->from_col) == 2) {
-    if (move->to_col > move->from_col) {
-      int rook_row = move->from_row;
-      board_ptr->squares[rook_row][BOARD_SIZE - 1] =
-          board_ptr->squares[rook_row][BOARD_SIZE - 3];
-      board_ptr->squares[rook_row][BOARD_SIZE - 3] = EMPTY;
-    } else {
-      int rook_row = move->from_row;
-      board_ptr->squares[rook_row][0] =
-          board_ptr->squares[rook_row][BOARD_SIZE - 4];
-      board_ptr->squares[rook_row][BOARD_SIZE - 4] = EMPTY;
-    }
-  }
-
-  board_ptr->castling_rights = move->prev_castling_rights;
-  board_ptr->en_passant_sq = move->prev_en_passant_sq;
-}
-
-/* Internal helper: apply a move on a Board struct directly (no globals).
- * This mirrors the previous implementation but uses small helpers for the
- * sub-operations. It sets move->prev_* fields for undo and updates board
- * state (castling rights, en-passant square, current_player).
- */
-static void do_make_move_on(Board *board_ptr, Move *move) {
-  if (!board_ptr || !move) {
-    return;
-  }
-
-  /* Save previous state for undo */
-  move->prev_castling_rights = board_ptr->castling_rights;
-  move->prev_en_passant_sq = board_ptr->en_passant_sq;
-
-  int from_row = move->from_row;
-  int from_col = move->from_col;
-  int to_row = move->to_row;
-  int to_col = move->to_col;
-
-  /* Default captured piece is whatever sits on destination */
-  move->captured_piece = board_ptr->squares[to_row][to_col];
-
-  /* Handle en-passant capture: pawn moves diagonally into empty square */
-  if (get_piece_type(move->piece) == PAWN && from_col != to_col && move->captured_piece == EMPTY) {
-    /* captured pawn is on the from_row at the to_col */
-    move->captured_piece = board_ptr->squares[from_row][to_col];
-    board_ptr->squares[from_row][to_col] = EMPTY;
-  }
-
-  /* Move the piece off the from square */
-  board_ptr->squares[from_row][from_col] = EMPTY;
-
-  /* Handle promotion: if promotion field set, use it, preserving color */
-  int placed_piece = move->piece;
-  if (get_piece_type(move->piece) == PAWN && move->promotion != 0 && (to_row == 0 || to_row == BOARD_SIZE - 1)) {
-    /* Preserve color bits from the original pawn */
-    int color = is_white_piece(move->piece) ? WHITE : BLACK;
-    placed_piece = (move->promotion & PIECE_TYPE_MASK) | color;
-  }
-
-  board_ptr->squares[to_row][to_col] = placed_piece;
-
-  /* If king moved two squares, perform castling rook move */
-  if (get_piece_type(move->piece) == KING && abs(to_col - from_col) == 2) {
-    handle_castling_move_on(board_ptr, move);
-  }
-
-  /* Update castling rights based on the move */
-  handle_castling_rights_update_on(board_ptr, move);
-
-  /* Update en-passant square: set if pawn moved two squares */
-  board_ptr->en_passant_sq = EP_NONE;
-  if (get_piece_type(move->piece) == PAWN && abs(to_row - from_row) == 2) {
-    int ep_row = (from_row + to_row) / 2;
-    int ep_col = from_col;
-    board_ptr->en_passant_sq = ep_row * BOARD_SIZE + ep_col;
-  }
-
-  /* Toggle player to move */
-  board_ptr->current_player = (board_ptr->current_player == WHITE) ? BLACK : WHITE;
-}
+/* Move helpers implemented in board_move.c */
 
 /* Simple evaluation function */
 int evaluate_position(void) {
