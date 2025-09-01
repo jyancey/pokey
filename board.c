@@ -455,9 +455,9 @@ static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr) {
   if (!board_ptr || !move_ptr) {
     return;
   }
-
-  /* King moved: clear both castling rights for the current player */
+  /* Delegate to focused helpers to keep this function small. */
   if (get_piece_type(move_ptr->piece) == KING) {
+    /* clear both rights for the mover */
     if (board_ptr->current_player == WHITE) {
       board_ptr->castling_rights &= ~(CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN);
     } else {
@@ -465,8 +465,9 @@ static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr) {
     }
   }
 
-  /* Rook moved from an initial corner: clear the corresponding side */
+  /* Rook moved from an initial corner -> clear corresponding right */
   if (get_piece_type(move_ptr->piece) == ROOK) {
+    /* white initial rank */
     if (board_ptr->current_player == WHITE) {
       if (move_ptr->from_row == (BOARD_SIZE - 1) && move_ptr->from_col == 0) {
         board_ptr->castling_rights &= ~CASTLE_WHITE_QUEEN;
@@ -485,24 +486,71 @@ static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr) {
     }
   }
 
-  /* If a rook was captured on a corner square, clear the relevant right */
+  /* Rook captured on a corner square -> clear the relevant right */
   if (move_ptr->captured_piece != EMPTY &&
       get_piece_type(move_ptr->captured_piece) == ROOK) {
-    int cap_r = move_ptr->to_row;
-    int cap_c = move_ptr->to_col;
-    if (cap_r == (BOARD_SIZE - 1) && cap_c == 0) {
+    int captured_row = move_ptr->to_row;
+    int captured_col = move_ptr->to_col;
+    if (captured_row == (BOARD_SIZE - 1) && captured_col == 0) {
       board_ptr->castling_rights &= ~CASTLE_WHITE_QUEEN;
     }
-    if (cap_r == (BOARD_SIZE - 1) && cap_c == (BOARD_SIZE - 1)) {
+    if (captured_row == (BOARD_SIZE - 1) && captured_col == (BOARD_SIZE - 1)) {
       board_ptr->castling_rights &= ~CASTLE_WHITE_KING;
     }
-    if (cap_r == 0 && cap_c == 0) {
+    if (captured_row == 0 && captured_col == 0) {
       board_ptr->castling_rights &= ~CASTLE_BLACK_QUEEN;
     }
-    if (cap_r == 0 && cap_c == (BOARD_SIZE - 1)) {
+    if (captured_row == 0 && captured_col == (BOARD_SIZE - 1)) {
       board_ptr->castling_rights &= ~CASTLE_BLACK_KING;
     }
   }
+}
+
+/* Compute the signed material+PST value contributed by a single piece
+ * (positive for white pieces, negative for black). Keeps evaluation logic
+ * extracted from the big switch in evaluate_board. */
+static int score_of_piece(const Board *brd, int piece, int square_index) {
+  if (piece == EMPTY) {
+    return 0;
+  }
+  int piece_value = 0;
+  int pst_value = 0;
+  switch (get_piece_type(piece)) {
+  case PAWN:
+    piece_value = PAWN_VALUE;
+    pst_value = pawn_pst[is_white_piece(piece) ? square_index
+                                              : SQUARE_LAST_INDEX - square_index];
+    break;
+  case KNIGHT:
+    piece_value = KNIGHT_VALUE;
+    pst_value = knight_pst[is_white_piece(piece) ? square_index
+                                                : SQUARE_LAST_INDEX - square_index];
+    break;
+  case BISHOP:
+    piece_value = BISHOP_VALUE;
+    pst_value = bishop_pst[is_white_piece(piece) ? square_index
+                                                : SQUARE_LAST_INDEX - square_index];
+    break;
+  case ROOK:
+    piece_value = ROOK_VALUE;
+    pst_value = rook_pst[is_white_piece(piece) ? square_index
+                                              : SQUARE_LAST_INDEX - square_index];
+    break;
+  case QUEEN:
+    piece_value = QUEEN_VALUE;
+    pst_value = queen_pst[is_white_piece(piece) ? square_index
+                                                : SQUARE_LAST_INDEX - square_index];
+    break;
+  case KING:
+    piece_value = KING_VALUE;
+    pst_value = king_pst[is_white_piece(piece) ? square_index
+                                              : SQUARE_LAST_INDEX - square_index];
+    break;
+  default:
+    return 0;
+  }
+  int signed_val = piece_value + pst_value;
+  return is_white_piece(piece) ? signed_val : -signed_val;
 }
 
 /* Internal helper: undo move on a Board struct directly (no globals). */
@@ -642,58 +690,8 @@ int evaluate_board(const Board *brd) {
       if (piece == EMPTY) {
         continue;
       }
-      int piece_value = 0;
-      int pst_value = 0;
       int square_index = (row * BOARD_SIZE) + col;
-      switch (get_piece_type(piece)) {
-      case PAWN:
-        piece_value = PAWN_VALUE;
-        pst_value =
-            pawn_pst[is_white_piece(piece) ? square_index
-                                           : SQUARE_LAST_INDEX - square_index];
-        break;
-      case KNIGHT:
-        piece_value = KNIGHT_VALUE;
-        pst_value = knight_pst[is_white_piece(piece)
-                                   ? square_index
-                                   : SQUARE_LAST_INDEX - square_index];
-        break;
-      case BISHOP:
-        piece_value = BISHOP_VALUE;
-        pst_value = bishop_pst[is_white_piece(piece)
-                                   ? square_index
-                                   : SQUARE_LAST_INDEX - square_index];
-        break;
-      case ROOK:
-        piece_value = ROOK_VALUE;
-        pst_value =
-            rook_pst[is_white_piece(piece) ? square_index
-                                           : SQUARE_LAST_INDEX - square_index];
-        break;
-      case QUEEN:
-        piece_value = QUEEN_VALUE;
-        pst_value =
-            queen_pst[is_white_piece(piece) ? square_index
-                                            : SQUARE_LAST_INDEX - square_index];
-        break;
-      case KING:
-        piece_value = KING_VALUE; /* CHECKMATE_BASE */
-        pst_value =
-            king_pst[is_white_piece(piece) ? square_index
-                                           : SQUARE_LAST_INDEX - square_index];
-        break;
-      default:
-        /* Unknown piece type; treat as empty to be defensive. */
-        piece_value = 0;
-        pst_value = 0;
-        break;
-      }
-
-      if (is_white_piece(piece)) {
-        score += piece_value + pst_value;
-      } else {
-        score -= (piece_value + pst_value);
-      }
+      score += score_of_piece(brd, piece, square_index);
     }
   }
   int perspective = (brd->current_player == WHITE) ? 1 : -1;
