@@ -1,3 +1,7 @@
+# Project binaries
+pokey
+unit_tests
+
 # Backup
 *.bak
 *.gho
