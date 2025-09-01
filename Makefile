@@ -45,4 +45,7 @@ lint:
 	  (echo "clang-tidy not found; running clang -fsyntax-only" && \
 	   $(CC) $(CFLAGS) -fsyntax-only $(SOURCES) || true)
 
-.PHONY: clean lint
+love:
+	@echo "not war!"
+
+.PHONY: clean lint love
