@@ -9,12 +9,12 @@
  * Copyright (C) 2025 John
  */
 #include "board.h"
+#include "board_eval.h"
+#include "board_fen.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "board_eval.h"
-#include "board_fen.h"
 
 /* Local helper constants */
 #define SPRINT_BUF_SIZE 1024
@@ -66,9 +66,6 @@ void board_copy(Board *dst, const Board *src) {
 
 /* FEN parsing helpers moved to board_fen.c (board_fen.h) to reduce file
  * size and surface smaller, testable units. See board_fen_{parse_*}. */
-
-
-
 
 /* Parse a FEN string into the provided Board instance.
  * Returns 0 on success, non-zero on parse error.
@@ -167,9 +164,6 @@ void board_unmake_move(Board *brd, Move *move) {
   }
   do_unmake_move_on(brd, move);
 }
-
-
-
 
 /* score_of_piece implemented in board_eval.c */
 

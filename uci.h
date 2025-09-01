@@ -4,7 +4,7 @@
  * UCI module parses commands provided via stdin, dispatches to handlers and
  * coordinates search execution and reporting.
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 #ifndef UCI_H
 #define UCI_H
@@ -18,6 +18,8 @@ void handle_stop(void);
 void handle_quit(void);
 void handle_setoption(const char *command);
 void handle_ucinewgame(void);
+void handle_ponderhit(void);
+int uci_is_search_active(void);
 void log_board_state(void);
 void log_message(const char *format, ...);
 

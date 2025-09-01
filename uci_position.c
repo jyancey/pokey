@@ -1,8 +1,16 @@
+/* @(#)uci_position.c - UCI position parsing and application
+ *
+ * Parse and apply UCI `position` commands. When a FEN string is supplied,
+ * populate a Board instance via `board_from_fen`. When a sequence of moves
+ * is provided, apply them in order to reach the requested position.
+ *
+ * Copyright (C) 2025 John Yancey
+ */
 #include "uci_position.h"
-#include <string.h>
-#include <stdio.h>
-#include <ctype.h>
 #include "board_fen.h" /* assume board_from_fen declared here */
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
 
 #define FEN_PREFIX "fen "
 #define MOVES_PREFIX "moves"
@@ -10,7 +18,15 @@
 #define MOVES_BUF_SIZE 1024
 #define PROMO_TOKEN_LEN 5
 
-static int parse_fen_and_moves(const char *fen_start, const char *moves_start, Board *out_board, char *moves_out, size_t moves_out_size) {
+/* Parse a UCI 'position' command. If a FEN is present, fill `out_board`
+ * and copy any moves string into `moves_out` (moves_out_size must be >0).
+ * Returns 0 on success, non-zero on parse failure or if no position found.
+ * If the command contains 'startpos', `out_board` will be initialized to
+ * the standard starting position and moves_out filled if moves exist.
+ */
+static int parse_fen_and_moves(const char *fen_start, const char *moves_start,
+                               Board *out_board, char *moves_out,
+                               size_t moves_out_size) {
   size_t len = (size_t)(moves_start - fen_start);
   while (len > 0 && isspace((unsigned char)fen_start[len - 1])) {
     len--;
@@ -34,7 +50,8 @@ static int parse_fen_and_moves(const char *fen_start, const char *moves_start, B
   return 0;
 }
 
-static int parse_fen_only(const char *fen_start, Board *out_board, char *moves_out, size_t moves_out_size) {
+static int parse_fen_only(const char *fen_start, Board *out_board,
+                          char *moves_out, size_t moves_out_size) {
   if (board_from_fen(out_board, fen_start) != 0) {
     return -1;
   }
@@ -42,7 +59,8 @@ static int parse_fen_only(const char *fen_start, Board *out_board, char *moves_o
   return 0;
 }
 
-int uci_parse_position(const char *command, Board *out_board, char *moves_out, size_t moves_out_size) {
+int uci_parse_position(const char *command, Board *out_board, char *moves_out,
+                       size_t moves_out_size) {
   if (!command || !out_board || !moves_out || moves_out_size == 0) {
     return -1;
   }
@@ -68,13 +86,17 @@ int uci_parse_position(const char *command, Board *out_board, char *moves_out, s
   if (fen_pos) {
     const char *fen_start = fen_pos + strlen(FEN_PREFIX);
     if (moves_start) {
-      return parse_fen_and_moves(fen_start, moves_start, out_board, moves_out, moves_out_size);
+      return parse_fen_and_moves(fen_start, moves_start, out_board, moves_out,
+                                 moves_out_size);
     }
     return parse_fen_only(fen_start, out_board, moves_out, moves_out_size);
   }
   return -1;
 }
 
+/* Apply moves given as a whitespace-separated string to `engine_board`.
+ * Returns 0 on success, non-zero on first error.
+ */
 int uci_apply_moves(Board *engine_board, const char *moves_str) {
   if (!engine_board || !moves_str) {
     return -1;
@@ -89,7 +111,7 @@ int uci_apply_moves(Board *engine_board, const char *moves_str) {
     return -1;
   }
   if (mvn >= (int)sizeof(moves_buffer)) {
-    moves_buffer[sizeof(moves_buffer)-1] = '\0';
+    moves_buffer[sizeof(moves_buffer) - 1] = '\0';
   }
 
   char *move_token = strtok(moves_buffer, " \t\n");

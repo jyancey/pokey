@@ -1,3 +1,11 @@
+/* @(#)test_runner.c - Simple test runner that aggregates unit tests
+ *
+ * Calls each test group in sequence and reports a simple pass/fail summary
+ * suitable for CI and local verification. This file is intentionally small
+ * and calls into the test modules that implement the actual checks.
+ *
+ * Copyright (C) 2025 John Yancey
+ */
 #include <stdio.h>
 
 int run_legal_tests(void);
@@ -9,6 +17,8 @@ int run_board_tests(void);
 int run_copy_into_engine_board_test(void);
 int run_castling_rights_tests(void);
 int run_fen_malformed_tests(void);
+int run_ponder_tests(void);
+int run_integration_ponder(void);
 
 int main(void) {
   int failures = 0;
@@ -30,6 +40,12 @@ int main(void) {
   failures += run_fen_malformed_tests();
   printf("=== Running make/unmake tests ===\n");
   failures += run_make_unmake_tests();
+
+  printf("=== Running ponder tests ===\n");
+  failures += run_ponder_tests();
+
+  printf("=== Running integration ponder tests ===\n");
+  failures += run_integration_ponder();
 
   if (failures == 0) {
     printf("ALL TESTS PASSED\n");

@@ -6,8 +6,8 @@
 #ifndef UCI_MOVE_H
 #define UCI_MOVE_H
 
-#include <stddef.h>
 #include "board.h"
+#include <stddef.h>
 
 void format_uci_move(const Move *move, char *buf, size_t bufsize);
 

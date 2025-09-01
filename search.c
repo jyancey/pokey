@@ -5,7 +5,7 @@
  * generation, evaluation and time control to produce a best-move choice
  * given a Board position.
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 #include "search.h"
 #include "board.h"
@@ -175,11 +175,10 @@ static int searchmoves_allows(const char *searchmoves, const Move *move) {
   /* Local buffer size for UCI move strings e.g. "e2e4" plus NUL */
   enum { UCI_MOVE_BUFSZ = 8 };
   char buf[UCI_MOVE_BUFSZ];
-  int num_chars = snprintf(buf, sizeof(buf), "%c%c%c%c",
-                           'a' + move->from_col,
-                           (char)('0' + (BOARD_SIZE - move->from_row)),
-                           'a' + move->to_col,
-                           (char)('0' + (BOARD_SIZE - move->to_row)));
+  int num_chars =
+      snprintf(buf, sizeof(buf), "%c%c%c%c", 'a' + move->from_col,
+               (char)('0' + (BOARD_SIZE - move->from_row)), 'a' + move->to_col,
+               (char)('0' + (BOARD_SIZE - move->to_row)));
   if (num_chars <= 0) {
     return 0;
   }
@@ -210,7 +209,8 @@ static int searchmoves_allows(const char *searchmoves, const Move *move) {
 /* Collect root moves, filter them by `searchmoves` if provided, and return
  * a MoveList owned by the caller. Returns 1 on success, 0 on failure.
  */
-static int collect_and_filter_root_moves(Board *board, const char *searchmoves, MoveList *out_ml) {
+static int collect_and_filter_root_moves(Board *board, const char *searchmoves,
+                                         MoveList *out_ml) {
   move_list_init(out_ml);
   if (!moves(board, out_ml)) {
     return 0;
@@ -228,19 +228,17 @@ static int collect_and_filter_root_moves(Board *board, const char *searchmoves, 
   return 1;
 }
 
-/* Forward declaration: evaluate_root_moves is defined later in the file.
- * Declared here so search_at_depth can call it. */
-static void evaluate_root_moves(Board *working, MoveList *out_ml, int depth, SearchResult *res);
-
 /* Perform search at a single depth. This abstracts the root-level
  * 'searchmoves' handling and returns a SearchResult for that depth.
  */
-static SearchResult search_at_depth(Board *search_board, int depth_iter, const SearchOptions *opts) {
+static SearchResult search_at_depth(Board *search_board, int depth_iter,
+                                    const SearchOptions *opts) {
   SearchResult res = {0};
   if (opts && opts->searchmoves && opts->searchmoves[0] != '\0') {
     MoveList root_ml;
     move_list_init(&root_ml);
-    if (collect_and_filter_root_moves(search_board, opts->searchmoves, &root_ml)) {
+    if (collect_and_filter_root_moves(search_board, opts->searchmoves,
+                                      &root_ml)) {
       evaluate_root_moves(search_board, &root_ml, depth_iter, &res);
       move_list_free(&root_ml);
     } else {
@@ -253,7 +251,8 @@ static SearchResult search_at_depth(Board *search_board, int depth_iter, const S
 }
 
 /* Build a space-separated PV string from a SearchResult into pvbuf. */
-static void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz) {
+static void build_pv_string(const SearchResult *res, char *pvbuf,
+                            size_t pvbufsz) {
   if (!res || !pvbuf || pvbufsz == 0) {
     return;
   }
@@ -304,7 +303,8 @@ static Move fallback_select_move(Board *search_board) {
  * board when calling alphabeta; this function will make/unmake moves on the
  * provided board.
  */
-static void evaluate_root_moves(Board *working, MoveList *out_ml, int depth, SearchResult *res) {
+static void evaluate_root_moves(Board *working, MoveList *out_ml, int depth,
+                                SearchResult *res) {
   int best_eval = INT_MIN;
   Move best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
   for (int ri = 0; ri < out_ml->count; ri++) {

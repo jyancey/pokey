@@ -1,9 +1,5 @@
-Checks: >
-  clang-analyzer-*,
-  bugprone-*,
-  performance-*,
-  portability-*,
-  readability-*
+Checks: '-*,clang-analyzer-*,-clang-analyzer-alpha*,misc-unused-parameters,readability-*'
 WarningsAsErrors: ''
-HeaderFilterRegex: '.*'
-FormatStyle: file
+CheckOptions:
+  - key: misc-unused-parameters.IgnoreUnusedParameters
+    value: '0'

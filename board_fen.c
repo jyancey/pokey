@@ -2,7 +2,7 @@
  *
  * Extracted from board.c to reduce size and complexity of that file.
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 #include "board_fen.h"
 #include <ctype.h>

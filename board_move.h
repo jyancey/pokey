@@ -1,6 +1,6 @@
 /* board_move.h - Move application and undo helpers (board-local)
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 #ifndef POKEY_BOARD_MOVE_H
 #define POKEY_BOARD_MOVE_H

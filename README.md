@@ -48,12 +48,11 @@ Tests
 make test
 ```
 
-- Build and run the ASAN-enabled test runner (macOS / clang recommended):
+# Build and run the ASAN-enabled test runner (macOS / clang recommended):
 
 ```sh
-clang -Wall -Wextra -std=c99 -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -I. -o unit_tests_asan \
-  board.c movegen.c search.c tests/test_stubs.c tests/legal_tests.c tests/extended_tests.c \
-  tests/precise_tests.c tests/extra_precise_tests.c tests/test_runner.c
+# Use the provided Makefile target which links the real UCI implementation:
+make unit_tests_asan
 ./unit_tests_asan
 ```
 

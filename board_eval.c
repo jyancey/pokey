@@ -4,7 +4,7 @@
  * score_of_piece helper to keep board.c focused on board state and
  * move logic.
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 #include "board_eval.h"
 #include <stddef.h>
@@ -51,33 +51,39 @@ int score_of_piece(const Board *brd, int piece, int square_index) {
   switch (get_piece_type(piece)) {
   case PAWN:
     piece_value = PAWN_VALUE;
-    pst_value = pawn_pst[is_white_piece(piece) ? square_index
-                                              : SQUARE_LAST_INDEX - square_index];
+    pst_value =
+        pawn_pst[is_white_piece(piece) ? square_index
+                                       : SQUARE_LAST_INDEX - square_index];
     break;
   case KNIGHT:
     piece_value = KNIGHT_VALUE;
-    pst_value = knight_pst[is_white_piece(piece) ? square_index
-                                                : SQUARE_LAST_INDEX - square_index];
+    pst_value =
+        knight_pst[is_white_piece(piece) ? square_index
+                                         : SQUARE_LAST_INDEX - square_index];
     break;
   case BISHOP:
     piece_value = BISHOP_VALUE;
-    pst_value = bishop_pst[is_white_piece(piece) ? square_index
-                                                : SQUARE_LAST_INDEX - square_index];
+    pst_value =
+        bishop_pst[is_white_piece(piece) ? square_index
+                                         : SQUARE_LAST_INDEX - square_index];
     break;
   case ROOK:
     piece_value = ROOK_VALUE;
-    pst_value = rook_pst[is_white_piece(piece) ? square_index
-                                              : SQUARE_LAST_INDEX - square_index];
+    pst_value =
+        rook_pst[is_white_piece(piece) ? square_index
+                                       : SQUARE_LAST_INDEX - square_index];
     break;
   case QUEEN:
     piece_value = QUEEN_VALUE;
-    pst_value = queen_pst[is_white_piece(piece) ? square_index
-                                                : SQUARE_LAST_INDEX - square_index];
+    pst_value =
+        queen_pst[is_white_piece(piece) ? square_index
+                                        : SQUARE_LAST_INDEX - square_index];
     break;
   case KING:
     piece_value = KING_VALUE;
-    pst_value = king_pst[is_white_piece(piece) ? square_index
-                                              : SQUARE_LAST_INDEX - square_index];
+    pst_value =
+        king_pst[is_white_piece(piece) ? square_index
+                                       : SQUARE_LAST_INDEX - square_index];
     break;
   default:
     return 0;

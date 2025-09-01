@@ -10,6 +10,9 @@
 #include "uci.h"
 #include "board.h"
 #include "search.h"
+#include "uci_move.h"
+#include "uci_position.h"
+#include "uci_time.h"
 #include <ctype.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -18,9 +21,6 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
-#include "uci_move.h"
-#include "uci_time.h"
-#include "uci_position.h"
 
 /* Local constants to avoid magic numbers */
 #define DEFAULT_HASH 16
@@ -51,6 +51,8 @@
 #define CMD_QUIT_LEN 4
 #define CMD_PRINT_LEN 5
 #define CMD_DEBUG_LEN 5
+/* Ponderhit command length */
+#define CMD_PONDERHIT_LEN 9
 
 #define NAME_BUF_SIZE 64
 #define VALUE_BUF_SIZE 64
@@ -75,7 +77,7 @@ static int watchdog_active = 0;
 static pthread_mutex_t watchdog_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-/* Engine options (example) */
+/* Engine options */
 static int option_hash = DEFAULT_HASH;
 static int option_threads = DEFAULT_THREADS;
 /* Additional UCI options (advertised but initially no-op) */
@@ -103,6 +105,11 @@ static void use_engine_options(void) {
   (void)option_uci_analyse_mode;
 }
 
+/* Ponder control flag set by handle_ponderhit() when the GUI signals the
+ * engine that the move the engine was pondering was played. Volatile so it
+ * can be observed across threads. */
+volatile int ponder_hit = 0;
+
 /* Parse a boolean-like option value. Empty value or "true" -> 1, else 0. */
 static int parse_bool_option(const char *value) {
   if (!value) {
@@ -118,21 +125,56 @@ static int parse_bool_option(const char *value) {
 typedef struct {
   int depth;
   Board *board_copy;
+  /* Owned buffer for searchmoves string (if any). Search thread owns the
+   * SearchParams allocation and will free it after use, so storing the
+   * string here is safe. */
+  char searchmoves_buf[MOVES_BUF_SIZE];
+  SearchOptions opts;
 } SearchParams;
 
 /* Thread function that runs the search and prints bestmove */
 static void *search_thread_func(void *arg) {
-  SearchParams params = *(SearchParams *)arg;
-  Board *thread_board_ptr = params.board_copy;
-  free(arg);
+  /* Keep params on the heap until the thread finishes so searchmoves_buf
+   * remains valid for the duration of the search. */
+  SearchParams *params = (SearchParams *)arg;
+  if (!params) {
+    return NULL;
+  }
+  Board *thread_board_ptr = params->board_copy;
 
-  log_message("Search thread started (depth=%d)", params.depth);
+  log_message("Search thread started (depth=%d)", params->depth);
 
-  /* thread_board_ptr is a heap-allocated Board belonging to this thread. Pass
-   * it directly. */
-  /* TODO: pass SearchOptions here once handle_go constructs it. For now pass
-   * NULL to preserve existing behavior and keep build/test working. */
-  Move best_move = find_best_move(thread_board_ptr, params.depth, NULL);
+  /* If this search was started in ponder mode, wait here until either the
+   * GUI signals 'ponderhit' (the user played the move the engine was
+   * pondering) or a stop request is received. On ponderhit we continue the
+   * full search; on stop we abort. */
+  if (params->opts.ponder) {
+    log_message("Search thread entering ponder mode");
+    ponder_hit = 0;
+    const long PONDER_SLEEP_MS = 50L;
+    const long NS_PER_MS = 1000000L;
+    while (!ponder_hit && !stop_search) {
+      struct timespec timespec_var2;
+      timespec_var2.tv_sec = 0;
+      timespec_var2.tv_nsec = PONDER_SLEEP_MS * NS_PER_MS;
+      nanosleep(&timespec_var2, NULL);
+    }
+    if (stop_search) {
+      log_message("Search thread exiting ponder due to stop request");
+      if (thread_board_ptr) {
+        free(thread_board_ptr);
+      }
+      free(params);
+      search_active = 0;
+      stop_search = 0;
+      return NULL;
+    }
+    log_message("Ponderhit received; continuing search as normal");
+    params->opts.ponder = 0;
+  }
+
+  Move best_move =
+      find_best_move(thread_board_ptr, params->depth, &params->opts);
 
   if (!stop_search) {
     char uci_move[UCI_MOVE_MAX];
@@ -148,6 +190,9 @@ static void *search_thread_func(void *arg) {
   if (thread_board_ptr) {
     free(thread_board_ptr);
   }
+
+  /* Free the SearchParams heap allocation (owned by this thread) */
+  free(params);
   /* If a watchdog thread is active, wait for it to finish to avoid races */
   pthread_mutex_lock(&watchdog_mutex);
   int local_watchdog_active = watchdog_active;
@@ -223,6 +268,9 @@ void uci_loop(void) {
       handle_go(input);
     } else if (strncmp(input, "stop", CMD_STOP_LEN) == 0) {
       handle_stop();
+    } else if (strncmp(input, "ponderhit", CMD_PONDERHIT_LEN) == 0) {
+      /* GUI indicates the user played the move we were pondering */
+      handle_ponderhit();
     } else if (strncmp(input, "quit", CMD_QUIT_LEN) == 0) {
       handle_quit();
     } else if (strncmp(input, "print", CMD_PRINT_LEN) == 0) {
@@ -230,6 +278,13 @@ void uci_loop(void) {
     }
   }
 }
+
+void handle_ponderhit(void) {
+  log_message("Received ponderhit");
+  ponder_hit = 1;
+}
+
+int uci_is_search_active(void) { return search_active; }
 
 void handle_uci(void) {
   log_message("Handling UCI command");
@@ -239,15 +294,24 @@ void handle_uci(void) {
   printf("option name Hash type spin default %d min 1 max 1024\n", option_hash);
   printf("option name Threads type spin default %d min 1 max 32\n",
          option_threads);
-  /* Advertise additional standard UCI options (implemented as no-ops for now) */
-  printf("option name Ponder type check default %s\n", option_ponder ? "true" : "false");
-  printf("option name OwnBook type check default %s\n", option_ownbook ? "true" : "false");
-  printf("option name MultiPV type spin default %d min 1 max 32\n", option_multipv);
-  printf("option name UCI_ShowCurrLine type check default %s\n", option_ucishowcurrline ? "true" : "false");
-  printf("option name UCI_ShowRefutations type check default %s\n", option_ucishowrefutations ? "true" : "false");
-  printf("option name UCI_LimitStrength type check default %s\n", option_uci_limit_strength ? "true" : "false");
-  printf("option name UCI_Elo type spin default %d min 100 max 3000\n", option_uci_elo);
-  printf("option name UCI_AnalyseMode type check default %s\n", option_uci_analyse_mode ? "true" : "false");
+  /* Advertise additional standard UCI options (implemented as no-ops for now)
+   */
+  printf("option name Ponder type check default %s\n",
+         option_ponder ? "true" : "false");
+  printf("option name OwnBook type check default %s\n",
+         option_ownbook ? "true" : "false");
+  printf("option name MultiPV type spin default %d min 1 max 32\n",
+         option_multipv);
+  printf("option name UCI_ShowCurrLine type check default %s\n",
+         option_ucishowcurrline ? "true" : "false");
+  printf("option name UCI_ShowRefutations type check default %s\n",
+         option_ucishowrefutations ? "true" : "false");
+  printf("option name UCI_LimitStrength type check default %s\n",
+         option_uci_limit_strength ? "true" : "false");
+  printf("option name UCI_Elo type spin default %d min 100 max 3000\n",
+         option_uci_elo);
+  printf("option name UCI_AnalyseMode type check default %s\n",
+         option_uci_analyse_mode ? "true" : "false");
   printf("uciok\n");
   /* Suppress unused variable warnings until options are implemented. */
   use_engine_options();
@@ -259,6 +323,9 @@ void handle_is_ready(void) {
   printf("readyok\n");
   fflush(stdout);
 }
+
+/* Forward declaration for ponderhit handler */
+/* (removed duplicate forward declaration) */
 
 void handle_position(const char *command) {
   log_message("Handling position command: %s", command);
@@ -319,6 +386,34 @@ void handle_go(const char *command) {
   }
   params->depth = depth;
   params->board_copy = thread_board;
+  /* Populate SearchOptions: ponder from engine option and parse any
+   * searchmoves tokens from the command (space-separated). If searchmoves
+   * present, store the substring in params->searchmoves_buf and set
+   * opts.searchmoves to point to it. */
+  /* Determine whether this search should start in ponder mode. The UCI
+   * command may include the 'ponder' token; engines may also have a Ponder
+   * option. Consider either as enabling ponder for this search. */
+  int ponder_flag = option_ponder;
+  if (strstr(command, "ponder") != NULL) {
+    ponder_flag = 1;
+  }
+  params->opts.ponder = ponder_flag;
+  params->opts.searchmoves = NULL;
+  params->searchmoves_buf[0] = '\0';
+  /* Find "searchmoves" token in command and copy following moves */
+  const char *searchmoves_pos = strstr(command, "searchmoves");
+  if (searchmoves_pos) {
+    /* Advance past the keyword and any spaces */
+    searchmoves_pos += strlen("searchmoves");
+    while (*searchmoves_pos == ' ') {
+      searchmoves_pos++;
+    }
+    /* Copy until end of line or next keyword; for simplicity copy to end */
+    strncpy(params->searchmoves_buf, searchmoves_pos,
+            sizeof(params->searchmoves_buf) - 1);
+    params->searchmoves_buf[sizeof(params->searchmoves_buf) - 1] = '\0';
+    params->opts.searchmoves = params->searchmoves_buf;
+  }
   if (pthread_create(&search_thread, NULL, search_thread_func, params) != 0) {
     log_message("Failed to create search thread");
     search_active = 0;
@@ -387,8 +482,9 @@ void handle_setoption(const char *command) {
       name_len = sizeof(name_buf) - 1;
     }
     if (name_len > 0) {
-      size_t copy_len = (name_len < (sizeof(name_buf) - 1)) ? name_len
-                                                              : (sizeof(name_buf) - 1);
+      size_t copy_len = (name_len < (sizeof(name_buf) - 1))
+                            ? name_len
+                            : (sizeof(name_buf) - 1);
       memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
       name_buf[copy_len] = '\0';
     }
@@ -402,10 +498,12 @@ void handle_setoption(const char *command) {
   }
 
   /* Trim trailing spaces */
-  for (int i = (int)strlen(name_buf) - 1; i >= 0 && isspace((unsigned char)name_buf[i]); i--) {
+  for (int i = (int)strlen(name_buf) - 1;
+       i >= 0 && isspace((unsigned char)name_buf[i]); i--) {
     name_buf[i] = '\0';
   }
-  for (int i = (int)strlen(value_buf) - 1; i >= 0 && isspace((unsigned char)value_buf[i]); i--) {
+  for (int i = (int)strlen(value_buf) - 1;
+       i >= 0 && isspace((unsigned char)value_buf[i]); i--) {
     value_buf[i] = '\0';
   }
 
@@ -476,14 +574,10 @@ void log_message(const char *format, ...) {
   localtime_r(&now, &local_time);
 
   char timestr[TIME_STR_SIZE];
-  int timestr_len = snprintf(timestr, sizeof(timestr),
-                             "[%04d-%02d-%02d %02d:%02d:%02d] ",
-                             local_time.tm_year + 1900,
-                             local_time.tm_mon + 1,
-                             local_time.tm_mday,
-                             local_time.tm_hour,
-                             local_time.tm_min,
-                             local_time.tm_sec);
+  int timestr_len = snprintf(
+      timestr, sizeof(timestr), "[%04d-%02d-%02d %02d:%02d:%02d] ",
+      local_time.tm_year + 1900, local_time.tm_mon + 1, local_time.tm_mday,
+      local_time.tm_hour, local_time.tm_min, local_time.tm_sec);
 
   va_list args;
   va_start(args, format);

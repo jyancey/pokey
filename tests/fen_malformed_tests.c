@@ -30,7 +30,9 @@ int run_fen_malformed_tests(void) {
   }
 
   /* 3) Invalid characters in piece placement */
-  if (board_from_fen(&b, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPX/RNBQKBNR w KQkq - 0 1") == 0) {
+  if (board_from_fen(
+          &b, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPX/RNBQKBNR w KQkq - 0 1") ==
+      0) {
     printf("FAIL: invalid piece char should be rejected\n");
     failures++;
   } else {
@@ -38,7 +40,9 @@ int run_fen_malformed_tests(void) {
   }
 
   /* 4) Invalid castling characters */
-  if (board_from_fen(&b, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w AXkq - 0 1") == 0) {
+  if (board_from_fen(
+          &b, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w AXkq - 0 1") ==
+      0) {
     printf("FAIL: invalid castling field should be rejected\n");
     failures++;
   } else {
@@ -46,7 +50,9 @@ int run_fen_malformed_tests(void) {
   }
 
   /* 5) Invalid en-passant square */
-  if (board_from_fen(&b, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq i9 0 1") == 0) {
+  if (board_from_fen(
+          &b, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq i9 0 1") ==
+      0) {
     printf("FAIL: invalid en-passant square should be rejected\n");
     failures++;
   } else {

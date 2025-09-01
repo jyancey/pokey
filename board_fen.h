@@ -1,6 +1,6 @@
 /* board_fen.h - FEN parsing helpers (internal)
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 #ifndef POKEY_BOARD_FEN_H
 #define POKEY_BOARD_FEN_H

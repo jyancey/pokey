@@ -2,7 +2,7 @@
  *
  * Contains castling, en-passant, promotion handling and state updates.
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 #include "board_move.h"
 #include <stdlib.h>
@@ -62,7 +62,8 @@ static void clear_rook_origin_castling_rights(Board *board, Move *move) {
 }
 
 static void clear_captured_rook_castling_rights(Board *board, Move *move) {
-  if (move->captured_piece == EMPTY || ((move->captured_piece & PIECE_TYPE_MASK) != ROOK)) {
+  if (move->captured_piece == EMPTY ||
+      ((move->captured_piece & PIECE_TYPE_MASK) != ROOK)) {
     return;
   }
   int cap_row_idx = move->to_row;
@@ -102,7 +103,8 @@ void do_unmake_move_on(Board *board_ptr, Move *move) {
   board_ptr->squares[move->from_row][move->from_col] = move->piece;
   board_ptr->squares[move->to_row][move->to_col] = move->captured_piece;
 
-  if ((move->piece & PIECE_TYPE_MASK) == PAWN && move->from_col != move->to_col &&
+  if ((move->piece & PIECE_TYPE_MASK) == PAWN &&
+      move->from_col != move->to_col &&
       move->to_row * BOARD_SIZE + move->to_col == move->prev_en_passant_sq) {
     board_ptr->squares[move->to_row][move->to_col] = EMPTY;
     int captured_pawn;
@@ -150,7 +152,8 @@ void do_make_move_on(Board *board_ptr, Move *move) {
 
   move->captured_piece = board_ptr->squares[to_row][to_col];
 
-  if ((move->piece & PIECE_TYPE_MASK) == PAWN && from_col != to_col && move->captured_piece == EMPTY) {
+  if ((move->piece & PIECE_TYPE_MASK) == PAWN && from_col != to_col &&
+      move->captured_piece == EMPTY) {
     move->captured_piece = board_ptr->squares[from_row][to_col];
     board_ptr->squares[from_row][to_col] = EMPTY;
   }
@@ -158,7 +161,8 @@ void do_make_move_on(Board *board_ptr, Move *move) {
   board_ptr->squares[from_row][from_col] = EMPTY;
 
   int placed_piece = move->piece;
-  if ((move->piece & PIECE_TYPE_MASK) == PAWN && move->promotion != 0 && (to_row == 0 || to_row == BOARD_SIZE - 1)) {
+  if ((move->piece & PIECE_TYPE_MASK) == PAWN && move->promotion != 0 &&
+      (to_row == 0 || to_row == BOARD_SIZE - 1)) {
     int color = (move->piece & WHITE) ? WHITE : BLACK;
     placed_piece = (move->promotion & PIECE_TYPE_MASK) | color;
   }
@@ -178,5 +182,6 @@ void do_make_move_on(Board *board_ptr, Move *move) {
     board_ptr->en_passant_sq = ep_row * BOARD_SIZE + ep_col;
   }
 
-  board_ptr->current_player = (board_ptr->current_player == WHITE) ? BLACK : WHITE;
+  board_ptr->current_player =
+      (board_ptr->current_player == WHITE) ? BLACK : WHITE;
 }

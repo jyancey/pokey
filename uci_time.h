@@ -1,3 +1,11 @@
+/* @(#)uci_time.h - UCI time parsing helpers
+ *
+ * Declarations for helpers that interpret UCI time control fields (wtime,
+ * btime, movetime, movestogo, etc.) and compute milliseconds-per-move
+ * estimates used by the search controller.
+ *
+ * Copyright (C) 2025 John Yancey
+ */
 #ifndef UCI_TIME_H
 #define UCI_TIME_H
 

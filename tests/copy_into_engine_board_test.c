@@ -1,3 +1,10 @@
+/* @(#)copy_into_engine_board_test.c - Test copying a local Board into globals
+ *
+ * Validates that the compatibility helper which copies a local Board into the
+ * engine-global `engine_board` produces the expected result.
+ *
+ * Copyright (C) 2025 John Yancey
+ */
 #include "board.h"
 #include <stdio.h>
 

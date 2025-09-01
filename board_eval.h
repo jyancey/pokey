@@ -2,7 +2,7 @@
  *
  * Exposes score_of_piece to compute piece value + PST contribution.
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 #ifndef POKEY_BOARD_EVAL_H
 #define POKEY_BOARD_EVAL_H
