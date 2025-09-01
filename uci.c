@@ -27,12 +27,18 @@
 #define MOVES_BUF_SIZE 1024
 #define UCI_MOVE_MAX 7
 #define PROMO_MASK 0x07
-#define FEN_PREFIX_LEN 4    /* length of "fen " */
-#define MOVES_PREFIX_LEN 5  /* length of "moves" */
-#define DEPTH_KEYWORD_LEN 5 /* length of "depth" */
-#define NAME_KEYWORD_LEN 5  /* length of "name" */
-#define VALUE_KEYWORD_LEN 6 /* length of "value" */
-#define MAX_SEARCH_DEPTH 10
+#define FEN_PREFIX_LEN 4         /* length of "fen " */
+#define MOVES_PREFIX_LEN 5       /* length of "moves" */
+#define DEPTH_KEYWORD_LEN 5      /* length of "depth" */
+#define NAME_KEYWORD_LEN 5       /* length of "name" */
+#define VALUE_KEYWORD_LEN 6      /* length of "value" */
+#define MOVETIME_KEYWORD_LEN 8   /* length of "movetime" */
+#define WTIME_KEYWORD_LEN 6      /* length of "wtime" */
+#define BTIME_KEYWORD_LEN 6      /* length of "btime" */
+#define MOVESTOGO_KEYWORD_LEN 10 /* length of "movestogo" */
+/* Allow deeper searches by default; ensure DEFAULT_SEARCH_DEPTH <=
+ * MAX_SEARCH_DEPTH */
+#define MAX_SEARCH_DEPTH 64
 /* More command-length constants */
 #define CMD_UCI_LEN 3
 #define CMD_ISREADY_LEN 7
@@ -50,11 +56,15 @@
 #define TIME_STR_SIZE 64
 #define BOARD_STR_SIZE 1024
 #define DECIMAL_BASE 10
+#define DEFAULT_MOVES_TO_GO 40
 
 /* Global variable to track search status */
 static int search_active = 0;
 volatile int stop_search = 0;
 static pthread_t search_thread;
+static pthread_t watchdog_thread;
+static int watchdog_active = 0;
+static pthread_mutex_t watchdog_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 /* Engine options (example) */
@@ -137,8 +147,53 @@ static void *search_thread_func(void *arg) {
   if (thread_board_ptr) {
     free(thread_board_ptr);
   }
+  /* If a watchdog thread is active, wait for it to finish to avoid races */
+  pthread_mutex_lock(&watchdog_mutex);
+  int local_watchdog_active = watchdog_active;
+  pthread_mutex_unlock(&watchdog_mutex);
+  if (local_watchdog_active) {
+    pthread_join(watchdog_thread, NULL);
+    pthread_mutex_lock(&watchdog_mutex);
+    watchdog_active = 0;
+    pthread_mutex_unlock(&watchdog_mutex);
+  }
+
   search_active = 0;
   stop_search = 0;
+  return NULL;
+}
+
+/* Watchdog thread: sleeps for the provided milliseconds then signals stop */
+static void *watchdog_thread_func(void *arg) {
+  long millis = *(long *)arg;
+  free(arg);
+
+  if (millis <= 0) {
+    return NULL;
+  }
+
+  /* Sleep in small increments so stop_search can preempt early */
+  long slept_ms = 0;
+  const long WATCHDOG_STEP_MS = 50L;
+  const long MS_PER_SEC = 1000L;
+  const long NS_PER_MS = 1000000L;
+  while (slept_ms < millis && !stop_search) {
+    struct timespec timespec_var;
+    timespec_var.tv_sec = WATCHDOG_STEP_MS / MS_PER_SEC;
+    timespec_var.tv_nsec = (WATCHDOG_STEP_MS % MS_PER_SEC) * NS_PER_MS;
+    nanosleep(&timespec_var, NULL);
+    slept_ms += WATCHDOG_STEP_MS;
+  }
+
+  if (!stop_search) {
+    stop_search = 1;
+    log_message("Watchdog: time expired (%ld ms), requesting stop", millis);
+    /* If search thread is active, main thread will join it in handle_stop. */
+  }
+
+  pthread_mutex_lock(&watchdog_mutex);
+  watchdog_active = 0;
+  pthread_mutex_unlock(&watchdog_mutex);
   return NULL;
 }
 
@@ -318,15 +373,10 @@ void handle_position(const char *command) {
       Board tmp;
       board_copy(&tmp, &cur);
       board_make_move(&tmp, &move);
-      for (int rr = 0; rr < BOARD_SIZE; rr++) {
-        for (int cc = 0; cc < BOARD_SIZE; cc++) {
-          board[rr][cc] = tmp.squares[rr][cc];
-        }
-      }
-
-      current_player = tmp.current_player;
-      castling_rights = tmp.castling_rights;
-      en_passant_sq = tmp.en_passant_sq;
+      /* Copy the updated temporary Board back into the legacy globals using
+       * the central wrapper to avoid duplicating logic and to remain
+       * consistent with other code paths. */
+      board_copy_to_globals(&tmp);
       move_token = strtok(NULL, " \t\n");
     }
     log_board_state();
@@ -348,6 +398,56 @@ void handle_go(const char *command) {
         strtol(depth_pos + DEPTH_KEYWORD_LEN, &endptr, DECIMAL_BASE);
     if (parsed_long > 0 && parsed_long <= MAX_SEARCH_DEPTH) {
       depth = (int)parsed_long;
+    }
+  }
+
+  /* Parse simple time controls: movetime, wtime, btime, movestogo.
+   * Priority: movetime (explicit) > time-per-side (wtime/btime with movestogo)
+   */
+  long time_for_move_ms = -1;
+  const char *movetime_pos = strstr(command, "movetime");
+  if (movetime_pos) {
+    char *endptr;
+    long movetime_val =
+        strtol(movetime_pos + MOVETIME_KEYWORD_LEN, &endptr, DECIMAL_BASE);
+    if (movetime_val > 0) {
+      time_for_move_ms = movetime_val;
+    }
+  } else {
+    const char *wtime_pos = strstr(command, "wtime");
+    const char *btime_pos = strstr(command, "btime");
+    const char *movestogo_pos = strstr(command, "movestogo");
+    long movestogo = DEFAULT_MOVES_TO_GO; /* fallback estimate */
+    if (movestogo_pos) {
+      char *endptr;
+      long moves_to_go_val =
+          strtol(movestogo_pos + MOVESTOGO_KEYWORD_LEN, &endptr, DECIMAL_BASE);
+      if (moves_to_go_val > 0) {
+        movestogo = moves_to_go_val;
+      }
+    }
+
+    /* Determine which time to use based on side to move; use legacy global */
+    if (wtime_pos || btime_pos) {
+      if (current_player == WHITE) {
+        if (wtime_pos) {
+          char *endptr;
+          long wtime_val =
+              strtol(wtime_pos + WTIME_KEYWORD_LEN, &endptr, DECIMAL_BASE);
+          if (wtime_val > 0) {
+            time_for_move_ms = wtime_val / movestogo;
+          }
+        }
+      } else {
+        if (btime_pos) {
+          char *endptr;
+          long btime_val =
+              strtol(btime_pos + BTIME_KEYWORD_LEN, &endptr, DECIMAL_BASE);
+          if (btime_val > 0) {
+            time_for_move_ms = btime_val / movestogo;
+          }
+        }
+      }
     }
   }
 
@@ -385,6 +485,25 @@ void handle_go(const char *command) {
     search_active = 0;
     free(params);
     free(thread_board);
+  }
+
+  /* Start watchdog if time_for_move_ms set */
+  if (time_for_move_ms > 0) {
+    pthread_mutex_lock(&watchdog_mutex);
+    if (!watchdog_active) {
+      long *arg = malloc(sizeof(long));
+      if (arg) {
+        *arg = time_for_move_ms;
+        watchdog_active = 1;
+        if (pthread_create(&watchdog_thread, NULL, watchdog_thread_func, arg) !=
+            0) {
+          log_message("Failed to create watchdog thread");
+          watchdog_active = 0;
+          free(arg);
+        }
+      }
+    }
+    pthread_mutex_unlock(&watchdog_mutex);
   }
 }
 
