@@ -23,20 +23,20 @@ CFLAGS := \
 
 LDFLAGS := -pthread
 
-# Engine sources
+# Engine sources (moved to src/)
 ENGINE_SRCS := \
-	main.c \
-	board.c \
-	board_eval.c \
-	board_fen.c \
-	board_move.c \
-	movegen.c \
-	search.c \
-	uci.c \
-	log.c \
-	uci_move.c \
-	uci_time.c \
-	uci_position.c
+	src/main.c \
+	src/board.c \
+	src/board_eval.c \
+	src/board_fen.c \
+	src/board_move.c \
+	src/movegen.c \
+	src/search.c \
+	src/uci.c \
+	src/log.c \
+	src/uci_move.c \
+	src/uci_time.c \
+	src/uci_position.c
 
 ENGINE_OBJS := $(ENGINE_SRCS:.c=.o)
 TARGET := pokey
@@ -66,14 +66,14 @@ $(TARGET): $(ENGINE_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
 
 # Build a single test runner binary that uses the real UCI implementation
-# (do NOT include main.c here; tests/test_runner.c provides test `main`).
-unit_tests: $(filter-out main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
-	$(CC) $(CFLAGS) -I. -o $@ board.c board_eval.c board_fen.c board_move.c movegen.c search.c uci.c log.c uci_move.c uci_time.c uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+# (do NOT include src/main.c here; tests/test_runner.c provides test `main`).
+unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -Iinc -o $@ src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # ASAN-enabled test build
 unit_tests_asan: CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 unit_tests_asan: clean
-	$(CC) $(CFLAGS) -I. -o unit_tests_asan board.c board_eval.c board_fen.c board_move.c movegen.c search.c uci.c log.c uci_move.c uci_time.c uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -Iinc -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # Convenience: build+run tests
 uci_smoke: $(TARGET)
@@ -84,9 +84,9 @@ test: $(TARGET) unit_tests uci_smoke
 	sh tests/test_perft.sh
 	./unit_tests
 
-# Simple implicit rule
+# Simple implicit rule (adjust to compile from src/)
 %.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -Iinc -c $< -o $@
 
 clean:
 	rm -f $(ENGINE_OBJS) $(TARGET) unit_tests unit_tests_asan
