@@ -25,7 +25,7 @@
 #include <strings.h>
 #include <time.h>
 
-/* Local constants to avoid magic numbers */
+#/** Local constants to avoid magic numbers */
 #define DEFAULT_HASH 16
 #define DEFAULT_THREADS 1
 #define PROMO_MASK 0x07
@@ -34,7 +34,7 @@
 #define NAME_KEYWORD_LEN 5       /* length of "name" */
 #define VALUE_KEYWORD_LEN 6      /* length of "value" */
 
-/* Global variable to track search status */
+/** Global variable to track search status */
 static int search_active = 0;
 volatile int stop_search = 0;
 static pthread_t search_thread;
@@ -42,21 +42,21 @@ static pthread_t watchdog_thread;
 static int watchdog_active = 0;
 static pthread_mutex_t watchdog_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-/* Engine options */
+/** Engine options */
 static int option_hash = DEFAULT_HASH;
 static int option_threads = DEFAULT_THREADS;
-/* Additional UCI options (advertised but initially no-op) */
-static int option_ponder = 0;                /* check */
-static int option_ownbook = 0;               /* check */
-static int option_multipv = 1;               /* spin */
-static int option_ucishowcurrline = 0;       /* check */
-static int option_ucishowrefutations = 0;    /* check */
-static int option_uci_limit_strength = 0;    /* check */
-static int option_uci_elo = DEFAULT_UCI_ELO; /* spin */
-static int option_uci_analyse_mode = 0;      /* check */
+/** Additional UCI options (advertised but initially no-op) */
+static int option_ponder = 0;                /** check */
+static int option_ownbook = 0;               /** check */
+static int option_multipv = 1;               /** spin */
+static int option_ucishowcurrline = 0;       /** check */
+static int option_ucishowrefutations = 0;    /** check */
+static int option_uci_limit_strength = 0;    /** check */
+static int option_uci_elo = DEFAULT_UCI_ELO; /** spin */
+static int option_uci_analyse_mode = 0;      /** check */
 
-/* (Constants defined above in the UCI option constants section.) */
-/* Suppress warnings about unused engine options until they are implemented. */
+/** (Constants defined above in the UCI option constants section.) */
+/** Suppress warnings about unused engine options until they are implemented. */
 static void use_engine_options(void) {
   (void)option_hash;
   (void)option_threads;
@@ -70,12 +70,12 @@ static void use_engine_options(void) {
   (void)option_uci_analyse_mode;
 }
 
-/* Ponder control flag set by handle_ponderhit() when the GUI signals the
+/** Ponder control flag set by handle_ponderhit() when the GUI signals the
  * engine that the move the engine was pondering was played. Volatile so it
  * can be observed across threads. */
 volatile int ponder_hit = 0;
 
-/* Parse a boolean-like option value. Empty value or "true" -> 1, else 0. */
+/** Parse a boolean-like option value. Empty value or "true" -> 1, else 0. */
 static int parse_bool_option(const char *value) {
   if (!value) {
     return 0;
@@ -86,7 +86,7 @@ static int parse_bool_option(const char *value) {
   return (strcasecmp(value, "true") == 0) ? 1 : 0;
 }
 
-/* Structure to pass parameters into the search thread */
+/** Structure to pass parameters into the search thread */
 typedef struct {
   int depth;
   Board *board_copy;
@@ -97,7 +97,7 @@ typedef struct {
   SearchOptions opts;
 } SearchParams;
 
-/* Thread function that runs the search and prints bestmove */
+/** Thread function that runs the search and prints bestmove */
 static void *search_thread_func(void *arg) {
   /* Keep params on the heap until the thread finishes so searchmoves_buf
    * remains valid for the duration of the search. */
@@ -109,7 +109,7 @@ static void *search_thread_func(void *arg) {
 
   log_message("Search thread started (depth=%d)", params->depth);
 
-  /* If this search was started in ponder mode, wait here until either the
+  /** If this search was started in ponder mode, wait here until either the
    * GUI signals 'ponderhit' (the user played the move the engine was
    * pondering) or a stop request is received. On ponderhit we continue the
    * full search; on stop we abort. */
@@ -152,12 +152,12 @@ static void *search_thread_func(void *arg) {
     log_message("Search thread ended due to stop request");
   }
 
-  /* Free the heap-allocated Board owned by this thread */
+  /** Free the heap-allocated Board owned by this thread */
   if (thread_board_ptr) {
     free(thread_board_ptr);
   }
 
-  /* Free the SearchParams heap allocation (owned by this thread) */
+  /** Free the SearchParams heap allocation (owned by this thread) */
   free(params);
   /* If a watchdog thread is active, wait for it to finish to avoid races */
   pthread_mutex_lock(&watchdog_mutex);
@@ -175,7 +175,7 @@ static void *search_thread_func(void *arg) {
   return NULL;
 }
 
-/* Watchdog thread: sleeps for the provided milliseconds then signals stop */
+/** Watchdog thread: sleeps for the provided milliseconds then signals stop */
 static void *watchdog_thread_func(void *arg) {
   long millis = *(long *)arg;
   free(arg);
@@ -184,7 +184,7 @@ static void *watchdog_thread_func(void *arg) {
     return NULL;
   }
 
-  /* Sleep in small increments so stop_search can preempt early */
+  /** Sleep in small increments so stop_search can preempt early */
   long slept_ms = 0;
   const long WATCHDOG_STEP_MS = 50L;
   const long MS_PER_SEC = 1000L;
@@ -200,7 +200,7 @@ static void *watchdog_thread_func(void *arg) {
   if (!stop_search) {
     stop_search = 1;
     log_message("Watchdog: time expired (%ld ms), requesting stop", millis);
-    /* If search thread is active, main thread will join it in handle_stop. */
+    /** If search thread is active, main thread will join it in handle_stop. */
   }
 
   pthread_mutex_lock(&watchdog_mutex);
@@ -217,13 +217,13 @@ void uci_loop(void) {
       break;
     }
 
-    /* Remove newline */
+  /** Remove newline */
     input[strcspn(input, "\n")] = 0;
 
-    /* Log the command */
+  /** Log the command */
     log_message("Received command: %s", input);
 
-    /* Parse command */
+  /** Parse command */
     if (strncmp(input, "uci", CMD_UCI_LEN) == 0) {
       handle_uci();
     } else if (strncmp(input, "isready", CMD_ISREADY_LEN) == 0) {
@@ -235,7 +235,7 @@ void uci_loop(void) {
     } else if (strncmp(input, "stop", CMD_STOP_LEN) == 0) {
       handle_stop();
     } else if (strncmp(input, "ponderhit", CMD_PONDERHIT_LEN) == 0) {
-      /* GUI indicates the user played the move we were pondering */
+      /** GUI indicates the user played the move we were pondering */
       handle_ponderhit();
     } else if (strncmp(input, "quit", CMD_QUIT_LEN) == 0) {
       handle_quit();
@@ -245,12 +245,13 @@ void uci_loop(void) {
   }
 }
 
+/** Handle the UCI 'ponderhit' notification from the GUI */
 void handle_ponderhit(void) {
   log_message("Received ponderhit");
   ponder_hit = 1;
 }
 
-/* Helper setters for setoption handling (file-scope to keep functions valid
+/** Helper setters for setoption handling (file-scope to keep functions valid
  * in ISO C). Return 1 if the option matched and was set, 0 otherwise. */
 static int set_option_int_named(const char *name_buf, const char *value_buf,
                                 const char *opt_name, int *opt_var, int min,
@@ -282,7 +283,7 @@ static int set_option_bool_named(const char *name_buf, const char *value_buf,
   return 1;
 }
 
-/* Helper: parse "setoption name ... value ..." into name_buf and value_buf.
+/** Helper: parse "setoption name ... value ..." into name_buf and value_buf.
  * If value is absent, value_buf will be empty string.
  */
 static void parse_setoption_kv(const char *command, char *name_buf,
@@ -316,7 +317,7 @@ static void parse_setoption_kv(const char *command, char *name_buf,
     snprintf(name_buf, name_bufsz, "%s", name_pos + NAME_KEYWORD_LEN);
   }
 
-  /* Trim trailing spaces */
+  /** Trim trailing spaces */
   for (int i = (int)strlen(name_buf) - 1;
        i >= 0 && isspace((unsigned char)name_buf[i]); i--) {
     name_buf[i] = '\0';
@@ -327,8 +328,10 @@ static void parse_setoption_kv(const char *command, char *name_buf,
   }
 }
 
+/** Return whether a search is currently active (for external callers) */
 int uci_is_search_active(void) { return search_active; }
 
+/** Handle the 'uci' command: advertise engine identity and options */
 void handle_uci(void) {
   log_message("Handling UCI command");
   printf("id name Pokey Chess Engine\n");

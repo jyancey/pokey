@@ -15,7 +15,7 @@
 #include "movegen.h"
 #include <stdlib.h>
 
-/* Local named constants to satisfy static analysis (avoid magic numbers) */
+/** Local named constants to satisfy static analysis (avoid magic numbers) */
 #define KNIGHT_MOVE_COUNT 8
 #define KING_MOVE_COUNT 8
 #define DIR_COUNT_4 4
@@ -29,7 +29,7 @@
 #define PAWN_START_ROW_BLACK 1
 #define KING_FILE (BOARD_SIZE / 2)
 
-/* ensure_capacity
+/** ensure_capacity
  * Ensure `mlist` has space for at least one more Move. If the internal
  * storage is NULL it allocates an initial buffer. Resizes by doubling when
  * needed. Returns 1 on success, 0 on allocation failure. No side-effects on
@@ -59,7 +59,7 @@ static int ensure_capacity(MoveList *mlist) {
   return 1;
 }
 
-/* push_move
+/** push_move
  * Append `move` to `mlist`, expanding storage if necessary. Returns 1 on
  * success, 0 on allocation failure. `mlist` must have been initialized with
  * move_list_init.
@@ -72,7 +72,7 @@ static int push_move(MoveList *mlist, Move move) {
   return 1;
 }
 
-/* move_list_init
+/** move_list_init
  * Prepare `mlist` for use. Sets fields to empty/default values. Safe to call
  * multiple times; passing NULL is a no-op.
  */
@@ -85,7 +85,7 @@ void move_list_init(MoveList *mlist) {
   mlist->capacity = 0;
 }
 
-/* move_list_free
+/** move_list_free
  * Free any memory owned by `mlist` and reset it to the empty state. Passing
  * NULL is a no-op.
  */
@@ -99,7 +99,7 @@ void move_list_free(MoveList *mlist) {
   mlist->capacity = 0;
 }
 
-/* BOARD_AT
+/** BOARD_AT
  * Small inline accessor for board->squares[row][col]. Keeps call sites
  * compact and centralizes any future bounds handling.
  */
@@ -107,7 +107,7 @@ static inline int BOARD_AT(const Board *brd, int row, int col) {
   return brd->squares[row][col];
 }
 
-/* CURRENT_PLAYER_OF
+/** CURRENT_PLAYER_OF
  * Return the current player field from the Board. Inline for performance in
  * hot generation loops.
  */
@@ -115,7 +115,7 @@ static inline int CURRENT_PLAYER_OF(const Board *brd) {
   return brd->current_player;
 }
 
-/* Forward declarations for internal helpers. Most of these operate on a
+/** Forward declarations for internal helpers. Most of these operate on a
  * provided `Board` instance and append pseudo-legal moves into a MoveList.
  */
 /* ...existing forward declarations... */
@@ -142,7 +142,7 @@ static int castling_moves_black(
     const Board *brd, int row, int col,
     MoveList *move_list); /* NOLINT(bugprone-easily-swappable-parameters) */
 
-/* push_promotion_moves_from_move
+/** push_promotion_moves_from_move
  * Given a prepared `base_move` whose to-square is on the last rank for the
  * mover, append four promotion moves (Q,R,B,N) to `move_list`. Returns 1 on
  * success, 0 if push_move fails due to allocation.
@@ -167,7 +167,7 @@ static int push_promotion_moves_from_move(MoveList *move_list, Move base_move) {
   return 1;
 }
 
-/* filter_pseudo_legal_moves
+/** filter_pseudo_legal_moves
  * Simulate each move in `pseudo` on a Board copy and append only those moves
  * that do not leave the mover's king in check into `move_list`.
  * Returns 1 on success, 0 on allocation failure while pushing a filtered
@@ -209,7 +209,7 @@ static int filter_pseudo_legal_moves(const Board *brd, MoveList *pseudo,
   return 1;
 }
 
-/* moves
+/** moves
  * Top-level move generation for a given `brd` instance. Produces a list of
  * legal moves in `move_list`. Strategy:
  *  1) Build a pseudo-legal move list for every piece owned by the current
@@ -225,7 +225,7 @@ int moves(const Board *brd,
   MoveList pseudo;
   move_list_init(&pseudo);
 
-  /* Generate pseudo-legal moves for each piece owned by current player */
+  /** Generate pseudo-legal moves for each piece owned by current player */
   for (int row = 0; row < BOARD_SIZE; row++) {
     for (int col = 0; col < BOARD_SIZE; col++) {
       int piece = BOARD_AT(brd, row, col);
@@ -273,7 +273,7 @@ int moves(const Board *brd,
   return res;
 }
 
-/* pawn_moves
+/** pawn_moves
  * Produce pseudo-legal pawn moves for the pawn at (row,col) in `board` and
  * append them to `move_list`. Handles quiet pushes, double pushes from the
  * start rank, captures, en-passant targets and promotion spawns. Returns 1
@@ -300,7 +300,7 @@ int pawn_moves(const Board *brd, int row, int col, MoveList *move_list) {
   return 1;
 }
 
-/* pawn_forward_moves
+/** pawn_forward_moves
  * Internal helper for pawn forward moves (one and two-square advances and
  * promotion on reaching the last rank). `direction` should be -1 for white
  * (moving up the board) and +1 for black. `start_row` is the pawn's initial
@@ -312,11 +312,11 @@ pawn_forward_moves(const Board *brd, int row, int col, MoveList *move_list,
                    int direction, int start_row,
                    int ep_sq) { /* NOLINT(bugprone-easily-swappable-parameters,
                      readability-identifier-length) */
-  /* Move forward one square */
+  /** Move forward one square */
   if (is_valid_position(row + direction, col) &&
       BOARD_AT(brd, row + direction, col) == EMPTY) {
     int to_row = row + direction;
-    /* Promotion on reaching last rank */
+  /** Promotion on reaching last rank */
     if ((CURRENT_PLAYER_OF(brd) == WHITE && to_row == 0) ||
         (CURRENT_PLAYER_OF(brd) == BLACK && to_row == BOARD_SIZE - 1)) {
       Move base = {row,
@@ -346,7 +346,7 @@ pawn_forward_moves(const Board *brd, int row, int col, MoveList *move_list,
       }
     }
 
-    /* Move forward two squares from starting position */
+  /** Move forward two squares from starting position */
     if (row == start_row && is_valid_position(row + (2 * direction), col) &&
         BOARD_AT(brd, row + (2 * direction), col) == EMPTY) {
       Move move2 = {
@@ -360,7 +360,7 @@ pawn_forward_moves(const Board *brd, int row, int col, MoveList *move_list,
   return 1;
 }
 
-/* pawn_capture_moves
+/** pawn_capture_moves
  * Internal helper to generate pawn capture moves (including promotions when
  * the capture reaches the last rank). Appends moves into `move_list`.
  */
@@ -411,7 +411,7 @@ static int pawn_capture_moves(
   return 1;
 }
 
-/* pawn_enpassant_moves
+/** pawn_enpassant_moves
  * Append a legal en-passant capture move if the board's en_passant_sq
  * indicates a valid target adjacent to the pawn. Returns 1 on success, 0 on
  * allocation failure.
@@ -447,7 +447,7 @@ static int pawn_enpassant_moves(
   return 1;
 }
 
-/* knight_moves
+/** knight_moves
  * Append pseudo-legal knight moves from (row,col) to `move_list`. Does not
  * perform king-safety filtering.
  */
@@ -483,7 +483,7 @@ int knight_moves(const Board *brd, int row, int col, MoveList *move_list) {
   return 1;
 }
 
-/* push_board_move_if_valid
+/** push_board_move_if_valid
  * Helper used by sliding-piece generators. Attempts to append a move from
  * (from_row,from_col) to (to_row,to_col). If the destination is empty, a
  * quiet move is appended. If it holds an opponent piece, a capture is
@@ -491,7 +491,7 @@ int knight_moves(const Board *brd, int row, int col, MoveList *move_list) {
  * returns 0 (empty) or 1 (capture). Returns -1 on allocation failure.
  * If `out_kind` is non-NULL it receives the kind (0=empty,1=capture,2=blocked).
  */
-/* Helper to push a move for a sliding piece step. Returns:
+/** Helper to push a move for a sliding piece step. Returns:
  *  -1 on memory failure, 0 if moved to empty square, 1 if captured opponent,
  *  2 if blocked by friendly piece.
  */
@@ -544,7 +544,7 @@ static int push_board_move_if_valid(const Board *brd, int from_row,
   return 2;
 }
 
-/* slider_moves
+/** slider_moves
  * Generic sliding-piece mover: follows `directions` from (row,col) and uses
  * push_board_move_if_valid to append moves until blocked. Returns 1 on
  * success, 0 on allocation failure.
@@ -576,7 +576,7 @@ static int slider_moves(const Board *brd, int row, int col,
   return 1;
 }
 
-/* bishop_moves
+/** bishop_moves
  * Generate diagonal sliding moves for a bishop at (row,col).
  */
 int bishop_moves(const Board *brd, int row, int col, MoveList *move_list) {
@@ -584,7 +584,7 @@ int bishop_moves(const Board *brd, int row, int col, MoveList *move_list) {
   return slider_moves(brd, row, col, directions, DIR_COUNT_4, move_list);
 }
 
-/* rook_moves
+/** rook_moves
  * Generate orthogonal sliding moves for a rook at (row,col).
  */
 int rook_moves(const Board *brd, int row, int col, MoveList *move_list) {
@@ -592,7 +592,7 @@ int rook_moves(const Board *brd, int row, int col, MoveList *move_list) {
   return slider_moves(brd, row, col, directions_rook, DIR_COUNT_4, move_list);
 }
 
-/* queen_moves
+/** queen_moves
  * Generate combined diagonal+orthogonal sliding moves for a queen at
  * (row,col).
  */
@@ -603,7 +603,7 @@ int queen_moves(const Board *brd, int row, int col, MoveList *move_list) {
                       move_list);
 }
 
-/* king_moves
+/** king_moves
  * Generate single-square king moves and castling pseudo-legal moves for a
  * king at (row,col). Caller must filter moves that would leave the king in
  * check.
@@ -647,7 +647,7 @@ int king_moves(const Board *brd, int row, int col, MoveList *move_list) {
   return 1;
 }
 
-/* castling_moves_white / castling_moves_black
+/** castling_moves_white / castling_moves_black
  * Per-color castling validators that append castling moves when the path is
  * clear, the relevant castling right exists, and no intermediate square is
  * attacked. Returns 1 on success, 0 on allocation failure.
@@ -760,7 +760,7 @@ static int castling_moves_black(
   return 1;
 }
 
-/* castling_moves
+/** castling_moves
  * Dispatch to color-specific castling checks.
  */
 int castling_moves(const Board *brd, int row, int col, MoveList *move_list) {

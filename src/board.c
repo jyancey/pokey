@@ -13,23 +13,25 @@
 #include "board.h"
 #include "board_eval.h"
 #include "board_fen.h"
+#include "board_move.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* Local helper constants */
-/* SPRINT_BUF_SIZE moved to constants.h as BOARD_PRINT_BUF_SIZE */
-/* PST_SIZE and PIECE_TYPE_MASK are provided by board.h */
+/** Local helper constants */
+/** SPRINT_BUF_SIZE moved to constants.h as BOARD_PRINT_BUF_SIZE */
+/** PST_SIZE and PIECE_TYPE_MASK are provided by board.h */
 #define QUEEN_SIDE_ROOK_OFFSET 5
+#define PIECE_TYPE_MASK 0x07
 
-/* New: central engine Board instance to migrate callers away from legacy
+/** New: central engine Board instance to migrate callers away from legacy
  * globals. This will be populated from globals during the staged migration and
  * then used directly by higher-level code before removing legacy globals.
  */
 Board engine_board;
 
-/* Initialize a Board struct to the standard chess starting position */
+/** Initialize a Board struct to the standard chess starting position */
 void board_init(Board *brd) {
   if (!brd) {
     return;
@@ -40,7 +42,7 @@ void board_init(Board *brd) {
   board_from_fen(brd, start_fen);
 }
 
-/* Copy one Board struct to another */
+/** Copy one Board struct to another */
 void board_copy(Board *dst, const Board *src) {
   if (!dst || !src) {
     return;
@@ -58,8 +60,9 @@ void board_copy(Board *dst, const Board *src) {
   dst->fullmove_number = src->fullmove_number;
 }
 
-/* FEN parsing helpers moved to board_fen.c (board_fen.h) to reduce file
- * size and surface smaller, testable units. See board_fen_{parse_*}. */
+/** FEN parsing helpers moved to board_fen.c (board_fen.h) to reduce file
+ * size and surface smaller, testable units. See board_fen_{parse_*}.
+ */
 
 /* Parse a FEN string into the provided Board instance.
  * Returns 0 on success, non-zero on parse error.
@@ -69,7 +72,7 @@ int board_from_fen(Board *brd, const char *fen) {
     return 1;
   }
 
-  /* Initialize board to empty/defaults */
+  /** Initialize board to empty/defaults */
   for (int row_i = 0; row_i < BOARD_SIZE; row_i++) {
     for (int col_i = 0; col_i < BOARD_SIZE; col_i++) {
       brd->squares[row_i][col_i] = EMPTY;
@@ -83,12 +86,12 @@ int board_from_fen(Board *brd, const char *fen) {
 
   const char *ptr = fen;
 
-  /* Parse piece placement using extracted helper to reduce complexity */
+  /** Parse piece placement using extracted helper to reduce complexity */
   if (board_fen_parse_piece_placement(&ptr, brd) != 0) {
     return 1;
   }
 
-  /* Skip spaces */
+  /** Skip spaces */
   while (*ptr && isspace((unsigned char)*ptr)) {
     ptr++;
   }
@@ -96,35 +99,35 @@ int board_from_fen(Board *brd, const char *fen) {
     return 0; /* no more fields, accept defaults */
   }
 
-  /* Active color */
+  /** Active color */
   if (*ptr == 'w' || *ptr == 'b') {
     brd->current_player = (*ptr == 'w') ? WHITE : BLACK;
     ptr++;
   } else {
-    /* parse error: expected active color */
+  /** parse error: expected active color */
     return 1;
   }
 
-  /* Skip space */
+  /** Skip space */
   if (*ptr == ' ') {
     ptr++;
   }
 
-  /* Parse castling rights via helper */
+  /** Parse castling rights via helper */
   if (board_fen_parse_castling_rights(&ptr, brd) != 0) {
     return 1;
   }
 
-  /* Skip space */
+  /** Skip space */
   if (*ptr == ' ') {
     ptr++;
   }
 
-  /* En-passant target + move counters: delegate to board_fen helpers */
+  /** En-passant target + move counters: delegate to board_fen helpers */
   if (board_fen_parse_en_passant(&ptr, brd) != 0) {
     return 1;
   }
-  /* Skip spaces then parse move counters */
+  /** Skip spaces then parse move counters */
   while (*ptr && isspace((unsigned char)*ptr)) {
     ptr++;
   }
@@ -137,10 +140,7 @@ int board_from_fen(Board *brd, const char *fen) {
   return 0;
 }
 
-/* Move application/undo implemented in board_move.c */
-#include "board_move.h"
-
-/* Apply a move to a Board instance (instance-local, thread-safe) */
+/** Apply a move to a Board instance (instance-local, thread-safe) */
 void board_make_move(Board *brd, Move *move) {
   /* New implementation forwards to the Board-local helper to avoid
    * temporarily swapping global pointers. This keeps semantics identical
@@ -151,7 +151,7 @@ void board_make_move(Board *brd, Move *move) {
   do_make_move_on(brd, move);
 }
 
-/* Revert a move on a Board instance (instance-local, thread-safe) */
+/** Revert a move on a Board instance (instance-local, thread-safe) */
 void board_unmake_move(Board *brd, Move *move) {
   if (!brd || !move) {
     return;
@@ -159,11 +159,7 @@ void board_unmake_move(Board *brd, Move *move) {
   do_unmake_move_on(brd, move);
 }
 
-/* score_of_piece implemented in board_eval.c */
-
-/* Move helpers implemented in board_move.c */
-
-/* Simple evaluation function */
+/** Simple evaluation function */
 int evaluate_position(void) {
   /* Wrapper: evaluate the global board via evaluate_board */
   Board tmp_board;
@@ -171,7 +167,7 @@ int evaluate_position(void) {
   return evaluate_board(&tmp_board);
 }
 
-/* Board-aware evaluation: compute score from the perspective of
+/** Board-aware evaluation: compute score from the perspective of
  * b->current_player */
 int evaluate_board(const Board *brd) {
   if (!brd) {
@@ -192,7 +188,7 @@ int evaluate_board(const Board *brd) {
   return score * perspective;
 }
 
-/* Convert a piece value to its display character (upper-case for white,
+/** Convert a piece value to its display character (upper-case for white,
  * lower-case for black). Returns '\0' for EMPTY so callers can render '.'
  * instead. Keeping this as a small helper makes the formatting logic much
  * cleaner and easier to test in isolation. */
@@ -227,7 +223,7 @@ static int piece_to_display_char(int piece) {
   return is_white_piece(piece) ? disp_char : tolower((unsigned char)disp_char);
 }
 
-/* Append a single cell (either ". " or "X ") to the output buffer.
+/** Append a single cell (either ". " or "X ") to the output buffer.
  * Returns number of characters written (or that would have been written) so
  * callers can advance the pointer safely. The function clamps writes using
  * the provided buffer end pointer to avoid overflow. */
@@ -246,7 +242,7 @@ static int sprint_write_cell(char **ptr, const char *end, int piece) {
   return written;
 }
 
-/* Create a string representation of the board (simpler, split into
+/** Create a string representation of the board (simpler, split into
  * small helpers to reduce cognitive complexity). */
 void sprint_board(char *buffer, size_t buffer_size) {
   char *ptr = buffer;
@@ -273,7 +269,7 @@ void sprint_board(char *buffer, size_t buffer_size) {
   }
 }
 
-/* Compatibility wrapper: print the global board to stdout. Kept small to
+/** Compatibility wrapper: print the global board to stdout. Kept small to
  * avoid changing existing callers (e.g., UCI code). */
 void print_board(void) {
   char buf[BOARD_PRINT_BUF_SIZE];
@@ -281,7 +277,7 @@ void print_board(void) {
   printf("\n%s\n\n", buf);
 }
 
-/* Compatibility shim: load a FEN into the canonical engine_board. Tests and
+/** Compatibility shim: load a FEN into the canonical engine_board. Tests and
  * older callers use load_fen; prefer using board_from_fen on explicit Board
  * instances in new code. */
 void load_fen(const char *fen) {
@@ -291,7 +287,7 @@ void load_fen(const char *fen) {
   board_from_fen(&engine_board, fen);
 }
 
-/* Helper functions for piece operations */
+/** Helper functions for piece operations */
 int is_valid_position(int row, int col) {
   return (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE);
 }
@@ -310,16 +306,13 @@ int get_piece_color(int piece) {
   return (piece & (WHITE | BLACK));
 }
 
-/* Use named mask for piece-type extraction to avoid magic number */
-#define PIECE_TYPE_MASK 0x07
+/** Use named mask for piece-type extraction to avoid magic number */
 int get_piece_type(int piece) { return (piece & PIECE_TYPE_MASK); }
 
 int is_white_piece(int piece) { return (piece & WHITE); }
 
 int is_black_piece(int piece) { return (piece & BLACK); }
 
-/* Board-aware variant: operate on the given Board struct without touching
- * globals */
 /* Forward declarations for extracted attack helpers */
 static int pawn_attacks_at(const Board *brd, int row, int col,
                            int attacker_color);
@@ -333,8 +326,8 @@ static int king_attacks_at(const Board *brd, int row, int col,
                            int attacker_color);
 
 int is_square_attacked_board(
-    const Board *brd, int row, int col,
-    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+  const Board *brd, int row, int col,
+  int attacker_color)
 {
   /* Delegate to smaller helpers for clarity and testability */
   if (pawn_attacks_at(brd, row, col, attacker_color)) {
@@ -356,13 +349,13 @@ int is_square_attacked_board(
   return 0;
 }
 
-/* Small helpers extracted from the monolithic attack checker. They mirror
+/** Small helpers extracted from the monolithic attack checker. They mirror
  * the original logic but are easier to unit-test and reduce cognitive
  * complexity on the main function.
  */
 static int pawn_attacks_at(
-    const Board *brd, int row, int col,
-    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+  const Board *brd, int row, int col,
+  int attacker_color)
 {
   int dir = (attacker_color == WHITE) ? -1 : 1;
   int pawn_row = row + dir;
@@ -382,8 +375,8 @@ static int pawn_attacks_at(
 }
 
 static int knight_attacks_at(
-    const Board *brd, int row, int col,
-    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+  const Board *brd, int row, int col,
+  int attacker_color)
 {
   int knight_moves[KNIGHT_DIRS][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2},
                                       {1, -2},  {1, 2},  {2, -1},  {2, 1}};
@@ -402,8 +395,8 @@ static int knight_attacks_at(
 }
 
 static int rook_queen_attacks_at(
-    const Board *brd, int row, int col,
-    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+  const Board *brd, int row, int col,
+  int attacker_color)
 {
   int rook_dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
   for (int dir_idx = 0; dir_idx < 4; dir_idx++) {
@@ -433,8 +426,8 @@ static int rook_queen_attacks_at(
 }
 
 static int bishop_queen_attacks_at(
-    const Board *brd, int row, int col,
-    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+  const Board *brd, int row, int col,
+  int attacker_color)
 {
   int bishop_dirs[4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
   for (int dir_idx = 0; dir_idx < 4; dir_idx++) {
@@ -464,8 +457,8 @@ static int bishop_queen_attacks_at(
 }
 
 static int king_attacks_at(
-    const Board *brd, int row, int col,
-    int attacker_color) /* NOLINT(bugprone-easily-swappable-parameters) */
+  const Board *brd, int row, int col,
+  int attacker_color)
 {
   for (int dr = -1; dr <= 1; dr++) {
     for (int dc = -1; dc <= 1; dc++) {
@@ -487,7 +480,7 @@ static int king_attacks_at(
   return 0;
 }
 
-/* Board-aware king finder */
+/** Board-aware king finder */
 int find_king_position_board(
     const Board *brd, int color, int *out_row,
     int *out_col) /* NOLINT(bugprone-easily-swappable-parameters) */
@@ -503,23 +496,4 @@ int find_king_position_board(
     }
   }
   return 0;
-}
-
-/* Backwards-compatible wrappers that use the active/global board */
-int is_square_attacked(
-    int row, int col,
-    int by_color) /* NOLINT(bugprone-easily-swappable-parameters) */
-{
-  Board tmp_board;
-  board_copy(&tmp_board, &engine_board);
-  return is_square_attacked_board(&tmp_board, row, col, by_color);
-}
-
-int find_king_position(
-    int color, int *row,
-    int *col) /* NOLINT(bugprone-easily-swappable-parameters) */
-{
-  Board tmp_board;
-  board_copy(&tmp_board, &engine_board);
-  return find_king_position_board(&tmp_board, color, row, col);
 }

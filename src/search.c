@@ -23,16 +23,16 @@
 
 volatile long nodes_searched = 0;
 extern volatile int stop_search;
-/* Local constants to avoid magic numbers in this file */
+#/** Local constants to avoid magic numbers in this file */
 #define PVBUF_SIZE 256
 #define TMPSTR_SIZE 32
 /* Frequency (in nodes) for emitting a sparse progress report. */
 #define NODE_PROGRESS_REPORT_INTERVAL 10000
 
-/* Forward declaration for internal helper used before its definition. */
+/** Forward declaration for internal helper used before its definition. */
 static void evaluate_root_moves(Board *working, const MoveList *out_ml,
                                 SearchResult *res);
-/* File-scope helper for the common early-exit checks used by alphabeta.
+/** File-scope helper for the common early-exit checks used by alphabeta.
  * Kept static to limit visibility to this translation unit. */
 static int handle_pre_search_checks(Board *board_ptr, int depth_val,
                                     SearchResult *result_ptr) {
@@ -55,14 +55,14 @@ static int handle_pre_search_checks(Board *board_ptr, int depth_val,
   }
   return 0;
 }
-/* Helper: print sparse progress reports */
+/** Helper: print sparse progress reports */
 static void print_sparse_progress(int depth, int alpha, int beta) {
   printf("info nodes %ld depth %d alpha %d beta %d\n", nodes_searched,
          depth, alpha, beta);
   fflush(stdout);
 }
 
-/* Helper: evaluate a single move at depth-1 and update bests; returns 1 if
+/** Helper: evaluate a single move at depth-1 and update bests; returns 1 if
  * pruning occurred (beta<=alpha) and 0 otherwise. This extracts apply/recall
  * logic from the loop to reduce nesting in alphabeta. */
 /* Move evaluation actions to allow the caller to know whether we pruned
@@ -70,18 +70,18 @@ static void print_sparse_progress(int depth, int alpha, int beta) {
 enum MoveEvalAction { MOVE_ACTION_CONTINUE = 0, MOVE_ACTION_PRUNE = 1,
                       MOVE_ACTION_STOP = 2 };
 
-/* Evaluate a single move at depth-1 and update bests. Returns a
+/** Evaluate a single move at depth-1 and update bests. Returns a
  * MoveEvalAction indicating whether the search should continue, was
  * pruned, or stopped early due to an external stop request. */
 static enum MoveEvalAction evaluate_move_and_maybe_prune(
     Board *brd, Move *move, int depth, int *alpha_ptr, int beta,
     int *max_eval_ptr, Move *best_move, SearchResult *best_result_child) {
-  /* Check for external stop before expensive work */
+  /** Check for external stop before expensive work */
   if (stop_search) {
     return MOVE_ACTION_STOP;
   }
 
-  /* Apply move */
+  /** Apply move */
   board_make_move(brd, move);
   SearchResult sub_result = alphabeta(brd, depth - 1, -beta, -(*alpha_ptr));
   int eval = -sub_result.score;
@@ -98,7 +98,7 @@ static enum MoveEvalAction evaluate_move_and_maybe_prune(
   }
 
   if (beta <= *alpha_ptr) {
-    /* Log prune event */
+    /** Log prune event */
     printf("info prune depth %d nodes %ld alpha %d beta %d move %c%c%c%c\n",
            depth, nodes_searched, *alpha_ptr, beta,
            'a' + move->from_col,
@@ -117,7 +117,7 @@ static enum MoveEvalAction evaluate_move_and_maybe_prune(
   return MOVE_ACTION_CONTINUE;
 }
 
-/* Helper: prepare moves for the node. Initializes move_list and handles
+/** Helper: prepare moves for the node. Initializes move_list and handles
  * allocation failure and terminal-node detection (checkmate/stalemate).
  * Returns 1 on success (moves populated and search should continue), 0 if
  * caller should return early (result filled).
@@ -147,13 +147,13 @@ static int prepare_moves(Board *brd, int depth, MoveList *move_list,
     } else {
       result->score = 0;
     }
-    move_list_free(move_list);
+  move_list_free(move_list);
     return 0;
   }
   return 1;
 }
 
-/* Helper: iterate over moves in a node, evaluating each child and applying
+/** Helper: iterate over moves in a node, evaluating each child and applying
  * pruning/stop checks. Returns 1 if the loop exited early due to an
  * external stop request, 0 otherwise. On return the supplied pointers are
  * updated with the best found values. This isolates loop control from the
@@ -176,7 +176,7 @@ static int evaluate_moves_loop(Board *brd, MoveList *move_list, int depth,
   return 0;
 }
 
-/* Helper: build principal variation in a SearchResult from a best move and
+/** Helper: build principal variation in a SearchResult from a best move and
  * its child's PV. Extracted to reduce code duplication inside
  * `alphabeta`. */
 static void build_result_pv(SearchResult *result, Move best_move,
@@ -197,7 +197,7 @@ static void build_result_pv(SearchResult *result, Move best_move,
   }
 }
 
-/* Alpha-Beta search using the negamax framework. The score is always from
+/** Alpha-Beta search using the negamax framework. The score is always from
  * the perspective of the current player. */
 SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
   SearchResult result;
@@ -208,7 +208,7 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
    * when brd is known-good. */
   result.best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
 
-  /* Perform early checks (NULL board, depth==0, external stop). See
+  /** Perform early checks (NULL board, depth==0, external stop). See
    * handle_pre_search_checks defined at file scope. If the helper returns
    * non-zero it indicates an early return is required and `result` has
    * been populated accordingly. */
@@ -216,7 +216,7 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
     return result;
   }
 
-  /* Generate moves for this board using the board-aware `moves()` API */
+  /** Generate moves for this board using the board-aware `moves()` API */
   MoveList move_list;
   if (!prepare_moves(brd, depth, &move_list, &result, alpha, beta)) {
     return result;
@@ -226,7 +226,7 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
   Move best_move = move_list.moves[0]; /* Default to first move */
   SearchResult best_result_child = {0};
 
-  /* Evaluate child moves in a separated helper to keep this function
+  /** Evaluate child moves in a separated helper to keep this function
    * concise and easier to lint. If we stopped early due to an external
    * request, return a conservative result. */
   if (evaluate_moves_loop(brd, &move_list, depth, &alpha, beta, &max_eval,
@@ -237,23 +237,22 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
     return result;
   }
 
-  result.score = max_eval;
   result.best_move = best_move;
   build_result_pv(&result, best_move, &best_result_child);
   move_list_free(&move_list);
   return result;
 }
 
-/* Find the best move using advanced search */
-/* Helper: check if a move (in UCI notation) appears in a space-separated
+/** Find the best move using advanced search */
+/** Helper: check if a move (in UCI notation) appears in a space-separated
  * list of allowed moves. Returns 1 if allowed or if `searchmoves` is NULL.
  */
 
-/* Collect root moves, filter them by `searchmoves` if provided, and return
+/** Collect root moves, filter them by `searchmoves` if provided, and return
  * a MoveList owned by the caller. Returns 1 on success, 0 on failure.
  */
 
-/* Perform search at a single depth. This abstracts the root-level
+/** Perform search at a single depth. This abstracts the root-level
  * 'searchmoves' handling and returns a SearchResult for that depth.
  */
 static SearchResult search_at_depth(Board *search_board, int depth_iter,
@@ -275,14 +274,15 @@ static SearchResult search_at_depth(Board *search_board, int depth_iter,
   return res;
 }
 
-/* Build a space-separated PV string from a SearchResult into pvbuf. */
+/** Build a space-separated PV string from a SearchResult into pvbuf. */
 
-/* Fallback: pick first legal move at root if search failed to return a move. */
-// Helper implementations (searchmoves_allows, collect_and_filter_root_moves,
-// build_pv_string, fallback_select_move) moved to
-// `src/search_helpers.c` and declared in `inc/search_helpers.h`.
+/** Fallback: pick first legal move at root if search failed to return a move. */
+/** Helper implementations (searchmoves_allows, collect_and_filter_root_moves,
+ * build_pv_string, fallback_select_move) moved to
+ * `src/search_helpers.c` and declared in `inc/search_helpers.h`.
+ */
 
-/* Evaluate filtered root moves (in out_ml) by performing a shallow search
+/** Evaluate filtered root moves (in out_ml) by performing a shallow search
  * (calling alphabeta on each candidate) and populate `res` with the best
  * result. Caller should have applied/undone moves on a separate working
  * board when calling alphabeta; this function will make/unmake moves on the
