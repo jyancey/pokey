@@ -12,11 +12,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "constants.h"
 #define FEN_PREFIX "fen "
 #define MOVES_PREFIX "moves"
-#define FEN_BUF_SIZE 256
-#define MOVES_BUF_SIZE 1024
-#define PROMO_TOKEN_LEN 5
 
 /* Parse a UCI 'position' command. If a FEN is present, fill `out_board`
  * and copy any moves string into `moves_out` (moves_out_size must be >0).
@@ -27,6 +25,7 @@
 static int parse_fen_and_moves(const char *fen_start, const char *moves_start,
                                Board *out_board, char *moves_out,
                                size_t moves_out_size) {
+  (void)moves_out_size; /* parameter intentionally unused; kept for API */
   size_t len = (size_t)(moves_start - fen_start);
   while (len > 0 && isspace((unsigned char)fen_start[len - 1])) {
     len--;
@@ -52,6 +51,7 @@ static int parse_fen_and_moves(const char *fen_start, const char *moves_start,
 
 static int parse_fen_only(const char *fen_start, Board *out_board,
                           char *moves_out, size_t moves_out_size) {
+  (void)moves_out_size; /* parameter intentionally unused; kept for API */
   if (board_from_fen(out_board, fen_start) != 0) {
     return -1;
   }

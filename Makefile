@@ -33,6 +33,7 @@ ENGINE_SRCS := \
 	movegen.c \
 	search.c \
 	uci.c \
+	log.c \
 	uci_move.c \
 	uci_time.c \
 	uci_position.c
@@ -67,12 +68,12 @@ $(TARGET): $(ENGINE_OBJS)
 # Build a single test runner binary that uses the real UCI implementation
 # (do NOT include main.c here; tests/test_runner.c provides test `main`).
 unit_tests: $(filter-out main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
-	$(CC) $(CFLAGS) -I. -o $@ board.c board_eval.c board_fen.c board_move.c movegen.c search.c uci.c uci_move.c uci_time.c uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -I. -o $@ board.c board_eval.c board_fen.c board_move.c movegen.c search.c uci.c log.c uci_move.c uci_time.c uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # ASAN-enabled test build
 unit_tests_asan: CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 unit_tests_asan: clean
-	$(CC) $(CFLAGS) -I. -o unit_tests_asan board.c board_eval.c board_fen.c board_move.c movegen.c search.c uci.c uci_move.c uci_time.c uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -I. -o unit_tests_asan board.c board_eval.c board_fen.c board_move.c movegen.c search.c uci.c log.c uci_move.c uci_time.c uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # Convenience: build+run tests
 uci_smoke: $(TARGET)

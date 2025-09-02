@@ -10,6 +10,7 @@
 #include "search.h"
 #include "board.h"
 #include "movegen.h"
+#include "log.h"
 #include <limits.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -74,8 +75,8 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
    * progress. Keep reporting sparse to avoid overwhelming output. */
   if (nodes_searched % NODE_PROGRESS_REPORT_INTERVAL == 0) {
     /* small helper to keep alphabeta core short */
-    printf("info nodes %ld depth %d alpha %d beta %d\n", nodes_searched, depth,
-           alpha, beta);
+  printf("info nodes %ld depth %d alpha %d beta %d\n", nodes_searched, depth,
+       alpha, beta);
     fflush(stdout);
   }
 
@@ -133,11 +134,18 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
     if (beta <= alpha) {
       /* small helper output for prune events */
       printf("info prune depth %d nodes %ld alpha %d beta %d move %c%c%c%c\n",
-             depth, nodes_searched, alpha, beta,
-             'a' + move_list.moves[i].from_col,
-             (char)('0' + (BOARD_SIZE - move_list.moves[i].from_row)),
-             'a' + move_list.moves[i].to_col,
-             (char)('0' + (BOARD_SIZE - move_list.moves[i].to_row)));
+        depth, nodes_searched, alpha, beta,
+        'a' + move_list.moves[i].from_col,
+        (char)('0' + (BOARD_SIZE - move_list.moves[i].from_row)),
+        'a' + move_list.moves[i].to_col,
+        (char)('0' + (BOARD_SIZE - move_list.moves[i].to_row)));
+      /* Also emit a structured log for easier debugging */
+      log_message("Prune at depth=%d nodes=%ld alpha=%d beta=%d move=%c%c%c%c",
+        depth, nodes_searched, alpha, beta,
+        'a' + move_list.moves[i].from_col,
+        (char)('0' + (BOARD_SIZE - move_list.moves[i].from_row)),
+        'a' + move_list.moves[i].to_col,
+        (char)('0' + (BOARD_SIZE - move_list.moves[i].to_row)));
       fflush(stdout);
       break; /* Alpha-beta pruning */
     }
@@ -342,6 +350,7 @@ Move find_best_move(Board *root_board, int depth, const SearchOptions *opts) {
   best.prev_en_passant_sq = root_board->en_passant_sq;
 
   for (int depth_iter = 1; depth_iter <= depth; depth_iter++) {
+  log_message("Starting iterative deepening at depth_iter=%d", depth_iter);
     /* Delegate iterative deepening and reporting to helper to keep this
      * function small and easier to lint. The helper will update `best` when
      * it finds a legal move. */
@@ -359,12 +368,17 @@ Move find_best_move(Board *root_board, int depth, const SearchOptions *opts) {
     }
     char pvbuf[PVBUF_SIZE] = {0};
     build_pv_string(&res, pvbuf, sizeof(pvbuf));
-    printf("info depth %d nodes %ld score %d pv %s\n", depth_iter,
-           nodes_searched, res.score, pvbuf);
+  printf("info depth %d nodes %ld score %d pv %s\n", depth_iter,
+       nodes_searched, res.score, pvbuf);
+  log_message("Depth %d result: nodes=%ld score=%d pv=%s", depth_iter,
+        nodes_searched, res.score, pvbuf);
     fflush(stdout);
     if (stop_search) {
+    log_message("Stopping iterative deepening early at depth_iter=%d due to stop_search", depth_iter);
       break;
     }
   }
+  log_message("find_best_move returning move from (%d,%d) to (%d,%d)", best.from_row,
+        best.from_col, best.to_row, best.to_col);
   return best;
 }

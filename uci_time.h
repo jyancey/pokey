@@ -17,6 +17,7 @@ int uci_parse_depth(const char *command, int default_depth);
 
 /* Parse time for move in milliseconds from UCI command using the provided
  * canonical board to determine side-to-move. Returns -1 if not specified. */
-long uci_parse_time_for_move_ms(const char *command, const Board *engine_board);
+long uci_parse_time_for_move_ms(const char *command,
+								const Board *board_ctx);
 
 #endif /* UCI_TIME_H */

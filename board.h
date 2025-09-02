@@ -13,6 +13,7 @@
 #include <stdio.h>
 
 #define BOARD_SIZE 8
+#include "constants.h"
 #define SQUARE_COUNT (BOARD_SIZE * BOARD_SIZE)
 #define SQUARE_LAST_INDEX (SQUARE_COUNT - 1)
 #define EMPTY 0
@@ -98,7 +99,7 @@ int get_piece_color(int piece);
 int get_piece_type(int piece);
 int is_white_piece(int piece);
 int is_black_piece(int piece);
-/* log_message declared in uci.h; avoid duplicate declaration here */
+
 
 int is_square_attacked_board(const Board *brd, int row, int col,
                              int attacker_color);

@@ -10,15 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Keyword lengths must match those in uci.c */
-#define DEPTH_KEYWORD_LEN 5
-#define MOVETIME_KEYWORD_LEN 8
-#define WTIME_KEYWORD_LEN 6
-#define BTIME_KEYWORD_LEN 6
-#define MOVESTOGO_KEYWORD_LEN 10
-#define DEFAULT_MOVES_TO_GO 40
-#define MAX_SEARCH_DEPTH 64
-#define DECIMAL_BASE 10
+/* Use shared constants */
+#include "constants.h"
 
 int uci_parse_depth(const char *command, int default_depth) {
   if (!command) {
@@ -52,7 +45,7 @@ static long parse_movestogo(const char *command) {
 }
 
 long uci_parse_time_for_move_ms(const char *command,
-                                const Board *engine_board) {
+                                const Board *board_ctx) {
   if (!command) {
     return -1;
   }
@@ -72,7 +65,7 @@ long uci_parse_time_for_move_ms(const char *command,
   long movestogo = parse_movestogo(command);
 
   if (wtime_pos || btime_pos) {
-    if (engine_board && engine_board->current_player == WHITE) {
+  if (board_ctx && board_ctx->current_player == WHITE) {
       if (wtime_pos) {
         char *endptr;
         long wtime_val =

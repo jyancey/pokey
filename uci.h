@@ -9,6 +9,8 @@
 #ifndef UCI_H
 #define UCI_H
 
+#include "log.h"
+
 void uci_loop(void);
 void handle_uci(void);
 void handle_is_ready(void);
@@ -20,8 +22,6 @@ void handle_setoption(const char *command);
 void handle_ucinewgame(void);
 void handle_ponderhit(void);
 int uci_is_search_active(void);
-void log_board_state(void);
-void log_message(const char *format, ...);
 
 /* Global control flag to request search interruption from other threads */
 extern volatile int stop_search;
