@@ -1,4 +1,4 @@
-/* board_move.c - Move application and undo logic extracted from board.c
+/* @(#)board_move.c - Move application and undo logic extracted from board.c
  *
  * Contains castling, en-passant, promotion handling and state updates.
  *
@@ -9,7 +9,6 @@
 
 /* Named offset used when moving the rook during queen-side castling */
 #define QUEEN_SIDE_ROOK_OFFSET 5
-#define PIECE_TYPE_MASK 0x07
 
 static void handle_castling_move_on(Board *board_ptr, Move *move_ptr) {
   if (!board_ptr || !move_ptr) {

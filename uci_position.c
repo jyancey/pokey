@@ -7,7 +7,6 @@
  * Copyright (C) 2025 John Yancey
  */
 #include "uci_position.h"
-#include "board_fen.h" /* assume board_from_fen declared here */
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -97,8 +96,8 @@ int uci_parse_position(const char *command, Board *out_board, char *moves_out,
 /* Apply moves given as a whitespace-separated string to `engine_board`.
  * Returns 0 on success, non-zero on first error.
  */
-int uci_apply_moves(Board *engine_board, const char *moves_str) {
-  if (!engine_board || !moves_str) {
+int uci_apply_moves(Board *target_board, const char *moves_str) {
+  if (!target_board || !moves_str) {
     return -1;
   }
   if (moves_str[0] == '\0') {
@@ -106,11 +105,11 @@ int uci_apply_moves(Board *engine_board, const char *moves_str) {
   }
 
   char moves_buffer[MOVES_BUF_SIZE];
-  int mvn = snprintf(moves_buffer, sizeof(moves_buffer), "%s", moves_str);
-  if (mvn < 0) {
+  int written_len = snprintf(moves_buffer, sizeof(moves_buffer), "%s", moves_str);
+  if (written_len < 0) {
     return -1;
   }
-  if (mvn >= (int)sizeof(moves_buffer)) {
+  if (written_len >= (int)sizeof(moves_buffer)) {
     moves_buffer[sizeof(moves_buffer) - 1] = '\0';
   }
 
@@ -153,7 +152,7 @@ int uci_apply_moves(Board *engine_board, const char *moves_str) {
     }
 
     Board cur;
-    board_copy(&cur, engine_board);
+    board_copy(&cur, target_board);
     Move move = {.from_row = from_row,
                  .from_col = from_col,
                  .to_row = to_row,
@@ -164,7 +163,7 @@ int uci_apply_moves(Board *engine_board, const char *moves_str) {
                  .prev_castling_rights = cur.castling_rights,
                  .prev_en_passant_sq = cur.en_passant_sq};
 
-    board_make_move(engine_board, &move);
+    board_make_move(target_board, &move);
     move_token = strtok(NULL, " \t\n");
   }
   return 0;

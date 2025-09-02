@@ -1,4 +1,4 @@
-/* board_move.h - Move application and undo helpers (board-local)
+/* @(#)board_move.h - Move application and undo helpers (board-local)
  *
  * Copyright (C) 2025 John Yancey
  */

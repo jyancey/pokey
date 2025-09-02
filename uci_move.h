@@ -1,4 +1,4 @@
-/* uci_move.h - helper to format Move as UCI string
+/* @(#)uci_move.h - helper to format Move as UCI string
  *
  * Provides a single utility used by the UCI module to convert a Move
  * structure into the short UCI move string (e.g. "e2e4" or "e7e8q").

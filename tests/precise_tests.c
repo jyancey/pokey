@@ -6,10 +6,10 @@
 static int has_move_with_promo(MoveList *move_list, int from_row, int from_col,
                                int to_row, int to_col, int promo_type) {
   for (int i = 0; i < move_list->count; i++) {
-    Move mv = move_list->moves[i];
-    if (mv.from_row == from_row && mv.from_col == from_col &&
-        mv.to_row == to_row && mv.to_col == to_col &&
-        mv.promotion == promo_type) {
+  Move move_item = move_list->moves[i];
+  if (move_item.from_row == from_row && move_item.from_col == from_col &&
+    move_item.to_row == to_row && move_item.to_col == to_col &&
+    move_item.promotion == promo_type) {
       return 1;
     }
   }
@@ -19,9 +19,9 @@ static int has_move_with_promo(MoveList *move_list, int from_row, int from_col,
 static int has_move(MoveList *move_list, int from_row, int from_col, int to_row,
                     int to_col) {
   for (int i = 0; i < move_list->count; i++) {
-    Move mv = move_list->moves[i];
-    if (mv.from_row == from_row && mv.from_col == from_col &&
-        mv.to_row == to_row && mv.to_col == to_col) {
+  Move move_item = move_list->moves[i];
+  if (move_item.from_row == from_row && move_item.from_col == from_col &&
+    move_item.to_row == to_row && move_item.to_col == to_col) {
       return 1;
     }
   }
@@ -38,9 +38,9 @@ int run_precise_tests(void) {
    */
   load_fen("4k3/8/8/3pP3/8/8/3K4 w - d6 0 1");
   {
-    Board tmpb;
-    board_copy(&tmpb, &engine_board);
-    if (!moves(&tmpb, &move_list)) {
+    Board tmp_board;
+    board_copy(&tmp_board, &engine_board);
+    if (!moves(&tmp_board, &move_list)) {
       printf("FAIL: en-passant allowed (alloc failure)\n");
       failures++;
     }
@@ -55,9 +55,9 @@ int run_precise_tests(void) {
   /* Precise promotion: white pawn on a7 -> a8 promotions (Q,R,B,N) */
   load_fen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
   {
-    Board tmpb;
-    board_copy(&tmpb, &engine_board);
-    if (!moves(&tmpb, &move_list)) {
+    Board tmp_board;
+    board_copy(&tmp_board, &engine_board);
+    if (!moves(&tmp_board, &move_list)) {
       printf("FAIL: promotion types test (alloc failure)\n");
       failures++;
     }
@@ -66,9 +66,9 @@ int run_precise_tests(void) {
   int got_r = has_move_with_promo(&move_list, 1, 0, 0, 0, ROOK);
   int got_b = has_move_with_promo(&move_list, 1, 0, 0, 0, BISHOP);
   int got_n = has_move_with_promo(&move_list, 1, 0, 0, 0, KNIGHT);
-  if (got_q && got_r && got_b && got_n)
+  if (got_q && got_r && got_b && got_n) {
     printf("PASS: promotion types Q/R/B/N generated\n");
-  else {
+  } else {
     printf("FAIL: missing promotion types (Q=%d R=%d B=%d N=%d)\n", got_q,
            got_r, got_b, got_n);
     failures++;
@@ -78,16 +78,16 @@ int run_precise_tests(void) {
    */
   load_fen("r7/1P6/8/8/8/8/8/4K3 w - - 0 1");
   {
-    Board tmpb;
-    board_copy(&tmpb, &engine_board);
-    if (!moves(&tmpb, &move_list)) {
+    Board tmp_board;
+    board_copy(&tmp_board, &engine_board);
+    if (!moves(&tmp_board, &move_list)) {
       printf("FAIL: promotion-capture to queen (alloc failure)\n");
       failures++;
     }
   }
-  if (has_move_with_promo(&move_list, 1, 1, 0, 0, QUEEN))
+  if (has_move_with_promo(&move_list, 1, 1, 0, 0, QUEEN)) {
     printf("PASS: promotion-capture to queen generated\n");
-  else {
+  } else {
     printf("FAIL: promotion-capture to queen not generated\n");
     failures++;
   }
@@ -96,9 +96,9 @@ int run_precise_tests(void) {
    * to move off-file to d2 (6,3) if pinned. */
   load_fen("4r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
   {
-    Board tmpb;
-    board_copy(&tmpb, &engine_board);
-    if (!moves(&tmpb, &move_list)) {
+    Board tmp_board;
+    board_copy(&tmp_board, &engine_board);
+    if (!moves(&tmp_board, &move_list)) {
       printf("FAIL: pinned rook test (alloc failure)\n");
       failures++;
       if (!has_move(&move_list, BOARD_SIZE - 2, 4, BOARD_SIZE - 2, 3)) {

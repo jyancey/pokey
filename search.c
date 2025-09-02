@@ -26,6 +26,10 @@ extern volatile int stop_search;
 /* Frequency (in nodes) for emitting a sparse progress report. */
 #define NODE_PROGRESS_REPORT_INTERVAL 10000
 
+/* Forward declaration for internal helper used before its definition. */
+static void evaluate_root_moves(Board *working, MoveList *out_ml, int depth,
+                                SearchResult *res);
+
 /* Alpha-Beta search using the negamax framework. The score is always from
  * the perspective of the current player. */
 SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
@@ -294,14 +298,14 @@ static void build_pv_string(const SearchResult *res, char *pvbuf,
 /* Fallback: pick first legal move at root if search failed to return a move. */
 static Move fallback_select_move(Board *search_board) {
   Move fallback = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
-  MoveList ml;
-  move_list_init(&ml);
-  if (moves(search_board, &ml)) {
-    if (ml.count > 0) {
-      fallback = ml.moves[0];
+  MoveList move_list_local;
+  move_list_init(&move_list_local);
+  if (moves(search_board, &move_list_local)) {
+    if (move_list_local.count > 0) {
+      fallback = move_list_local.moves[0];
     }
   }
-  move_list_free(&ml);
+  move_list_free(&move_list_local);
   return fallback;
 }
 
@@ -315,14 +319,14 @@ static void evaluate_root_moves(Board *working, MoveList *out_ml, int depth,
                                 SearchResult *res) {
   int best_eval = INT_MIN;
   Move best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
-  for (int ri = 0; ri < out_ml->count; ri++) {
-    board_make_move(working, &out_ml->moves[ri]);
+  for (int root_index = 0; root_index < out_ml->count; root_index++) {
+    board_make_move(working, &out_ml->moves[root_index]);
     SearchResult sub = alphabeta(working, depth - 1, INT_MIN, INT_MAX);
     int eval = -sub.score;
-    board_unmake_move(working, &out_ml->moves[ri]);
+    board_unmake_move(working, &out_ml->moves[root_index]);
     if (eval > best_eval) {
       best_eval = eval;
-      best_move = out_ml->moves[ri];
+      best_move = out_ml->moves[root_index];
       /* copy PV from sub into res (minimal) */
       res->pv_length = 0;
       if (best_move.from_row != -1) {

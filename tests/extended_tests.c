@@ -7,9 +7,9 @@
 static int has_move(MoveList *move_list, int from_row, int from_col, int to_row,
                     int to_col) {
   for (int i = 0; i < move_list->count; i++) {
-    Move mv = move_list->moves[i];
-    if (mv.from_row == from_row && mv.from_col == from_col &&
-        mv.to_row == to_row && mv.to_col == to_col) {
+  Move move_item = move_list->moves[i];
+  if (move_item.from_row == from_row && move_item.from_col == from_col &&
+    move_item.to_row == to_row && move_item.to_col == to_col) {
       return 1;
     }
   }
@@ -36,9 +36,9 @@ int run_extended_tests(void) {
    * mainly check engine doesn't crash and correctly includes en-passant if
    * legal */
   {
-    Board tmpb;
-    board_copy(&tmpb, &engine_board);
-    if (!moves(&tmpb, &move_list)) {
+    Board tmp_board;
+    board_copy(&tmp_board, &engine_board);
+    if (!moves(&tmp_board, &move_list)) {
       printf(
           "FAIL: extended en-passant generation smoke test (alloc failure)\n");
       failures++;
@@ -59,9 +59,9 @@ int run_extended_tests(void) {
    * pinned vertically */
   load_fen("2k1r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
   {
-    Board tmpb;
-    board_copy(&tmpb, &engine_board);
-    if (!moves(&tmpb, &move_list)) {
+    Board tmp_board;
+    board_copy(&tmp_board, &engine_board);
+    if (!moves(&tmp_board, &move_list)) {
       printf("FAIL: pinned-piece generation (alloc failure)\n");
       failures++;
     }
@@ -81,9 +81,9 @@ int run_extended_tests(void) {
   /* Ensure both kings exist: black king on e8, pawn on a7, white king on e1 */
   load_fen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
   {
-    Board tmpb;
-    board_copy(&tmpb, &engine_board);
-    if (!moves(&tmpb, &move_list)) {
+    Board tmp_board;
+    board_copy(&tmp_board, &engine_board);
+    if (!moves(&tmp_board, &move_list)) {
       printf("FAIL: promotion move generated (basic) (alloc failure)\n");
       failures++;
     }
@@ -100,9 +100,9 @@ int run_extended_tests(void) {
    * leave king in check are filtered */
   load_fen("8/5k2/8/8/8/2q5/3P4/3K4 w - - 0 1");
   {
-    Board tmpb;
-    board_copy(&tmpb, &engine_board);
-    if (!moves(&tmpb, &move_list)) {
+    Board tmp_board;
+    board_copy(&tmp_board, &engine_board);
+    if (!moves(&tmp_board, &move_list)) {
       printf("FAIL: discovered-check smoke test (alloc failure)\n");
       failures++;
     }

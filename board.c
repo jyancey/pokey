@@ -17,13 +17,9 @@
 #include <string.h>
 
 /* Local helper constants */
-#define SPRINT_BUF_SIZE 1024
-/* Piece-square table size (BOARD_SIZE * BOARD_SIZE) to avoid magic literals */
-#define PST_SIZE (BOARD_SIZE * BOARD_SIZE)
-/* Named offset used when moving the rook during queen-side castling */
+/* SPRINT_BUF_SIZE moved to constants.h as BOARD_PRINT_BUF_SIZE */
+/* PST_SIZE and PIECE_TYPE_MASK are provided by board.h */
 #define QUEEN_SIDE_ROOK_OFFSET 5
-/* Mask to extract the piece type from a piece value (low 3 bits) */
-#define PIECE_TYPE_MASK 0x07
 
 /* New: central engine Board instance to migrate callers away from legacy
  * globals. This will be populated from globals during the staged migration and
@@ -282,7 +278,7 @@ void sprint_board(char *buffer, size_t buffer_size) {
 /* Compatibility wrapper: print the global board to stdout. Kept small to
  * avoid changing existing callers (e.g., UCI code). */
 void print_board(void) {
-  char buf[SPRINT_BUF_SIZE];
+  char buf[BOARD_PRINT_BUF_SIZE];
   sprint_board(buf, sizeof(buf));
   printf("\n%s\n\n", buf);
 }

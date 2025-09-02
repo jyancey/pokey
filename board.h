@@ -19,6 +19,12 @@
 #define EMPTY 0
 #define KNIGHT_DIRS 8
 
+/* Piece-square table size for board-eval arrays */
+#define PST_SIZE (BOARD_SIZE * BOARD_SIZE)
+
+/* Mask to extract the piece type from a piece value (low 3 bits) */
+#define PIECE_TYPE_MASK 0x07
+
 /* Piece values for evaluation */
 #define PAWN_VALUE 100
 #define KNIGHT_VALUE 320
