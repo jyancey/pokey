@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "constants.h"
+#include "log.h"
 #define FEN_PREFIX "fen "
 #define MOVES_PREFIX "moves"
 
@@ -107,10 +108,12 @@ int uci_parse_position(const char *command, Board *out_board, char *moves_out,
  */
 int uci_apply_moves(Board *target_board, const char *moves_str) {
   if (!target_board || !moves_str) {
-    return -1;
+  log_message("uci_apply_moves: null target_board or moves_str");
+  return -1;
   }
   if (moves_str[0] == '\0') {
-    return 0;
+  log_message("uci_apply_moves: empty moves string (nothing to apply)");
+  return 0;
   }
 
   char moves_buffer[MOVES_BUF_SIZE];
@@ -124,24 +127,37 @@ int uci_apply_moves(Board *target_board, const char *moves_str) {
 
   char *move_token = strtok(moves_buffer, " \t\n");
   while (move_token != NULL) {
-    if (strlen(move_token) < 4) {
-      return -1;
-    }
-    if (!(move_token[0] >= 'a' && move_token[0] <= 'h' &&
-          move_token[2] >= 'a' && move_token[2] <= 'h' &&
-          move_token[1] >= '1' && move_token[1] <= '8' &&
-          move_token[3] >= '1' && move_token[3] <= '8')) {
+    size_t token_len = strlen(move_token);
+    if (token_len < 4) {
+      log_message("uci_apply_moves: rejected token '%s' (too short)", move_token);
       return -1;
     }
 
-    int from_col = move_token[0] - 'a';
-    int from_row = BOARD_SIZE - (move_token[1] - '0');
-    int to_col = move_token[2] - 'a';
-    int to_row = BOARD_SIZE - (move_token[3] - '0');
+    /* Accept uppercase file letters from GUIs that may send E2E4 */
+    char mtok[64];
+    if (token_len >= sizeof(mtok)) {
+      log_message("uci_apply_moves: rejected token '%s' (too long)", move_token);
+      return -1;
+    }
+    for (size_t i = 0; i < token_len; i++) {
+      mtok[i] = (char)tolower((unsigned char)move_token[i]);
+    }
+    mtok[token_len] = '\0';
+
+    if (!(mtok[0] >= 'a' && mtok[0] <= 'h' && mtok[2] >= 'a' && mtok[2] <= 'h' &&
+          mtok[1] >= '1' && mtok[1] <= '8' && mtok[3] >= '1' && mtok[3] <= '8')) {
+      log_message("uci_apply_moves: rejected token '%s' (invalid coordinates)", move_token);
+      return -1;
+    }
+
+    int from_col = mtok[0] - 'a';
+    int from_row = BOARD_SIZE - (mtok[1] - '0');
+    int to_col = mtok[2] - 'a';
+    int to_row = BOARD_SIZE - (mtok[3] - '0');
 
     int promotion_piece_type = 0;
-    if (strlen(move_token) == PROMO_TOKEN_LEN) {
-      switch (tolower((unsigned char)move_token[4])) {
+    if (token_len == PROMO_TOKEN_LEN) {
+      switch (mtok[4]) {
       case 'q':
         promotion_piece_type = QUEEN;
         break;
@@ -155,8 +171,8 @@ int uci_apply_moves(Board *target_board, const char *moves_str) {
         promotion_piece_type = KNIGHT;
         break;
       default:
-        promotion_piece_type = 0;
-        break;
+        log_message("uci_apply_moves: rejected token '%s' (invalid promotion '%c')", move_token, mtok[4]);
+        return -1;
       }
     }
 
@@ -172,8 +188,19 @@ int uci_apply_moves(Board *target_board, const char *moves_str) {
                  .prev_castling_rights = cur.castling_rights,
                  .prev_en_passant_sq = cur.en_passant_sq};
 
+    if (move.piece == EMPTY) {
+      log_message("uci_apply_moves: rejected token '%s' (no piece on from-square %d,%d)", move_token, from_row, from_col);
+      return -1;
+    }
+    if (get_piece_color(move.piece) != target_board->current_player) {
+      log_message("uci_apply_moves: rejected token '%s' (piece color mismatch on from-square)", move_token);
+      return -1;
+    }
+
     board_make_move(target_board, &move);
     move_token = strtok(NULL, " \t\n");
   }
+
+  log_message("uci_apply_moves: applied moves '%s'", moves_str);
   return 0;
 }

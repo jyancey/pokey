@@ -416,7 +416,7 @@ void handle_position(const char *command) {
       }
     }
   } else {
-    log_message("No position recognized in command");
+  log_message("No position recognized in command: '%s'", command);
   }
 }
 
@@ -519,9 +519,8 @@ void handle_stop(void) {
     stop_search = 1;
     /* Wait for thread to finish */
     pthread_join(search_thread, NULL);
-    log_message("Search stopped and thread joined");
-    printf("info string Search stopped by user\n");
-    fflush(stdout);
+  log_message("Search stopped and thread joined");
+  uci_emit("info string Search stopped by user");
   } else {
     log_message("No active search to stop");
   }

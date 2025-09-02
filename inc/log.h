@@ -38,4 +38,13 @@ void log_board_state(void);
  */
 void log_move(const Move *move);
 
+/**
+ * @brief Emit a UCI-formatted line to stdout in a thread-safe manner.
+ *
+ * This is used to serialize UCI "info"/"bestmove" output and avoid
+ * interleaving with other logging which may write to stderr or the
+ * engine log file.
+ */
+void uci_emit(const char *format, ...);
+
 #endif /* POKEY_LOG_H */

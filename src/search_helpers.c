@@ -100,6 +100,14 @@ void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz) {
     if (nbytes <= 0) {
       continue;
     }
+    /* Sanitize tmpstr: only allow printable ASCII (space..~). Replace
+     * non-printable bytes with '?' to avoid emitting invalid UTF-8. */
+    for (int t = 0; t < nbytes; t++) {
+      unsigned char c = (unsigned char)tmpstr[t];
+      if (c < 0x20 || c > 0x7e) {
+        tmpstr[t] = '?';
+      }
+    }
     if (pvpos + (size_t)nbytes + 2 >= pvbufsz) {
       break;
     }

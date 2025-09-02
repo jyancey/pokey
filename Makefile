@@ -21,6 +21,11 @@ CFLAGS := \
 	-fno-common \
 	-fstack-protector-strong
 
+# Enable verbose UCI echoing when building with VERBOSE_UCI=1
+ifneq ($(VERBOSE_UCI),)
+CFLAGS += -DVERBOSE_UCI
+endif
+
 LDFLAGS := -pthread
 
 # Engine sources

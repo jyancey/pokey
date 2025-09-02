@@ -57,8 +57,8 @@ static int handle_pre_search_checks(Board *board_ptr, int depth_val,
 }
 /** Helper: print sparse progress reports */
 static void print_sparse_progress(int depth, int alpha, int beta) {
-  printf("info nodes %ld depth %d alpha %d beta %d\n", nodes_searched,
-         depth, alpha, beta);
+  uci_emit("info nodes %ld depth %d alpha %d beta %d", nodes_searched,
+           depth, alpha, beta);
   fflush(stdout);
 }
 
@@ -83,8 +83,25 @@ static enum MoveEvalAction evaluate_move_and_maybe_prune(
 
   /** Apply move */
   board_make_move(brd, move);
-  SearchResult sub_result = alphabeta(brd, depth - 1, -beta, -(*alpha_ptr));
-  int eval = -sub_result.score;
+  /* Avoid undefined behavior when negating INT_MIN. Perform negation in
+   * a larger type and clamp if necessary. Also log if a child's score is
+   * INT_MIN so we can trace odd states observed in GUI runs. */
+  int neg_beta = (beta == INT_MIN) ? INT_MAX : -beta;
+  int neg_alpha = (*alpha_ptr == INT_MIN) ? INT_MAX : -(*alpha_ptr);
+  SearchResult sub_result = alphabeta(brd, depth - 1, neg_beta, neg_alpha);
+  long long sscore = (long long)sub_result.score;
+  if (sscore == (long long)INT_MIN) {
+    log_message("alphabeta returned INT_MIN for child node (depth=%d); treating as large negative", depth - 1);
+    sscore = INT_MIN + 1; /* avoid overflow when negating */
+  }
+  long long neg_sscore = -sscore;
+  if (neg_sscore > INT_MAX) {
+    neg_sscore = INT_MAX;
+  }
+  if (neg_sscore < INT_MIN) {
+    neg_sscore = INT_MIN;
+  }
+  int eval = (int)neg_sscore;
   board_unmake_move(brd, move);
 
   if (eval > *max_eval_ptr) {
@@ -99,12 +116,12 @@ static enum MoveEvalAction evaluate_move_and_maybe_prune(
 
   if (beta <= *alpha_ptr) {
     /** Log prune event */
-    printf("info prune depth %d nodes %ld alpha %d beta %d move %c%c%c%c\n",
-           depth, nodes_searched, *alpha_ptr, beta,
-           'a' + move->from_col,
-           (char)('0' + (BOARD_SIZE - move->from_row)),
-           'a' + move->to_col,
-           (char)('0' + (BOARD_SIZE - move->to_row)));
+  uci_emit("info prune depth %d nodes %ld alpha %d beta %d move %c%c%c%c",
+       depth, nodes_searched, *alpha_ptr, beta,
+       'a' + move->from_col,
+       (char)('0' + (BOARD_SIZE - move->from_row)),
+       'a' + move->to_col,
+       (char)('0' + (BOARD_SIZE - move->to_row)));
     log_message("Prune at depth=%d nodes=%ld alpha=%d beta=%d move=%c%c%c%c",
                 depth, nodes_searched, *alpha_ptr, beta,
                 'a' + move->from_col,
@@ -213,7 +230,8 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
    * non-zero it indicates an early return is required and `result` has
    * been populated accordingly. */
   if (handle_pre_search_checks(brd, depth, &result)) {
-    return result;
+  log_message("alphabeta early-return depth=%d score=%d pv_length=%d", depth, result.score, result.pv_length);
+  return result;
   }
 
   /** Generate moves for this board using the board-aware `moves()` API */
@@ -233,13 +251,19 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
                           &best_move, &best_result_child)) {
     result.score = max_eval == INT_MIN ? evaluate_board(brd) : max_eval;
     result.best_move = best_move;
+  log_message("alphabeta stopping early depth=%d score=%d pv_length=%d", depth, result.score, result.pv_length);
     move_list_free(&move_list);
     return result;
   }
 
   result.best_move = best_move;
+  /* Ensure result.score is set from the evaluated children. If no child
+   * updated max_eval (remains INT_MIN), fall back to a static evaluation
+   * so callers don't see the INT_MIN sentinel. */
+  result.score = (max_eval == INT_MIN) ? evaluate_board(brd) : max_eval;
   build_result_pv(&result, best_move, &best_result_child);
   move_list_free(&move_list);
+  log_message("alphabeta return depth=%d score=%d pv_length=%d best_move_from=%d best_move_to=%d", depth, result.score, result.pv_length, result.best_move.from_row, result.best_move.to_row);
   return result;
 }
 
@@ -271,6 +295,7 @@ static SearchResult search_at_depth(Board *search_board, int depth_iter,
   } else {
     res = alphabeta(search_board, depth_iter, INT_MIN, INT_MAX);
   }
+  log_message("search_at_depth depth_iter=%d returning score=%d pv_length=%d", depth_iter, res.score, res.pv_length);
   return res;
 }
 
@@ -296,7 +321,7 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
   for (int root_index = 0; root_index < out_ml->count; root_index++) {
     board_make_move(working, &out_ml->moves[root_index]);
     SearchResult sub = alphabeta(working, /* depth-1 */ 0, INT_MIN, INT_MAX);
-    int eval = -sub.score;
+    int eval = (sub.score == INT_MIN) ? INT_MIN : -sub.score;
     board_unmake_move(working, &out_ml->moves[root_index]);
     if (eval > best_eval) {
       best_eval = eval;
@@ -309,6 +334,7 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
     }
   }
   res->score = best_eval;
+  log_message("evaluate_root_moves result score=%d pv_length=%d best_move_from=%d best_move_to=%d", res->score, res->pv_length, res->best_move.from_row, res->best_move.to_row);
   res->best_move = best_move;
 }
 
@@ -343,12 +369,19 @@ Move find_best_move(const Board *root_board, int depth, const SearchOptions *opt
         best = fallback;
       }
     }
-    char pvbuf[PVBUF_SIZE] = {0};
-    build_pv_string(&res, pvbuf, sizeof(pvbuf));
-  printf("info depth %d nodes %ld score %d pv %s\n", depth_iter,
-       nodes_searched, res.score, pvbuf);
+  char pvbuf[PVBUF_SIZE] = {0};
+  build_pv_string(&res, pvbuf, sizeof(pvbuf));
+  /* Defensive debug: log pv_length and first few PV move raw values to
+   * detect uninitialized or corrupted pv arrays that could produce
+   * garbled strings or sentinel scores. */
+  log_message("res.score=%d res.pv_length=%d first_pv0_from=%d first_pv0_to=%d",
+        res.score, res.pv_length,
+        (res.pv_length > 0 ? res.pv[0].from_row : -1),
+        (res.pv_length > 0 ? res.pv[0].to_row : -1));
+  uci_emit("info depth %d nodes %ld score %d pv %s", depth_iter,
+           nodes_searched, res.score, pvbuf);
   log_message("Depth %d result: nodes=%ld score=%d pv=%s", depth_iter,
-        nodes_searched, res.score, pvbuf);
+    nodes_searched, res.score, pvbuf);
     fflush(stdout);
     if (stop_search) {
     log_message("Stopping iterative deepening early at depth_iter=%d due to stop_search", depth_iter);

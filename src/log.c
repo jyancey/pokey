@@ -38,33 +38,57 @@ void log_message(const char *format, ...) {
 
   va_list args;
   va_start(args, format);
+
+  /* Write to file (if available) using a copy of args */
   if (log_file) {
     if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
       fputs(timestr, log_file);
     }
-    vfprintf(log_file, format, args);
+    va_list args_file;
+    va_copy(args_file, args);
+    vfprintf(log_file, format, args_file);
+    va_end(args_file);
     fputc('\n', log_file);
     fflush(log_file);
-    /* Echo logs to stderr only when POKEY_DEBUG=1 to avoid noisy normal runs. */
-    const char *dbg = getenv("POKEY_DEBUG");
-    if (dbg && strcmp(dbg, "1") == 0) {
-      if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
-        fputs(timestr, stderr);
-      }
-      va_list args2;
-      va_copy(args2, args);
-      vfprintf(stderr, format, args2);
-      va_end(args2);
-      fputc('\n', stderr);
-    }
   } else {
     if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
       fputs(timestr, stderr);
     }
-    vfprintf(stderr, format, args);
+    va_list args_err;
+    va_copy(args_err, args);
+    vfprintf(stderr, format, args_err);
+    va_end(args_err);
     fputc('\n', stderr);
     fflush(stderr);
   }
+
+#ifdef VERBOSE_UCI
+  /* Echo logs to stdout in real-time for GUI debugging when compiled with
+   * -DVERBOSE_UCI. Keep the same timestamp prefix. */
+  if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
+    fputs(timestr, stdout);
+  }
+  va_list args_out;
+  va_copy(args_out, args);
+  vfprintf(stdout, format, args_out);
+  va_end(args_out);
+  fputc('\n', stdout);
+  fflush(stdout);
+#endif
+
+  /* Echo logs to stderr only when POKEY_DEBUG=1 to avoid noisy normal runs. */
+  const char *dbg = getenv("POKEY_DEBUG");
+  if (dbg && strcmp(dbg, "1") == 0) {
+    if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
+      fputs(timestr, stderr);
+    }
+    va_list args_dbg;
+    va_copy(args_dbg, args);
+    vfprintf(stderr, format, args_dbg);
+    va_end(args_dbg);
+    fputc('\n', stderr);
+  }
+
   va_end(args);
   pthread_mutex_unlock(&log_mutex);
 }
@@ -85,4 +109,15 @@ void log_move(const Move *move) {
   }
   log_message("Move: from (%d,%d) to (%d,%d)", move->from_row,
               move->from_col, move->to_row, move->to_col);
+}
+
+void uci_emit(const char *format, ...) {
+  pthread_mutex_lock(&log_mutex);
+  va_list args;
+  va_start(args, format);
+  vfprintf(stdout, format, args);
+  va_end(args);
+  fputc('\n', stdout);
+  fflush(stdout);
+  pthread_mutex_unlock(&log_mutex);
 }
