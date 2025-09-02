@@ -1,10 +1,12 @@
-#/* @(#)uci_time.c - UCI time parsing helpers
-# *
-# * Small functions to interpret UCI time control fields (wtime/btime/movetime
-# * etc.) into milliseconds-per-move estimates used by the search control.
-# *
-# * Copyright (C) 2025 John Yancey
-# */
+/**
+ * @file uci_time.c
+ * @brief UCI time parsing helpers
+ *
+ * Small functions to interpret UCI time control fields (wtime/btime/movetime
+ * etc.) into milliseconds-per-move estimates used by the search control.
+ *
+ * @copyright Copyright (C) 2025 John Yancey
+ */
 #include "uci_time.h"
 #include <ctype.h>
 #include <stdlib.h>

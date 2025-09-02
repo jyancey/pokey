@@ -1,10 +1,12 @@
-/* @(#)uci_position.c - UCI position parsing and application
+/**
+ * @file uci_position.c
+ * @brief UCI position parsing and application
  *
  * Parse and apply UCI `position` commands. When a FEN string is supplied,
  * populate a Board instance via `board_from_fen`. When a sequence of moves
  * is provided, apply them in order to reach the requested position.
  *
- * Copyright (C) 2025 John Yancey
+ * @copyright Copyright (C) 2025 John Yancey
  */
 #include "uci_position.h"
 #include <ctype.h>

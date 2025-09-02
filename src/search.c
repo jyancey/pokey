@@ -1,11 +1,13 @@
-/* @(#)search.c - Search and pruning algorithms
+/**
+ * @file search.c
+ * @brief Search and pruning algorithms
  *
  * search.c implements the engine's move selection algorithms, including
  * iterative deepening and alpha-beta/negamax search. It coordinates move
  * generation, evaluation and time control to produce a best-move choice
  * given a Board position.
  *
- * Copyright (C) 2025 John Yancey
+ * @copyright Copyright (C) 2025 John Yancey
  */
 #include "search.h"
 #include "board.h"

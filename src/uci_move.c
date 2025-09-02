@@ -1,10 +1,12 @@
-/* @(#)uci_move.c - UCI move formatting helpers
+/**
+ * @file uci_move.c
+ * @brief UCI move formatting helpers
  *
  * Small helpers to convert internal Move representations into UCI string
  * notation and vice-versa. Kept independent to allow reuse by tests and
  * the UCI protocol layer without pulling in large dependencies.
  *
- * Copyright (C) 2025 John Yancey
+ * @copyright Copyright (C) 2025 John Yancey
  */
 #include "uci_move.h"
 #include "board.h"

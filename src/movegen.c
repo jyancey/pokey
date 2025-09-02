@@ -1,4 +1,6 @@
-/* @(#)movegen.c - Board-aware move generators
+/**
+ * @file movegen.c
+ * @brief Board-aware move generators
  *
  * movegen.c implements compact, board-aware pseudo-legal move generators
  * for each piece type. Generators append candidate moves into a MoveList
@@ -7,7 +9,7 @@
  * and a top-level `moves` function that returns all legal moves for a
  * given Board instance.
  *
- * Copyright (C) 2025 John
+ * @copyright Copyright (C) 2025 John
  */
 
 #include "movegen.h"

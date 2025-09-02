@@ -1,4 +1,6 @@
-/* @(#)constants.h - Shared project-wide constants and macros
+/**
+ * @file constants.h
+ * @brief Shared project-wide constants and macros
  *
  * Central place for buffer sizes and other small compile-time constants
  * that need to be shared across multiple modules.
