@@ -59,6 +59,8 @@ UNIT_TEST_SRCS := \
 
 UNIT_TEST_SRCS += \
 	tests/search_helpers_tests.c
+UNIT_TEST_SRCS += \
+	tests/uci_tests.c
 UNIT_RUNNER := tests/test_runner.c
 
 .PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke

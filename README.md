@@ -117,6 +117,18 @@ Running the engine
 # then use UCI commands: 'uci', 'isready', 'position', 'go', 'stop', 'quit'
 ```
 
+Pawn Appetit (GUI) setup
+
+- In Pawn Appetit, add a new engine and select UCI as the protocol.
+- Point the engine path to the built `pokey` executable (absolute path is safest).
+- Set the engine command-line to the executable only (no extra args required).
+- After starting the engine in the GUI it will query options; recommended defaults:
+  - Hash: 32 (or larger if you add TT support)
+  - Threads: 1 (the engine currently uses a single search thread by default)
+  - Ponder: off unless you want background pondering
+
+If Pawn Appetit sends `ucinewgame`, the engine will now reset internal state.
+
 Tests
 
 - Run the UCI script and unit tests:

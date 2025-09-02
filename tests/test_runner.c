@@ -20,6 +20,7 @@ int run_fen_malformed_tests(void);
 int run_ponder_tests(void);
 int run_integration_ponder(void);
 int run_search_helpers_tests(void);
+int run_uci_tests(void);
 
 int main(void) {
   int failures = 0;
@@ -47,6 +48,8 @@ int main(void) {
   failures += run_integration_ponder();
   printf("=== Running search_helpers tests ===\n");
   failures += run_search_helpers_tests();
+  printf("=== Running uci tests ===\n");
+  failures += run_uci_tests();
 
   if (failures == 0) {
     printf("ALL TESTS PASSED\n");

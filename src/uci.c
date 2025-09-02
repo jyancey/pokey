@@ -230,6 +230,9 @@ void uci_loop(void) {
       handle_is_ready();
     } else if (strncmp(input, "position", CMD_POSITION_LEN) == 0) {
       handle_position(input);
+    } else if (strncmp(input, "ucinewgame", /* len */ 9) == 0) {
+      /* GUI notifies engine that a new game will start; reset per-game state */
+      handle_ucinewgame();
     } else if (strncmp(input, "go", CMD_GO_LEN) == 0) {
       handle_go(input);
     } else if (strncmp(input, "stop", CMD_STOP_LEN) == 0) {
@@ -249,6 +252,28 @@ void uci_loop(void) {
 void handle_ponderhit(void) {
   log_message("Received ponderhit");
   ponder_hit = 1;
+}
+
+/**
+ * @brief Handle 'ucinewgame' command: reset per-game engine state.
+ *
+ * This resets the engine position to the standard start position and
+ * cancels any active search. It is intentionally conservative: if the
+ * engine had a transposition table or book, those should be cleared here.
+ */
+void handle_ucinewgame(void) {
+  log_message("Handling ucinewgame: resetting game state");
+  /* Stop any active search */
+  if (search_active) {
+    stop_search = 1;
+    pthread_join(search_thread, NULL);
+    search_active = 0;
+    stop_search = 0;
+  }
+
+  /* Initialize engine board to start position */
+  board_init(&engine_board);
+  log_board_state();
 }
 
 /** Helper setters for setoption handling (file-scope to keep functions valid
