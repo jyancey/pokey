@@ -57,7 +57,7 @@ UNIT_TEST_SRCS := \
 	tests/integration_ponder.c
 UNIT_RUNNER := tests/test_runner.c
 
-.PHONY: all clean test unit_tests unit_tests_asan lint uci_smoke uci_ponder
+.PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke uci_ponder
 
 .all: $(TARGET)
 
@@ -89,7 +89,10 @@ test: $(TARGET) unit_tests uci_smoke
 	$(CC) $(CFLAGS) -Iinc -c $< -o $@
 
 clean:
-	rm -f $(ENGINE_OBJS) $(TARGET) unit_tests unit_tests_asan
+	rm -rf $(ENGINE_OBJS) unit_tests unit_tests_asan unit_tests_asan.dSYM
+
+real-clean: clean
+	rm -f $(TARGET)
 
 lint:
 			@command -v clang-tidy >/dev/null 2>&1 && \
