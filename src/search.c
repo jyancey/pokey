@@ -10,6 +10,7 @@
 #include "search.h"
 #include "board.h"
 #include "movegen.h"
+#include "search_helpers.h"
 #include "log.h"
 #include <limits.h>
 #include <stdatomic.h>
@@ -245,65 +246,10 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
 /* Helper: check if a move (in UCI notation) appears in a space-separated
  * list of allowed moves. Returns 1 if allowed or if `searchmoves` is NULL.
  */
-static int searchmoves_allows(const char *searchmoves, const Move *move) {
-  if (!searchmoves || searchmoves[0] == '\0') {
-    return 1;
-  }
-  /* Local buffer size for UCI move strings e.g. "e2e4" plus NUL */
-  enum { UCI_MOVE_BUFSZ = 8 };
-  char buf[UCI_MOVE_BUFSZ];
-  int num_chars =
-      snprintf(buf, sizeof(buf), "%c%c%c%c", 'a' + move->from_col,
-               (char)('0' + (BOARD_SIZE - move->from_row)), 'a' + move->to_col,
-               (char)('0' + (BOARD_SIZE - move->to_row)));
-  if (num_chars <= 0) {
-    return 0;
-  }
-  const char *ptr = searchmoves;
-  size_t len = (size_t)num_chars;
-  while (*ptr) {
-    while (*ptr == ' ') {
-      ptr++;
-    }
-    if (*ptr == '\0') {
-      break;
-    }
-    const char *start = ptr;
-    while (*ptr && *ptr != ' ') {
-      ptr++;
-    }
-    size_t toklen = (size_t)(ptr - start);
-    if (toklen == len && strncmp(start, buf, len) == 0) {
-      return 1;
-    }
-    if (*ptr == ' ') {
-      ptr++;
-    }
-  }
-  return 0;
-}
 
 /* Collect root moves, filter them by `searchmoves` if provided, and return
  * a MoveList owned by the caller. Returns 1 on success, 0 on failure.
  */
-static int collect_and_filter_root_moves(const Board *board, const char *searchmoves,
-                                         MoveList *out_ml) {
-  move_list_init(out_ml);
-  if (!moves(board, out_ml)) {
-    return 0;
-  }
-  if (!searchmoves || searchmoves[0] == '\0') {
-    return 1;
-  }
-  int write_idx = 0;
-  for (int i = 0; i < out_ml->count; i++) {
-    if (searchmoves_allows(searchmoves, &out_ml->moves[i])) {
-      out_ml->moves[write_idx++] = out_ml->moves[i];
-    }
-  }
-  out_ml->count = write_idx;
-  return 1;
-}
 
 /* Perform search at a single depth. This abstracts the root-level
  * 'searchmoves' handling and returns a SearchResult for that depth.
@@ -328,51 +274,11 @@ static SearchResult search_at_depth(Board *search_board, int depth_iter,
 }
 
 /* Build a space-separated PV string from a SearchResult into pvbuf. */
-static void build_pv_string(const SearchResult *res, char *pvbuf,
-                            size_t pvbufsz) {
-  if (!res || !pvbuf || pvbufsz == 0) {
-    return;
-  }
-  size_t pvpos = 0;
-  pvbuf[0] = '\0';
-  char tmpstr[TMPSTR_SIZE];
-  for (int i = 0; i < res->pv_length; i++) {
-    Move pv_move = res->pv[i];
-    if (pv_move.from_row == -1) {
-      break;
-    }
-    int nbytes = snprintf(
-        tmpstr, sizeof(tmpstr), "%c%c%c%c", 'a' + pv_move.from_col,
-        (char)('0' + (BOARD_SIZE - pv_move.from_row)), 'a' + pv_move.to_col,
-        (char)('0' + (BOARD_SIZE - pv_move.to_row)));
-    if (nbytes <= 0) {
-      continue;
-    }
-    if (pvpos + (size_t)nbytes + 2 >= pvbufsz) {
-      break;
-    }
-    memcpy(pvbuf + pvpos, tmpstr, (size_t)nbytes);
-    pvpos += (size_t)nbytes;
-    if (i < res->pv_length - 1) {
-      pvbuf[pvpos++] = ' ';
-    }
-    pvbuf[pvpos] = '\0';
-  }
-}
 
 /* Fallback: pick first legal move at root if search failed to return a move. */
-static Move fallback_select_move(Board *search_board) {
-  Move fallback = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
-  MoveList move_list_local;
-  move_list_init(&move_list_local);
-  if (moves(search_board, &move_list_local)) {
-    if (move_list_local.count > 0) {
-      fallback = move_list_local.moves[0];
-    }
-  }
-  move_list_free(&move_list_local);
-  return fallback;
-}
+// Helper implementations (searchmoves_allows, collect_and_filter_root_moves,
+// build_pv_string, fallback_select_move) moved to
+// `src/search_helpers.c` and declared in `inc/search_helpers.h`.
 
 /* Evaluate filtered root moves (in out_ml) by performing a shallow search
  * (calling alphabeta on each candidate) and populate `res` with the best

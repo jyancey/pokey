@@ -47,6 +47,10 @@
 /* Ponderhit command length */
 #define CMD_PONDERHIT_LEN 9
 
+/* Keyword for limiting root moves in 'go' command */
+#define SEARCHMOVES_KEYWORD "searchmoves"
+#define SEARCHMOVES_KEYWORD_LEN 11
+
 /* Buffers used for parsing setoption name/value fields */
 #define NAME_BUF_SIZE 64
 #define VALUE_BUF_SIZE 64

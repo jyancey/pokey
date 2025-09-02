@@ -442,10 +442,10 @@ void handle_go(const char *command) {
   params->opts.searchmoves = NULL;
   params->searchmoves_buf[0] = '\0';
   /* Find "searchmoves" token in command and copy following moves */
-  const char *searchmoves_pos = strstr(command, "searchmoves");
+  const char *searchmoves_pos = strstr(command, SEARCHMOVES_KEYWORD);
   if (searchmoves_pos) {
-    /* Advance past the keyword and any spaces */
-    searchmoves_pos += strlen("searchmoves");
+  /* Advance past the keyword and any spaces */
+  searchmoves_pos += SEARCHMOVES_KEYWORD_LEN;
     while (*searchmoves_pos == ' ') {
       searchmoves_pos++;
     }
