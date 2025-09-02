@@ -23,7 +23,7 @@ CFLAGS := \
 
 LDFLAGS := -pthread
 
-# Engine sources (moved to src/)
+# Engine sources
 ENGINE_SRCS := \
 	src/main.c \
 	src/board.c \
@@ -92,7 +92,7 @@ clean:
 	rm -f $(ENGINE_OBJS) $(TARGET) unit_tests unit_tests_asan
 
 lint:
-	@command -v clang-tidy >/dev/null 2>&1 && \
-	  (clang-tidy $(ENGINE_SRCS) -- -I. || true) || \
-	  (echo "clang-tidy not found; running clang -fsyntax-only" && \
-	   $(CC) $(CFLAGS) -fsyntax-only $(ENGINE_SRCS) || true)
+			@command -v clang-tidy >/dev/null 2>&1 && \
+				(clang-tidy --header-filter='.*' $(ENGINE_SRCS) -- -Iinc || true) || \
+			(echo "clang-tidy not found; running clang -fsyntax-only" && \
+			 $(CC) $(CFLAGS) -Iinc -fsyntax-only $(ENGINE_SRCS) || true)
