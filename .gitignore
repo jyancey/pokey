@@ -488,3 +488,8 @@ Icon
 Network Trash Folder
 Temporary Items
 .apdisk
+
+# Doxygen generated documentation
+# Ignore the entire generated docs output directory so HTML/latex/tag files
+# produced by `doxygen Doxyfile` are not accidentally committed.
+docs/doxygen/

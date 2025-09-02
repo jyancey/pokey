@@ -19,14 +19,15 @@
  * @struct MoveList
  * @brief Dynamic container for Move objects produced by generators
  *
- * @var moves pointer to allocated Move array (may be NULL until first use)
- * @var count number of valid entries in `moves`
- * @var capacity allocated capacity of `moves`
+ * Members:
+ * - moves: pointer to allocated Move array (may be NULL until first use)
+ * - count: number of valid entries in `moves`
+ * - capacity: allocated capacity of `moves`
  */
 typedef struct {
-  Move *moves;
-  int count;
-  int capacity;
+  Move *moves;    /**< pointer to allocated Move array (may be NULL) */
+  int count;      /**< number of valid entries in `moves` */
+  int capacity;   /**< allocated capacity of `moves` */
 } MoveList;
 
 /**

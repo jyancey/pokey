@@ -22,31 +22,32 @@
  * @struct SearchResult
  * @brief Result of a search invocation
  *
- * @var depth The search depth reached
- * @var score The score found for the position
- * @var best_move The best move discovered at the root
- * @var pv Array holding the principal variation moves
- * @var pv_length Number of moves in @c pv
+ * Members:
+ * - depth: The search depth reached
+ * - score: The score found for the position
+ * - best_move: The best move discovered at the root
+ * - pv: Array holding the principal variation moves
+ * - pv_length: Number of moves in pv
  */
 typedef struct {
-  int depth;
-  int score;
-  Move best_move;
-  /* Principal variation: list of moves from this node. */
-  Move pv[PV_SIZE];
-  int pv_length;
+  int depth;        /**< The search depth reached */
+  int score;        /**< The score found for the position */
+  Move best_move;   /**< The best move discovered at the root */
+  Move pv[PV_SIZE]; /**< Principal variation: list of moves from this node */
+  int pv_length;    /**< Number of moves in pv */
 } SearchResult;
 
 /**
  * @struct SearchOptions
  * @brief Options controlling a single search invocation
  *
- * @var ponder whether pondering mode is enabled
- * @var searchmoves NULL or space-separated UCI moves to limit search
+ * Members:
+ * - ponder: whether pondering mode is enabled
+ * - searchmoves: NULL or space-separated UCI moves to limit search
  */
 typedef struct {
-  int ponder; /* whether pondering mode is enabled */
-  const char *searchmoves; /* NULL or space-separated UCI moves to limit search */
+  int ponder;                /**< whether pondering mode is enabled */
+  const char *searchmoves;   /**< NULL or space-separated UCI moves */
 } SearchOptions;
 
 /**

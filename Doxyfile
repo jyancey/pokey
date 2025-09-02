@@ -1,0 +1,48 @@
+# Doxyfile 1.9.1
+# Minimal Doxygen configuration for the Pokey project
+
+PROJECT_NAME           = "Pokey Chess Engine"
+PROJECT_BRIEF          = "A small chess engine used for learning."
+OUTPUT_DIRECTORY       = docs/doxygen
+CREATE_SUBDIRS         = NO
+
+# Build HTML only for now
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+
+# Source input
+INPUT                  = inc src docs
+FILE_PATTERNS          = *.c *.h *.md
+RECURSIVE              = YES
+EXCLUDE                = 
+
+# Extraction options: document everything conservatively
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+EXTRACT_PRIVATE        = YES
+EXTRACT_LOCAL_CLASSES  = YES
+OPTIMIZE_OUTPUT_FOR_C  = YES
+
+# Use the provided markdown file as the mainpage
+USE_MDFILE_AS_MAINPAGE = docs/DoxygenMainpage.md
+
+# Output control
+GENERATE_TREEVIEW      = YES
+# GENERATE_INDEX removed: unsupported in newer Doxygen versions
+# GENERATE_INDEX         = YES
+QUIET                  = NO
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = NO
+
+# Misc
+STRIP_FROM_PATH        = 
+
+# HTML options
+# HTML_TIMESTAMP removed (obsolete)
+# HTML_TIMESTAMP         = YES
+HTML_COLORSTYLE_HUE    = 220
+
+# Cross-references and tag files
+GENERATE_TAGFILE       = 
+
+# End of file

@@ -65,6 +65,15 @@ UNIT_RUNNER := tests/test_runner.c
 
 .all: $(TARGET)
 
+# Documentation targets
+.PHONY: docs docs-clean
+docs:
+	@command -v doxygen >/dev/null 2>&1 || (echo "doxygen not found; please install doxygen" && exit 1)
+	doxygen Doxyfile
+
+docs-clean:
+	rm -rf docs/doxygen
+
 # Build the main engine
 $(TARGET): $(ENGINE_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^

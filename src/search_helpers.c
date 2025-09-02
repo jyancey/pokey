@@ -17,10 +17,6 @@
 /**
  * @brief Check whether a UCI-style space-separated `searchmoves` string allows
  * the supplied `move`.
- *
- * @param searchmoves space-separated UCI moves or NULL
- * @param move pointer to Move to test
- * @return 1 if allowed, 0 otherwise
  */
 int searchmoves_allows(const char *searchmoves, const Move *move) {
   if (!searchmoves || searchmoves[0] == '\0') {
@@ -62,11 +58,6 @@ int searchmoves_allows(const char *searchmoves, const Move *move) {
 /**
  * @brief Collect root moves into `out_ml` and filter by `searchmoves` if
  * non-NULL.
- *
- * @param board pointer to Board to generate moves for
- * @param searchmoves NULL or space-separated UCI moves to filter by
- * @param out_ml pointer to MoveList to populate (initialized by caller)
- * @return 1 on success, 0 on failure (allocation error)
  */
 int collect_and_filter_root_moves(const Board *board, const char *searchmoves,
                                   MoveList *out_ml) {
@@ -89,10 +80,6 @@ int collect_and_filter_root_moves(const Board *board, const char *searchmoves,
 
 /**
  * @brief Build a space-separated PV string from a SearchResult into pvbuf.
- *
- * @param res pointer to SearchResult containing PV
- * @param pvbuf output buffer to receive the PV string
- * @param pvbufsz size of pvbuf in bytes
  */
 void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz) {
   if (!res || !pvbuf || pvbufsz == 0) {
@@ -128,9 +115,6 @@ void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz) {
 /**
  * @brief Choose a fallback move (first legal move) from `search_board` or an
  * invalid Move if none.
- *
- * @param search_board pointer to Board to inspect for legal moves
- * @return Move representing the fallback or an invalid Move if none
  */
 Move fallback_select_move(Board *search_board) {
   Move fallback = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
