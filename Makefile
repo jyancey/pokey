@@ -57,7 +57,7 @@ UNIT_TEST_SRCS := \
 	tests/integration_ponder.c
 UNIT_RUNNER := tests/test_runner.c
 
-.PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke uci_ponder
+.PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke
 
 .all: $(TARGET)
 
