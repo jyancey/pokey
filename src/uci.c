@@ -146,8 +146,7 @@ static void *search_thread_func(void *arg) {
     char uci_move[UCI_MOVE_MAX];
     format_uci_move(&best_move, uci_move, sizeof(uci_move));
     log_message("Search thread best move: %s", uci_move);
-    printf("bestmove %s\n", uci_move);
-    fflush(stdout);
+    uci_emit("bestmove %s", uci_move);
   } else {
     log_message("Search thread ended due to stop request");
   }
@@ -359,40 +358,30 @@ int uci_is_search_active(void) { return search_active; }
 /** Handle the 'uci' command: advertise engine identity and options */
 void handle_uci(void) {
   log_message("Handling UCI command");
-  printf("id name Pokey Chess Engine\n");
-  printf("id author John Yancey\n");
+  uci_emit("id name Pokey Chess Engine");
+  uci_emit("id author John Yancey");
   /* Advertise options so GUIs can set them */
-  printf("option name Hash type spin default %d min 1 max 1024\n", option_hash);
-  printf("option name Threads type spin default %d min 1 max 32\n",
-         option_threads);
+  uci_emit("option name Hash type spin default %d min 1 max 1024", option_hash);
+  uci_emit("option name Threads type spin default %d min 1 max 32",
+           option_threads);
   /* Advertise additional standard UCI options (implemented as no-ops for now)
    */
-  printf("option name Ponder type check default %s\n",
-         option_ponder ? "true" : "false");
-  printf("option name OwnBook type check default %s\n",
-         option_ownbook ? "true" : "false");
-  printf("option name MultiPV type spin default %d min 1 max 32\n",
-         option_multipv);
-  printf("option name UCI_ShowCurrLine type check default %s\n",
-         option_ucishowcurrline ? "true" : "false");
-  printf("option name UCI_ShowRefutations type check default %s\n",
-         option_ucishowrefutations ? "true" : "false");
-  printf("option name UCI_LimitStrength type check default %s\n",
-         option_uci_limit_strength ? "true" : "false");
-  printf("option name UCI_Elo type spin default %d min 100 max 3000\n",
-         option_uci_elo);
-  printf("option name UCI_AnalyseMode type check default %s\n",
-         option_uci_analyse_mode ? "true" : "false");
-  printf("uciok\n");
+  uci_emit("option name Ponder type check default %s", option_ponder ? "true" : "false");
+  uci_emit("option name OwnBook type check default %s", option_ownbook ? "true" : "false");
+  uci_emit("option name MultiPV type spin default %d min 1 max 32", option_multipv);
+  uci_emit("option name UCI_ShowCurrLine type check default %s", option_ucishowcurrline ? "true" : "false");
+  uci_emit("option name UCI_ShowRefutations type check default %s", option_ucishowrefutations ? "true" : "false");
+  uci_emit("option name UCI_LimitStrength type check default %s", option_uci_limit_strength ? "true" : "false");
+  uci_emit("option name UCI_Elo type spin default %d min 100 max 3000", option_uci_elo);
+  uci_emit("option name UCI_AnalyseMode type check default %s", option_uci_analyse_mode ? "true" : "false");
+  uci_emit("uciok");
   /* Suppress unused variable warnings until options are implemented. */
   use_engine_options();
-  fflush(stdout);
 }
 
 void handle_is_ready(void) {
   log_message("Handling isready command");
-  printf("readyok\n");
-  fflush(stdout);
+  uci_emit("readyok");
 }
 
 /* Forward declaration for ponderhit handler */

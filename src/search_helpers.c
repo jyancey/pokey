@@ -88,7 +88,16 @@ void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz) {
   size_t pvpos = 0;
   pvbuf[0] = '\0';
   char tmpstr[32];
-  for (int i = 0; i < res->pv_length; i++) {
+  /* Clamp pv_length to the PV_SIZE declared in the public header to avoid
+   * reading beyond the array if a SearchResult is corrupted. */
+  int max_moves = res->pv_length;
+  if (max_moves < 0) {
+    max_moves = 0;
+  }
+  if (max_moves > PV_SIZE) {
+    max_moves = PV_SIZE;
+  }
+  for (int i = 0; i < max_moves; i++) {
     Move pv_move = res->pv[i];
     if (pv_move.from_row == -1) {
       break;

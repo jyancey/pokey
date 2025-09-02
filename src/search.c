@@ -37,6 +37,7 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
 static int handle_pre_search_checks(Board *board_ptr, int depth_val,
                                     SearchResult *result_ptr) {
   result_ptr->depth = depth_val;
+  result_ptr->pv_length = 0;
   result_ptr->score = INT_MIN;
   result_ptr->best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
   if (!board_ptr) {
@@ -217,12 +218,12 @@ static void build_result_pv(SearchResult *result, Move best_move,
 /** Alpha-Beta search using the negamax framework. The score is always from
  * the perspective of the current player. */
 SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
-  SearchResult result;
+  /* Zero-initialize to avoid uninitialized pv_length and pv entries which
+   * previously led to garbage being printed in UCI PV lines. */
+  SearchResult result = {0};
   result.depth = depth;
   result.score = INT_MIN;
-  /* Defensive: avoid dereferencing brd in initializer in case a caller
-   * mistakenly passes NULL. Fill with safe defaults and set fields later
-   * when brd is known-good. */
+  result.pv_length = 0;
   result.best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
 
   /** Perform early checks (NULL board, depth==0, external stop). See
@@ -243,6 +244,7 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
   int max_eval = INT_MIN;
   Move best_move = move_list.moves[0]; /* Default to first move */
   SearchResult best_result_child = {0};
+  best_result_child.pv_length = 0;
 
   /** Evaluate child moves in a separated helper to keep this function
    * concise and easier to lint. If we stopped early due to an external

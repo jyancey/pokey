@@ -63,17 +63,18 @@ void log_message(const char *format, ...) {
   }
 
 #ifdef VERBOSE_UCI
-  /* Echo logs to stdout in real-time for GUI debugging when compiled with
-   * -DVERBOSE_UCI. Keep the same timestamp prefix. */
+  /* In verbose builds, echo logs to stderr (not stdout) to avoid
+   * interleaving internal debug text with UCI protocol lines which are
+   * emitted on stdout. GUIs expect only valid UCI on stdout. */
   if (timestr_len > 0 && timestr_len < (int)sizeof(timestr)) {
-    fputs(timestr, stdout);
+    fputs(timestr, stderr);
   }
   va_list args_out;
   va_copy(args_out, args);
-  vfprintf(stdout, format, args_out);
+  vfprintf(stderr, format, args_out);
   va_end(args_out);
-  fputc('\n', stdout);
-  fflush(stdout);
+  fputc('\n', stderr);
+  fflush(stderr);
 #endif
 
   /* Echo logs to stderr only when POKEY_DEBUG=1 to avoid noisy normal runs. */

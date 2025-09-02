@@ -274,7 +274,10 @@ void sprint_board(char *buffer, size_t buffer_size) {
 void print_board(void) {
   char buf[BOARD_PRINT_BUF_SIZE];
   sprint_board(buf, sizeof(buf));
-  printf("\n%s\n\n", buf);
+  /* Write board dump to engine log (not stdout) to avoid contaminating
+   * UCI protocol stream. `log_message` is thread-safe and prefixes a
+   * timestamp. */
+  log_message("\n%s\n\n", buf);
 }
 
 /** Compatibility shim: load a FEN into the canonical engine_board. Tests and
