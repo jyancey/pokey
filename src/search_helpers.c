@@ -1,9 +1,12 @@
-/* @(#)search_helpers.c - Helper implementations extracted from search.c.
- * 
- * These are pure helpers that operate using the public board/move APIs 
- * and do not depend on internal search state such as alphabeta.
+/**
+ * @file search_helpers.c
+ * @brief Helper implementations extracted from search.c
  *
- * Copyright (C) 2025 John Yancey
+ * These are pure helpers that operate using the public board/move APIs and do
+ * not depend on internal search state such as alphabeta.
+ *
+ * @author John Yancey
+ * @copyright Copyright (C) 2025 John Yancey
  */
 #include "search_helpers.h"
 #include "movegen.h"
@@ -11,8 +14,14 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Check whether a UCI-style space-separated `searchmoves` string allows the
- * supplied `move` (in Move form). Returns 1 if allowed, 0 otherwise. */
+/**
+ * @brief Check whether a UCI-style space-separated `searchmoves` string allows
+ * the supplied `move`.
+ *
+ * @param searchmoves space-separated UCI moves or NULL
+ * @param move pointer to Move to test
+ * @return 1 if allowed, 0 otherwise
+ */
 int searchmoves_allows(const char *searchmoves, const Move *move) {
   if (!searchmoves || searchmoves[0] == '\0') {
     return 1;
@@ -50,8 +59,15 @@ int searchmoves_allows(const char *searchmoves, const Move *move) {
   return 0;
 }
 
-/* Collect root moves into `out_ml` and filter by `searchmoves` if non-NULL.
- * Returns 1 on success, 0 on failure (allocation error). */
+/**
+ * @brief Collect root moves into `out_ml` and filter by `searchmoves` if
+ * non-NULL.
+ *
+ * @param board pointer to Board to generate moves for
+ * @param searchmoves NULL or space-separated UCI moves to filter by
+ * @param out_ml pointer to MoveList to populate (initialized by caller)
+ * @return 1 on success, 0 on failure (allocation error)
+ */
 int collect_and_filter_root_moves(const Board *board, const char *searchmoves,
                                   MoveList *out_ml) {
   move_list_init(out_ml);
@@ -71,7 +87,13 @@ int collect_and_filter_root_moves(const Board *board, const char *searchmoves,
   return 1;
 }
 
-/* Build a space-separated PV string from a SearchResult into pvbuf. */
+/**
+ * @brief Build a space-separated PV string from a SearchResult into pvbuf.
+ *
+ * @param res pointer to SearchResult containing PV
+ * @param pvbuf output buffer to receive the PV string
+ * @param pvbufsz size of pvbuf in bytes
+ */
 void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz) {
   if (!res || !pvbuf || pvbufsz == 0) {
     return;
@@ -103,8 +125,13 @@ void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz) {
   }
 }
 
-/* Choose a fallback move (first legal move) from `search_board` or an
- * invalid Move if none. */
+/**
+ * @brief Choose a fallback move (first legal move) from `search_board` or an
+ * invalid Move if none.
+ *
+ * @param search_board pointer to Board to inspect for legal moves
+ * @return Move representing the fallback or an invalid Move if none
+ */
 Move fallback_select_move(Board *search_board) {
   Move fallback = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
   MoveList move_list_local;

@@ -1,8 +1,11 @@
-/* @(#)board_move.c - Move application and undo logic extracted from board.c
+/**
+ * @file board_move.c
+ * @brief Move application and undo helpers (board-local)
  *
- * Contains castling, en-passant, promotion handling and state updates.
+ * Apply/undo helpers that operate on a specific Board instance. These are used by the public wrappers in board.c to keep instance-local semantics suitable for multithreaded testing and temporary board copies.
  *
- * Copyright (C) 2025 John Yancey
+ * @author John Yancey
+ * @copyright Copyright (C) 2025 John Yancey
  */
 #include "board_move.h"
 #include <stdlib.h>
@@ -10,6 +13,12 @@
 /* Named offset used when moving the rook during queen-side castling */
 #define QUEEN_SIDE_ROOK_OFFSET 5
 
+/**
+ * @brief Handle the rook movement portion of a castling move on @c board_ptr
+ *
+ * @param board_ptr pointer to Board being modified
+ * @param move_ptr pointer to Move describing the castling move
+ */
 static void handle_castling_move_on(Board *board_ptr, Move *move_ptr) {
   if (!board_ptr || !move_ptr) {
     return;
@@ -184,3 +193,4 @@ void do_make_move_on(Board *board_ptr, Move *move) {
   board_ptr->current_player =
       (board_ptr->current_player == WHITE) ? BLACK : WHITE;
 }
+
