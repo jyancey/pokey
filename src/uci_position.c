@@ -44,7 +44,10 @@ static int parse_fen_and_moves(const char *fen_start, const char *moves_start,
   while (*ptr && isspace((unsigned char)*ptr)) {
     ptr++;
   }
-  snprintf(moves_out, moves_out_size, "%s", ptr);
+  if (moves_out && moves_out_size > 0) {
+    /* snprintf will NUL-terminate; guard against oversized inputs */
+    snprintf(moves_out, moves_out_size, "%s", ptr);
+  }
   return 0;
 }
 
@@ -54,7 +57,9 @@ static int parse_fen_only(const char *fen_start, Board *out_board,
   if (board_from_fen(out_board, fen_start) != 0) {
     return -1;
   }
-  moves_out[0] = '\0';
+  if (moves_out && moves_out_size > 0) {
+    moves_out[0] = '\0';
+  }
   return 0;
 }
 
@@ -75,7 +80,9 @@ int uci_parse_position(const char *command, Board *out_board, char *moves_out,
       while (*ptr && isspace((unsigned char)*ptr)) {
         ptr++;
       }
-      snprintf(moves_out, moves_out_size, "%s", ptr);
+      if (moves_out && moves_out_size > 0) {
+        snprintf(moves_out, moves_out_size, "%s", ptr);
+      }
     } else {
       moves_out[0] = '\0';
     }

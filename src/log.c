@@ -73,9 +73,14 @@ void log_board_state(void) {
   log_message("Board state:\n%s", board_str);
 }
 
-void log_move(Move move) {
+void log_move(const Move *move) {
+  if (!move) {
+    return;
+  }
   /* A Move with from_row == -1 represents an invalid move; skip logging */
-  if (move.from_row == -1) { return; }
-  log_message("Move: from (%d,%d) to (%d,%d)", move.from_row,
-              move.from_col, move.to_row, move.to_col);
+  if (move->from_row == -1) {
+    return;
+  }
+  log_message("Move: from (%d,%d) to (%d,%d)", move->from_row,
+              move->from_col, move->to_row, move->to_col);
 }

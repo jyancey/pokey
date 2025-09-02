@@ -27,10 +27,6 @@
  */
 Board engine_board;
 
-/* Evaluation helpers (piece-square tables and score_of_piece) moved to
- * board_eval.c / board_eval.h to reduce board.c size and separate
- * evaluation concerns. See board_eval.h for the public API. */
-
 /* Initialize a Board struct to the standard chess starting position */
 void board_init(Board *brd) {
   if (!brd) {

@@ -21,9 +21,8 @@ int uci_parse_depth(const char *command, int default_depth) {
   if (!depth_pos) {
     return default_depth;
   }
-  char *endptr;
   long parsed_long =
-      strtol(depth_pos + DEPTH_KEYWORD_LEN, &endptr, DECIMAL_BASE);
+      strtol(depth_pos + DEPTH_KEYWORD_LEN, NULL, DECIMAL_BASE);
   if (parsed_long > 0 && parsed_long <= MAX_SEARCH_DEPTH) {
     return (int)parsed_long;
   }
@@ -34,9 +33,8 @@ static long parse_movestogo(const char *command) {
   const char *movestogo_pos = strstr(command, "movestogo");
   long movestogo = DEFAULT_MOVES_TO_GO;
   if (movestogo_pos) {
-    char *endptr;
     long moves_to_go_val =
-        strtol(movestogo_pos + MOVESTOGO_KEYWORD_LEN, &endptr, DECIMAL_BASE);
+        strtol(movestogo_pos + MOVESTOGO_KEYWORD_LEN, NULL, DECIMAL_BASE);
     if (moves_to_go_val > 0) {
       movestogo = moves_to_go_val;
     }
@@ -51,9 +49,8 @@ long uci_parse_time_for_move_ms(const char *command,
   }
   const char *movetime_pos = strstr(command, "movetime");
   if (movetime_pos) {
-    char *endptr;
     long movetime_val =
-        strtol(movetime_pos + MOVETIME_KEYWORD_LEN, &endptr, DECIMAL_BASE);
+        strtol(movetime_pos + MOVETIME_KEYWORD_LEN, NULL, DECIMAL_BASE);
     if (movetime_val > 0) {
       return movetime_val;
     }
@@ -67,18 +64,16 @@ long uci_parse_time_for_move_ms(const char *command,
   if (wtime_pos || btime_pos) {
   if (board_ctx && board_ctx->current_player == WHITE) {
       if (wtime_pos) {
-        char *endptr;
-        long wtime_val =
-            strtol(wtime_pos + WTIME_KEYWORD_LEN, &endptr, DECIMAL_BASE);
-        if (wtime_val > 0) {
-          return wtime_val / movestogo;
+          long wtime_val =
+              strtol(wtime_pos + WTIME_KEYWORD_LEN, NULL, DECIMAL_BASE);
+          if (wtime_val > 0) {
+            return wtime_val / movestogo;
+          }
         }
-      }
     } else {
       if (btime_pos) {
-        char *endptr;
         long btime_val =
-            strtol(btime_pos + BTIME_KEYWORD_LEN, &endptr, DECIMAL_BASE);
+            strtol(btime_pos + BTIME_KEYWORD_LEN, NULL, DECIMAL_BASE);
         if (btime_val > 0) {
           return btime_val / movestogo;
         }

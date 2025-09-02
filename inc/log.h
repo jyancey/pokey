@@ -18,6 +18,6 @@ void log_message(const char *format, ...);
 
 /* Helpers that build on log_message */
 void log_board_state(void);
-void log_move(Move move);
+void log_move(const Move *move);
 
 #endif /* POKEY_LOG_H */

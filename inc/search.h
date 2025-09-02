@@ -31,7 +31,7 @@ typedef struct {
 } SearchOptions;
 
 SearchResult alphabeta(Board *brd, int depth, int alpha, int beta);
-Move find_best_move(Board *root_board, int depth, const SearchOptions *opts);
+Move find_best_move(const Board *root_board, int depth, const SearchOptions *opts);
 /* evaluate_root_moves is an internal helper implemented in search.c */
 
 /* Node counter for reporting */

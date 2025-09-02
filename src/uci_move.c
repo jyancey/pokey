@@ -60,6 +60,7 @@ void format_uci_move(const Move *move, char *buf, size_t bufsize) {
   }
 
   if (promo_char != '\0') {
+    /* snprintf will NUL-terminate if bufsize>0; guard done above */
     snprintf(buf, bufsize, "%c%c%c%c%c", 'a' + move->from_col,
              (char)('0' + (BOARD_SIZE - move->from_row)), 'a' + move->to_col,
              (char)('0' + (BOARD_SIZE - move->to_row)), promo_char);

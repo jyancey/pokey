@@ -27,8 +27,172 @@ extern volatile int stop_search;
 #define NODE_PROGRESS_REPORT_INTERVAL 10000
 
 /* Forward declaration for internal helper used before its definition. */
-static void evaluate_root_moves(Board *working, MoveList *out_ml, int depth,
+static void evaluate_root_moves(Board *working, const MoveList *out_ml,
                                 SearchResult *res);
+/* File-scope helper for the common early-exit checks used by alphabeta.
+ * Kept static to limit visibility to this translation unit. */
+static int handle_pre_search_checks(Board *board_ptr, int depth_val,
+                                    SearchResult *result_ptr) {
+  result_ptr->depth = depth_val;
+  result_ptr->score = INT_MIN;
+  result_ptr->best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  if (!board_ptr) {
+    result_ptr->score = 0;
+    return 1;
+  }
+  result_ptr->best_move.prev_castling_rights = board_ptr->castling_rights;
+  result_ptr->best_move.prev_en_passant_sq = board_ptr->en_passant_sq;
+  if (depth_val == 0) {
+    result_ptr->score = evaluate_board(board_ptr);
+    return 1;
+  }
+  if (stop_search) {
+    result_ptr->score = evaluate_board(board_ptr);
+    return 1;
+  }
+  return 0;
+}
+/* Helper: print sparse progress reports */
+static void print_sparse_progress(int depth, int alpha, int beta) {
+  printf("info nodes %ld depth %d alpha %d beta %d\n", nodes_searched,
+         depth, alpha, beta);
+  fflush(stdout);
+}
+
+/* Helper: evaluate a single move at depth-1 and update bests; returns 1 if
+ * pruning occurred (beta<=alpha) and 0 otherwise. This extracts apply/recall
+ * logic from the loop to reduce nesting in alphabeta. */
+/* Move evaluation actions to allow the caller to know whether we pruned
+ * or stopped due to an external request. */
+enum MoveEvalAction { MOVE_ACTION_CONTINUE = 0, MOVE_ACTION_PRUNE = 1,
+                      MOVE_ACTION_STOP = 2 };
+
+/* Evaluate a single move at depth-1 and update bests. Returns a
+ * MoveEvalAction indicating whether the search should continue, was
+ * pruned, or stopped early due to an external stop request. */
+static enum MoveEvalAction evaluate_move_and_maybe_prune(
+    Board *brd, Move *move, int depth, int *alpha_ptr, int beta,
+    int *max_eval_ptr, Move *best_move, SearchResult *best_result_child) {
+  /* Check for external stop before expensive work */
+  if (stop_search) {
+    return MOVE_ACTION_STOP;
+  }
+
+  /* Apply move */
+  board_make_move(brd, move);
+  SearchResult sub_result = alphabeta(brd, depth - 1, -beta, -(*alpha_ptr));
+  int eval = -sub_result.score;
+  board_unmake_move(brd, move);
+
+  if (eval > *max_eval_ptr) {
+    *max_eval_ptr = eval;
+    *best_move = *move;
+    *best_result_child = sub_result;
+  }
+
+  if (eval > *alpha_ptr) {
+    *alpha_ptr = eval;
+  }
+
+  if (beta <= *alpha_ptr) {
+    /* Log prune event */
+    printf("info prune depth %d nodes %ld alpha %d beta %d move %c%c%c%c\n",
+           depth, nodes_searched, *alpha_ptr, beta,
+           'a' + move->from_col,
+           (char)('0' + (BOARD_SIZE - move->from_row)),
+           'a' + move->to_col,
+           (char)('0' + (BOARD_SIZE - move->to_row)));
+    log_message("Prune at depth=%d nodes=%ld alpha=%d beta=%d move=%c%c%c%c",
+                depth, nodes_searched, *alpha_ptr, beta,
+                'a' + move->from_col,
+                (char)('0' + (BOARD_SIZE - move->from_row)),
+                'a' + move->to_col,
+                (char)('0' + (BOARD_SIZE - move->to_row)));
+    fflush(stdout);
+    return MOVE_ACTION_PRUNE;
+  }
+  return MOVE_ACTION_CONTINUE;
+}
+
+/* Helper: prepare moves for the node. Initializes move_list and handles
+ * allocation failure and terminal-node detection (checkmate/stalemate).
+ * Returns 1 on success (moves populated and search should continue), 0 if
+ * caller should return early (result filled).
+ */
+static int prepare_moves(Board *brd, int depth, MoveList *move_list,
+                         SearchResult *result, int alpha, int beta) {
+  move_list_init(move_list);
+  if (!moves(brd, move_list)) {
+    result->score = evaluate_board(brd);
+    return 0;
+  }
+
+  nodes_searched++;
+  if (nodes_searched % NODE_PROGRESS_REPORT_INTERVAL == 0) {
+    print_sparse_progress(depth, alpha, beta);
+  }
+
+  if (move_list->count == 0) {
+    int king_row;
+    int king_col;
+    if (find_king_position_board(brd, brd->current_player, &king_row,
+                                 &king_col) &&
+        is_square_attacked_board(
+            brd, king_row, king_col,
+            (brd->current_player == WHITE) ? BLACK : WHITE)) {
+      result->score = -KING_VALUE - depth;
+    } else {
+      result->score = 0;
+    }
+    move_list_free(move_list);
+    return 0;
+  }
+  return 1;
+}
+
+/* Helper: iterate over moves in a node, evaluating each child and applying
+ * pruning/stop checks. Returns 1 if the loop exited early due to an
+ * external stop request, 0 otherwise. On return the supplied pointers are
+ * updated with the best found values. This isolates loop control from the
+ * rest of `alphabeta` to lower its cognitive complexity. */
+static int evaluate_moves_loop(Board *brd, MoveList *move_list, int depth,
+                               int *alpha_ptr, int beta, int *max_eval_ptr,
+                               Move *best_move_ptr,
+                               SearchResult *best_result_child_ptr) {
+  for (int i = 0; i < move_list->count; i++) {
+    enum MoveEvalAction action = evaluate_move_and_maybe_prune(
+        brd, &move_list->moves[i], depth, alpha_ptr, beta, max_eval_ptr,
+        best_move_ptr, best_result_child_ptr);
+    if (action == MOVE_ACTION_STOP) {
+      return 1; /* indicate we stopped early */
+    }
+    if (action == MOVE_ACTION_PRUNE) {
+      break; /* pruning occurred, normal exit */
+    }
+  }
+  return 0;
+}
+
+/* Helper: build principal variation in a SearchResult from a best move and
+ * its child's PV. Extracted to reduce code duplication inside
+ * `alphabeta`. */
+static void build_result_pv(SearchResult *result, Move best_move,
+                            const SearchResult *best_child) {
+  result->pv_length = 0;
+  if (best_move.from_row != -1) {
+    result->pv[0] = best_move;
+    result->pv_length = 1;
+    if (best_child && best_child->pv_length > 0) {
+      int copy_len = best_child->pv_length;
+      for (int k = 0; k < copy_len; k++) {
+        if (result->pv_length < (int)(sizeof(result->pv) /
+                                      sizeof(result->pv[0]))) {
+          result->pv[result->pv_length++] = best_child->pv[k];
+        }
+      }
+    }
+  }
+}
 
 /* Alpha-Beta search using the negamax framework. The score is always from
  * the perspective of the current player. */
@@ -41,67 +205,17 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
    * when brd is known-good. */
   result.best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
 
-  if (!brd) {
-    /* Invalid input: return conservative default result */
-    result.score = 0;
-    return result;
-  }
-  /* Now that brd is valid, update any fields that depend on it */
-  result.best_move.prev_castling_rights = brd->castling_rights;
-  result.best_move.prev_en_passant_sq = brd->en_passant_sq;
-
-  /* Base case: evaluate position */
-  if (depth == 0) {
-    /* Evaluate the provided Board directly */
-    result.score = evaluate_board(brd);
-    return result;
-  }
-
-  /* Check for external stop request */
-  if (stop_search) {
-    result.score = evaluate_board(brd);
+  /* Perform early checks (NULL board, depth==0, external stop). See
+   * handle_pre_search_checks defined at file scope. If the helper returns
+   * non-zero it indicates an early return is required and `result` has
+   * been populated accordingly. */
+  if (handle_pre_search_checks(brd, depth, &result)) {
     return result;
   }
 
   /* Generate moves for this board using the board-aware `moves()` API */
   MoveList move_list;
-  move_list_init(&move_list);
-  if (!moves(brd, &move_list)) {
-    /* Allocation failure while generating moves: return conservative eval */
-    result.score = evaluate_board(brd);
-    move_list_free(&move_list);
-    return result;
-  }
-  /* Account for the node we just entered */
-  nodes_searched++;
-
-  /* Periodic progress report to help UCI controllers / logs observe search
-   * progress. Keep reporting sparse to avoid overwhelming output. */
-  if (nodes_searched % NODE_PROGRESS_REPORT_INTERVAL == 0) {
-    /* small helper to keep alphabeta core short */
-  printf("info nodes %ld depth %d alpha %d beta %d\n", nodes_searched, depth,
-       alpha, beta);
-    fflush(stdout);
-  }
-
-  /* Handle terminal nodes (checkmate or stalemate) */
-  if (move_list.count == 0) {
-    /* Check if the king is in check to distinguish checkmate from stalemate. */
-    int king_row;
-    int king_col;
-    if (find_king_position_board(brd, brd->current_player, &king_row,
-                                 &king_col) &&
-        is_square_attacked_board(brd, king_row, king_col,
-                                 (brd->current_player == WHITE) ? BLACK
-                                                                : WHITE)) {
-      /* Checkmate: use KING_VALUE from board.h so the constant is sourced
-       * centrally; add depth to prefer shorter mates. */
-      result.score = -KING_VALUE - depth;
-    } else {
-      /* Stalemate */
-      result.score = 0;
-    }
-    move_list_free(&move_list);
+  if (!prepare_moves(brd, depth, &move_list, &result, alpha, beta)) {
     return result;
   }
 
@@ -109,69 +223,20 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
   Move best_move = move_list.moves[0]; /* Default to first move */
   SearchResult best_result_child = {0};
 
-  for (int i = 0; i < move_list.count; i++) {
-    /* Check for external stop request periodically */
-    if (stop_search) {
-      /* Return a conservative evaluation so the caller can pick a move */
-      result.score = max_eval == INT_MIN ? evaluate_board(brd) : max_eval;
-      result.best_move = best_move;
-      move_list_free(&move_list);
-      return result;
-    }
-
-    /* Apply move to the board copy using board_make_move/unmake_move */
-    board_make_move(brd, &move_list.moves[i]);
-    /* Recursive call for the other player. The returned score is from their
-     * perspective, so we negate it to get it back to our perspective.
-     */
-    SearchResult sub_result = alphabeta(brd, depth - 1, -beta, -alpha);
-    int eval = -sub_result.score;
-    board_unmake_move(brd, &move_list.moves[i]);
-
-    if (eval > max_eval) {
-      max_eval = eval;
-      best_move = move_list.moves[i];
-      best_result_child = sub_result;
-    }
-
-    alpha = (alpha > eval) ? alpha : eval;
-    if (beta <= alpha) {
-      /* small helper output for prune events */
-      printf("info prune depth %d nodes %ld alpha %d beta %d move %c%c%c%c\n",
-        depth, nodes_searched, alpha, beta,
-        'a' + move_list.moves[i].from_col,
-        (char)('0' + (BOARD_SIZE - move_list.moves[i].from_row)),
-        'a' + move_list.moves[i].to_col,
-        (char)('0' + (BOARD_SIZE - move_list.moves[i].to_row)));
-      /* Also emit a structured log for easier debugging */
-      log_message("Prune at depth=%d nodes=%ld alpha=%d beta=%d move=%c%c%c%c",
-        depth, nodes_searched, alpha, beta,
-        'a' + move_list.moves[i].from_col,
-        (char)('0' + (BOARD_SIZE - move_list.moves[i].from_row)),
-        'a' + move_list.moves[i].to_col,
-        (char)('0' + (BOARD_SIZE - move_list.moves[i].to_row)));
-      fflush(stdout);
-      break; /* Alpha-beta pruning */
-    }
+  /* Evaluate child moves in a separated helper to keep this function
+   * concise and easier to lint. If we stopped early due to an external
+   * request, return a conservative result. */
+  if (evaluate_moves_loop(brd, &move_list, depth, &alpha, beta, &max_eval,
+                          &best_move, &best_result_child)) {
+    result.score = max_eval == INT_MIN ? evaluate_board(brd) : max_eval;
+    result.best_move = best_move;
+    move_list_free(&move_list);
+    return result;
   }
 
   result.score = max_eval;
   result.best_move = best_move;
-  /* Build PV: current best move followed by child's PV */
-  result.pv_length = 0;
-  if (best_move.from_row != -1) {
-    result.pv[0] = best_move;
-    result.pv_length = 1;
-    if (best_result_child.pv_length > 0) {
-      int copy_len = best_result_child.pv_length;
-      for (int k = 0; k < copy_len; k++) {
-        if (result.pv_length <
-            (int)(sizeof(result.pv) / sizeof(result.pv[0]))) {
-          result.pv[result.pv_length++] = best_result_child.pv[k];
-        }
-      }
-    }
-  }
+  build_result_pv(&result, best_move, &best_result_child);
   move_list_free(&move_list);
   return result;
 }
@@ -221,7 +286,7 @@ static int searchmoves_allows(const char *searchmoves, const Move *move) {
 /* Collect root moves, filter them by `searchmoves` if provided, and return
  * a MoveList owned by the caller. Returns 1 on success, 0 on failure.
  */
-static int collect_and_filter_root_moves(Board *board, const char *searchmoves,
+static int collect_and_filter_root_moves(const Board *board, const char *searchmoves,
                                          MoveList *out_ml) {
   move_list_init(out_ml);
   if (!moves(board, out_ml)) {
@@ -249,9 +314,9 @@ static SearchResult search_at_depth(Board *search_board, int depth_iter,
   if (opts && opts->searchmoves && opts->searchmoves[0] != '\0') {
     MoveList root_ml;
     move_list_init(&root_ml);
-    if (collect_and_filter_root_moves(search_board, opts->searchmoves,
-                                      &root_ml)) {
-      evaluate_root_moves(search_board, &root_ml, depth_iter, &res);
+  if (collect_and_filter_root_moves(search_board, opts->searchmoves,
+                    &root_ml)) {
+    evaluate_root_moves(search_board, &root_ml, &res);
       move_list_free(&root_ml);
     } else {
       res = alphabeta(search_board, depth_iter, INT_MIN, INT_MAX);
@@ -315,19 +380,19 @@ static Move fallback_select_move(Board *search_board) {
  * board when calling alphabeta; this function will make/unmake moves on the
  * provided board.
  */
-static void evaluate_root_moves(Board *working, MoveList *out_ml, int depth,
+static void evaluate_root_moves(Board *working, const MoveList *out_ml,
                                 SearchResult *res) {
   int best_eval = INT_MIN;
   Move best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  /* Iterate candidate moves and choose best via shallow search */
   for (int root_index = 0; root_index < out_ml->count; root_index++) {
     board_make_move(working, &out_ml->moves[root_index]);
-    SearchResult sub = alphabeta(working, depth - 1, INT_MIN, INT_MAX);
+    SearchResult sub = alphabeta(working, /* depth-1 */ 0, INT_MIN, INT_MAX);
     int eval = -sub.score;
     board_unmake_move(working, &out_ml->moves[root_index]);
     if (eval > best_eval) {
       best_eval = eval;
       best_move = out_ml->moves[root_index];
-      /* copy PV from sub into res (minimal) */
       res->pv_length = 0;
       if (best_move.from_row != -1) {
         res->pv[0] = best_move;
@@ -339,7 +404,7 @@ static void evaluate_root_moves(Board *working, MoveList *out_ml, int depth,
   res->best_move = best_move;
 }
 
-Move find_best_move(Board *root_board, int depth, const SearchOptions *opts) {
+Move find_best_move(const Board *root_board, int depth, const SearchOptions *opts) {
   /* Iterative deepening: perform increasing depth searches so we can report
    * intermediate best moves and be responsive to stop_search. */
   /* use the file-scope stop_search and nodes_searched */

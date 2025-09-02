@@ -280,6 +280,51 @@ static int set_option_bool_named(const char *name_buf, const char *value_buf,
   return 1;
 }
 
+/* Helper: parse "setoption name ... value ..." into name_buf and value_buf.
+ * If value is absent, value_buf will be empty string.
+ */
+static void parse_setoption_kv(const char *command, char *name_buf,
+                               size_t name_bufsz, char *value_buf,
+                               size_t value_bufsz) {
+  const char *name_pos = strstr(command, "name");
+  const char *value_pos = strstr(command, "value");
+  name_buf[0] = '\0';
+  value_buf[0] = '\0';
+  if (!name_pos) {
+    return;
+  }
+
+  if (value_pos) {
+    size_t name_len = (size_t)(value_pos - (name_pos + NAME_KEYWORD_LEN));
+    if (name_len >= name_bufsz) {
+      name_len = name_bufsz - 1;
+    }
+    if (name_len > 0) {
+      size_t copy_len = (name_len < (name_bufsz - 1)) ? name_len
+                                                       : (name_bufsz - 1);
+      memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
+      name_buf[copy_len] = '\0';
+    }
+    const char *val_ptr = value_pos + VALUE_KEYWORD_LEN;
+    while (*val_ptr && isspace((unsigned char)*val_ptr)) {
+      val_ptr++;
+    }
+    snprintf(value_buf, value_bufsz, "%s", val_ptr);
+  } else {
+    snprintf(name_buf, name_bufsz, "%s", name_pos + NAME_KEYWORD_LEN);
+  }
+
+  /* Trim trailing spaces */
+  for (int i = (int)strlen(name_buf) - 1;
+       i >= 0 && isspace((unsigned char)name_buf[i]); i--) {
+    name_buf[i] = '\0';
+  }
+  for (int i = (int)strlen(value_buf) - 1;
+       i >= 0 && isspace((unsigned char)value_buf[i]); i--) {
+    value_buf[i] = '\0';
+  }
+}
+
 int uci_is_search_active(void) { return search_active; }
 
 void handle_uci(void) {
@@ -463,90 +508,39 @@ void handle_quit(void) {
 
 void handle_setoption(const char *command) {
   log_message("handle_setoption: %s", command);
-  const char *name_pos = strstr(command, "name");
-  const char *value_pos = strstr(command, "value");
-  if (!name_pos) {
-    return;
-  }
-
   char name_buf[NAME_BUF_SIZE] = {0};
   char value_buf[VALUE_BUF_SIZE] = {0};
 
-  if (value_pos) {
-    size_t name_len = (size_t)(value_pos - (name_pos + NAME_KEYWORD_LEN));
-    if (name_len >= sizeof(name_buf)) {
-      name_len = sizeof(name_buf) - 1;
-    }
-    if (name_len > 0) {
-      size_t copy_len = (name_len < (sizeof(name_buf) - 1))
-                            ? name_len
-                            : (sizeof(name_buf) - 1);
-      memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
-      name_buf[copy_len] = '\0';
-    }
-    const char *val_ptr = value_pos + VALUE_KEYWORD_LEN;
-    while (*val_ptr && isspace((unsigned char)*val_ptr)) {
-      val_ptr++;
-    }
-    snprintf(value_buf, sizeof(value_buf), "%s", val_ptr);
-  } else {
-    snprintf(name_buf, sizeof(name_buf), "%s", name_pos + NAME_KEYWORD_LEN);
-  }
+  parse_setoption_kv(command, name_buf, sizeof(name_buf), value_buf,
+                     sizeof(value_buf));
 
-  /* Trim trailing spaces */
-  for (int i = (int)strlen(name_buf) - 1;
-       i >= 0 && isspace((unsigned char)name_buf[i]); i--) {
-    name_buf[i] = '\0';
-  }
-  for (int i = (int)strlen(value_buf) - 1;
-       i >= 0 && isspace((unsigned char)value_buf[i]); i--) {
-    value_buf[i] = '\0';
-  }
-
-  /* Use file-scope helper setters */
+  /* Use file-scope helper setters for known option names */
   set_option_int_named(name_buf, value_buf, "Hash", &option_hash, 1,
                        HASH_MAX, -1);
-  set_option_int_named(name_buf, value_buf, "Threads", &option_threads, 1,
-                       THREADS_MAX, -1);
+  if (set_option_int_named(name_buf, value_buf, "Threads", &option_threads,
+                           1, THREADS_MAX, -1)) {
+    return;
+  }
   set_option_int_named(name_buf, value_buf, "MultiPV", &option_multipv, 1,
                        MULTIPV_MAX, 1);
   set_option_int_named(name_buf, value_buf, "UCI_Elo", &option_uci_elo,
                        UCI_ELO_MIN, UCI_ELO_MAX, DEFAULT_UCI_ELO);
 
-  if (set_option_bool_named(name_buf, value_buf, "Ponder", &option_ponder)) {
-    return;
-  }
-  if (set_option_bool_named(name_buf, value_buf, "OwnBook", &option_ownbook)) {
-    return;
-  }
-  if (set_option_bool_named(name_buf, value_buf, "UCI_ShowCurrLine",
-                            &option_ucishowcurrline)) {
-    return;
-  }
-  if (set_option_bool_named(name_buf, value_buf, "UCI_ShowRefutations",
-                            &option_ucishowrefutations)) {
-    return;
-  }
-  if (set_option_bool_named(name_buf, value_buf, "UCI_LimitStrength",
-                            &option_uci_limit_strength)) {
-    return;
-  }
-  if (set_option_bool_named(name_buf, value_buf, "UCI_AnalyseMode",
-                            &option_uci_analyse_mode)) {
+  if (set_option_bool_named(name_buf, value_buf, "Ponder", &option_ponder) ||
+      set_option_bool_named(name_buf, value_buf, "OwnBook", &option_ownbook) ||
+      set_option_bool_named(name_buf, value_buf, "UCI_ShowCurrLine",
+                           &option_ucishowcurrline) ||
+      set_option_bool_named(name_buf, value_buf, "UCI_ShowRefutations",
+                           &option_ucishowrefutations) ||
+      set_option_bool_named(name_buf, value_buf, "UCI_LimitStrength",
+                           &option_uci_limit_strength) ||
+      set_option_bool_named(name_buf, value_buf, "UCI_AnalyseMode",
+                           &option_uci_analyse_mode)) {
     return;
   }
 
-  /* If we reached here, the option wasn't matched by helpers -> fall back
-   * to explicit handling for other or unknown options. */
-  if (strcasecmp(name_buf, "Threads") == 0) {
-    int val_int = atoi(value_buf);
-    if (val_int >= 1) {
-      option_threads = val_int;
-    }
-    log_message("Set option Threads=%d", option_threads);
-  } else {
-    log_message("Unknown setoption name: %s", name_buf);
-  }
+  /* Unknown or unhandled option -> log */
+  log_message("Unknown setoption name: %s", name_buf);
 }
 
 /* Logging implementation moved to log.c */
