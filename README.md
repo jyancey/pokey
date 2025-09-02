@@ -1,14 +1,91 @@
-# Pokey — A Poorly Krafted Chess Engine
 
-Current state (summary)
+# Pokey — small chess engine
 
-- Core engine in C with UCI support and a threaded search implementation using thread-local board copies.
-- Iterative deepening with basic `info` reporting (depth, nodes, score, PV) and responsive stop handling.
-- Robust FEN parsing: piece placement, active color, castling availability, en-passant target, and move counters.
-- Complete make/unmake semantics for castling and en-passant (state saved/restored in each Move).
-- Universal legality filter: move generation produces pseudo-legal moves and filters them by simulating each move with `board_make_move`/`board_unmake_move` and checking king safety.
-- Pawn promotions are supported (Q/R/B/N) for quiet moves and captures.
-- Unit test suite with a small test runner (`tests/test_runner.c`) that aggregates and runs tests via `make test`.
+Pokey is a small, single-binary chess engine implemented in C used for
+learning.
+
+This repository contains the engine sources (`src/`), public headers
+(`inc/`), unit tests (`tests/`), and an on-disk Doxygen build under
+`docs/doxygen/` (generated, not tracked).
+
+## Requirements
+
+- clang (or a C compiler compatible with C23)
+- GNU Make
+- (optional) AddressSanitizer for debugging: supported via `unit_tests_asan`
+- (optional) Doxygen to generate API documentation
+
+## Quick build
+
+Build the engine:
+
+```bash
+make
+```
+
+Build and run the test runner (fast tests):
+
+```bash
+make unit_tests
+./unit_tests
+```
+
+Build and run ASAN-enabled tests (useful for debugging memory issues):
+
+```bash
+make unit_tests_asan
+./unit_tests_asan
+```
+
+## Generate documentation (Doxygen)
+
+The repository includes a `Doxyfile`. To generate HTML docs locally:
+
+```bash
+make docs
+```
+
+The generated HTML is written to `docs/doxygen/html/index.html`.
+If you need to remove the generated docs locally:
+
+```bash
+make docs-clean
+```
+
+Note: `docs/doxygen/` is ignored by `.gitignore` to avoid committing
+generated files. If docs were previously committed, remove them with:
+
+```bash
+git rm -r --cached docs/doxygen || true
+git commit -m "Remove generated Doxygen output" || true
+```
+
+## Useful Makefile targets
+
+- `make` — build the engine (`pokey`)
+- `make unit_tests` — build the combined unit test runner
+- `make unit_tests_asan` — build ASAN-enabled test runner
+- `make docs` — run Doxygen and write HTML to `docs/doxygen`
+- `make docs-clean` — remove generated docs
+- `make clean` / `make real-clean` — remove build artifacts
+
+## Tests
+
+Unit tests live under `tests/`. The test runner (`tests/test_runner.c`) is
+used to execute suites. See the `Makefile` for the stable list of test
+sources that are included in the runner.
+
+## Contributing
+
+- Keep header files (`inc/*.h`) as the source of truth for public API
+  documentation (Doxygen picks these up).
+- Keep implementation comments short to avoid duplicated Doxygen tags
+  (headers should document parameters and return values).
+
+## License
+
+See the top-level copyright headers in each source file.
+
 
 API change (Board-centric)
 
