@@ -37,21 +37,6 @@ enum MoveEvalAction {
 };
 
 /**
- * @brief Print sparse progress reports during search.
- *
- * This function logs the current search progress, including the number of
- * nodes searched, the current search depth, and the alpha/beta bounds.
- *
- * @param depth The current search depth.
- * @param alpha The current alpha value.
- * @param beta The current beta value.
- */
-static void print_sparse_progress(int depth, int alpha, int beta) {
-  log_message("Sparse progress: nodes %ld depth %d alpha %d beta %d",
-              nodes_searched, depth, alpha, beta);
-}
-
-/**
  * @brief Handle pre-search checks and initialize the search result.
  *
  * This function performs initial checks before starting the search,
@@ -124,9 +109,6 @@ evaluate_move_and_maybe_prune(Board *brd, Move *move, int depth, int *alpha_ptr,
   sub_result = alphabeta(brd, depth - 1, neg_beta, neg_alpha);
   long long sscore = (long long)sub_result.score;
   if (sscore == (long long)INT_MIN) {
-    log_message("Move Eval: alphabeta returned INT_MIN for child node "
-                "(depth=%d); treating as large negative",
-                depth - 1);
     sscore = INT_MIN + 1; /* avoid overflow when negating */
   }
   long long neg_sscore = -sscore;
@@ -150,12 +132,6 @@ evaluate_move_and_maybe_prune(Board *brd, Move *move, int depth, int *alpha_ptr,
   }
 
   if (beta <= *alpha_ptr) {
-    /** Log prune event */
-    log_message(
-        "Move Eval: Prune at depth=%d nodes=%ld alpha=%d beta=%d move=%c%c%c%c",
-        depth, nodes_searched, *alpha_ptr, beta, 'a' + move->from_col,
-        (char)('0' + (BOARD_SIZE - move->from_row)), 'a' + move->to_col,
-        (char)('0' + (BOARD_SIZE - move->to_row)));
     return MOVE_ACTION_PRUNE;
   }
   return MOVE_ACTION_CONTINUE;
@@ -342,10 +318,6 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
 
   /* Finalize search result */
   res->score = best_eval;
-  log_message("Evaluate root Moves: result score=%d pv_length=%d "
-              "best_move_from=%d best_move_to=%d",
-              res->score, res->pv_length, res->best_move.from_row,
-              res->best_move.to_row);
 
   res->best_move = best_move;
 }
@@ -377,9 +349,6 @@ static SearchResult search_at_depth(Board *search_board, int depth_iter,
   } else {
     res = alphabeta(search_board, depth_iter, INT_MIN, INT_MAX);
   }
-  log_message("Search Result: search_at_depth depth_iter=%d returning score=%d "
-              "pv_length=%d",
-              depth_iter, res.score, res.pv_length);
 
   return res;
 }
@@ -406,15 +375,8 @@ Move find_best_move(const Board *root_board, int depth,
   best.prev_castling_rights = root_board->castling_rights;
   best.prev_en_passant_sq = root_board->en_passant_sq;
 
+  log_message("find_best_move: begin");
   for (int depth_iter = 1; depth_iter <= depth; depth_iter++) {
-    /*
-    log_message("Find Best: starting iterative deepening at depth_iter=%d",
-                depth_iter);
-    */
-
-    /* Delegate iterative deepening and reporting to helper to keep this
-     * function small and easier to lint. The helper will update `best` when
-     * it finds a legal move. */
     nodes_searched = 0;
     Board search_board;
     board_copy(&search_board, root_board);
@@ -431,18 +393,6 @@ Move find_best_move(const Board *root_board, int depth,
     }
     char pvbuf[PVBUF_SIZE] = {0};
     build_pv_string(&res, pvbuf, sizeof(pvbuf));
-
-    /*
-    log_message("Find Best: res.score=%d res.pv_length=%d first_pv0_from=%d "
-                "first_pv0_to=%d",
-                res.score, res.pv_length,
-                (res.pv_length > 0 ? res.pv[0].from_row : -1),
-                (res.pv_length > 0 ? res.pv[0].to_row : -1));
-    */
-
-    /* Only emit the 'pv' token when we have at least one PV move to report.
-     * Emitting `pv ` with no moves confuses some GUIs (they report "No moves
-     * found"). */
     if (pvbuf[0] != '\0') {
       uci_emit("info depth %d nodes %ld score cp %d pv %s", depth_iter,
                nodes_searched, res.score, pvbuf);
@@ -450,21 +400,11 @@ Move find_best_move(const Board *root_board, int depth,
       uci_emit("info depth %d nodes %ld score cp %d", depth_iter,
                nodes_searched, res.score);
     }
-    /*
-    log_message("Find Best: depth %d result: nodes=%ld score=%d pv=%s",
-                depth_iter, nodes_searched, res.score, pvbuf);
-    */
-
     if (stop_search) {
-      log_message("Find Best: stopping iterative deepening early at "
-                  "depth_iter=%d due to "
-                  "stop_search",
-                  depth_iter);
       break;
     }
   }
-  log_message("Find Best: returning move from (%d,%d) to (%d,%d)",
-              best.from_row, best.from_col, best.to_row, best.to_col);
+  log_message("find_best_move: end");
 
   return best;
 }
@@ -496,8 +436,6 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
    * non-zero it indicates an early return is required and `result` has
    * been populated accordingly. */
   if (handle_pre_search_checks(brd, depth, &result)) {
-    log_message("Alpha Beta: early-return depth=%d score=%d pv_length=%d",
-                depth, result.score, result.pv_length);
     return result;
   }
 
@@ -519,9 +457,6 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
                           &best_move, &best_result_child)) {
     result.score = max_eval == INT_MIN ? evaluate_board(brd) : max_eval;
     result.best_move = best_move;
-    log_message("Alpha Beta: stopping early depth=%d score=%d pv_length=%d",
-                depth, result.score, result.pv_length);
-
     move_list_free(&move_list);
     return result;
   }
@@ -533,11 +468,6 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
    * so callers don't see the INT_MIN sentinel. */
   result.score = (max_eval == INT_MIN) ? evaluate_board(brd) : max_eval;
   build_result_pv(&result, best_move, &best_result_child);
-
-  log_message("Alpha Beta: return depth=%d score=%d pv_length=%d "
-              "best_move_from=%d best_move_to=%d",
-              depth, result.score, result.pv_length, result.best_move.from_row,
-              result.best_move.to_row);
 
   move_list_free(&move_list);
   return result;
