@@ -12,13 +12,6 @@
 /* Named offset used when moving the rook during queen-side castling */
 #define QUEEN_SIDE_ROOK_OFFSET 5
 
-/* Local function declarations */
-static void handle_castling_move_on(Board *board_ptr, Move *move_ptr);
-static void clear_king_castling_rights(Board *board, Move *move);
-static void clear_rook_origin_castling_rights(Board *board, Move *move);
-static void clear_captured_rook_castling_rights(Board *board, Move *move);
-static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr);
-
 /**
  * @brief Handle castling move on a Board instance.
  *

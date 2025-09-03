@@ -18,11 +18,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/** Local helper constants */
+/* Local constants */
 #define QUEEN_SIDE_ROOK_OFFSET 5
 #define PIECE_TYPE_MASK 0x07
 
-/** New: central engine Board instance to migrate callers away from legacy
+/* New: central engine Board instance to migrate callers away from legacy
  * globals. This will be populated from globals during the staged migration and
  * then used directly by higher-level code before removing legacy globals.
  */
