@@ -89,7 +89,9 @@ static enum MoveEvalAction evaluate_move_and_maybe_prune(
    * INT_MIN so we can trace odd states observed in GUI runs. */
   int neg_beta = (beta == INT_MIN) ? INT_MAX : -beta;
   int neg_alpha = (*alpha_ptr == INT_MIN) ? INT_MAX : -(*alpha_ptr);
-  SearchResult sub_result = alphabeta(brd, depth - 1, neg_beta, neg_alpha);
+  SearchResult sub_result = {0};
+  sub_result.pv_length = 0;
+  sub_result = alphabeta(brd, depth - 1, neg_beta, neg_alpha);
   long long sscore = (long long)sub_result.score;
   if (sscore == (long long)INT_MIN) {
     log_message("alphabeta returned INT_MIN for child node (depth=%d); treating as large negative", depth - 1);
@@ -322,7 +324,9 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
   /* Iterate candidate moves and choose best via shallow search */
   for (int root_index = 0; root_index < out_ml->count; root_index++) {
     board_make_move(working, &out_ml->moves[root_index]);
-    SearchResult sub = alphabeta(working, /* depth-1 */ 0, INT_MIN, INT_MAX);
+  SearchResult sub = {0};
+  sub.pv_length = 0;
+  sub = alphabeta(working, /* depth-1 */ 0, INT_MIN, INT_MAX);
     int eval = (sub.score == INT_MIN) ? INT_MIN : -sub.score;
     board_unmake_move(working, &out_ml->moves[root_index]);
     if (eval > best_eval) {
@@ -362,7 +366,9 @@ Move find_best_move(const Board *root_board, int depth, const SearchOptions *opt
     nodes_searched = 0;
     Board search_board;
     board_copy(&search_board, root_board);
-    SearchResult res = search_at_depth(&search_board, depth_iter, opts);
+  SearchResult res = {0};
+  res.pv_length = 0;
+  res = search_at_depth(&search_board, depth_iter, opts);
     if (res.best_move.from_row != -1) {
       best = res.best_move;
     } else {

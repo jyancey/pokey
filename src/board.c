@@ -14,6 +14,7 @@
 #include "board_eval.h"
 #include "board_fen.h"
 #include "board_move.h"
+#include "log.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
