@@ -61,10 +61,6 @@ void board_copy(Board *dst, const Board *src) {
   dst->fullmove_number = src->fullmove_number;
 }
 
-/** FEN parsing helpers moved to board_fen.c (board_fen.h) to reduce file
- * size and surface smaller, testable units. See board_fen_{parse_*}.
- */
-
 /* Parse a FEN string into the provided Board instance.
  * Returns 0 on success, non-zero on parse error.
  */
@@ -105,7 +101,7 @@ int board_from_fen(Board *brd, const char *fen) {
     brd->current_player = (*ptr == 'w') ? WHITE : BLACK;
     ptr++;
   } else {
-  /** parse error: expected active color */
+    /** parse error: expected active color */
     return 1;
   }
 
@@ -329,10 +325,8 @@ static int bishop_queen_attacks_at(const Board *brd, int row, int col,
 static int king_attacks_at(const Board *brd, int row, int col,
                            int attacker_color);
 
-int is_square_attacked_board(
-  const Board *brd, int row, int col,
-  int attacker_color)
-{
+int is_square_attacked_board(const Board *brd, int row, int col,
+                             int attacker_color) {
   /* Delegate to smaller helpers for clarity and testability */
   if (pawn_attacks_at(brd, row, col, attacker_color)) {
     return 1;
@@ -357,10 +351,8 @@ int is_square_attacked_board(
  * the original logic but are easier to unit-test and reduce cognitive
  * complexity on the main function.
  */
-static int pawn_attacks_at(
-  const Board *brd, int row, int col,
-  int attacker_color)
-{
+static int pawn_attacks_at(const Board *brd, int row, int col,
+                           int attacker_color) {
   int dir = (attacker_color == WHITE) ? -1 : 1;
   int pawn_row = row + dir;
   if (pawn_row >= 0 && pawn_row < BOARD_SIZE && col - 1 >= 0) {
@@ -378,10 +370,8 @@ static int pawn_attacks_at(
   return 0;
 }
 
-static int knight_attacks_at(
-  const Board *brd, int row, int col,
-  int attacker_color)
-{
+static int knight_attacks_at(const Board *brd, int row, int col,
+                             int attacker_color) {
   int knight_moves[KNIGHT_DIRS][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2},
                                       {1, -2},  {1, 2},  {2, -1},  {2, 1}};
   for (int k_idx = 0; k_idx < KNIGHT_DIRS; k_idx++) {
@@ -398,10 +388,8 @@ static int knight_attacks_at(
   return 0;
 }
 
-static int rook_queen_attacks_at(
-  const Board *brd, int row, int col,
-  int attacker_color)
-{
+static int rook_queen_attacks_at(const Board *brd, int row, int col,
+                                 int attacker_color) {
   int rook_dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
   for (int dir_idx = 0; dir_idx < 4; dir_idx++) {
     for (int dist = 1; dist < BOARD_SIZE; dist++) {
@@ -429,10 +417,8 @@ static int rook_queen_attacks_at(
   return 0;
 }
 
-static int bishop_queen_attacks_at(
-  const Board *brd, int row, int col,
-  int attacker_color)
-{
+static int bishop_queen_attacks_at(const Board *brd, int row, int col,
+                                   int attacker_color) {
   int bishop_dirs[4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
   for (int dir_idx = 0; dir_idx < 4; dir_idx++) {
     for (int dist = 1; dist < BOARD_SIZE; dist++) {
@@ -460,10 +446,8 @@ static int bishop_queen_attacks_at(
   return 0;
 }
 
-static int king_attacks_at(
-  const Board *brd, int row, int col,
-  int attacker_color)
-{
+static int king_attacks_at(const Board *brd, int row, int col,
+                           int attacker_color) {
   for (int dr = -1; dr <= 1; dr++) {
     for (int dc = -1; dc <= 1; dc++) {
       if (dr == 0 && dc == 0) {

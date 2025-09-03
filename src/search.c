@@ -23,7 +23,8 @@
 
 volatile long nodes_searched = 0;
 extern volatile int stop_search;
-#/** Local constants to avoid magic numbers in this file */
+
+/** Local constants to avoid magic numbers in this file */
 #define PVBUF_SIZE 256
 #define TMPSTR_SIZE 32
 /* Frequency (in nodes) for emitting a sparse progress report. */
@@ -266,21 +267,12 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
   result.score = (max_eval == INT_MIN) ? evaluate_board(brd) : max_eval;
   build_result_pv(&result, best_move, &best_result_child);
   move_list_free(&move_list);
-  log_message("alphabeta return depth=%d score=%d pv_length=%d "
+  log_message("Alpha Beta: return depth=%d score=%d pv_length=%d "
               "best_move_from=%d best_move_to=%d",
               depth, result.score, result.pv_length, result.best_move.from_row,
               result.best_move.to_row);
   return result;
 }
-
-/** Find the best move using advanced search */
-/** Helper: check if a move (in UCI notation) appears in a space-separated
- * list of allowed moves. Returns 1 if allowed or if `searchmoves` is NULL.
- */
-
-/** Collect root moves, filter them by `searchmoves` if provided, and return
- * a MoveList owned by the caller. Returns 1 on success, 0 on failure.
- */
 
 /** Perform search at a single depth. This abstracts the root-level
  * 'searchmoves' handling and returns a SearchResult for that depth.
@@ -305,15 +297,6 @@ static SearchResult search_at_depth(Board *search_board, int depth_iter,
               depth_iter, res.score, res.pv_length);
   return res;
 }
-
-/** Build a space-separated PV string from a SearchResult into pvbuf. */
-
-/** Fallback: pick first legal move at root if search failed to return a move.
- */
-/** Helper implementations (searchmoves_allows, collect_and_filter_root_moves,
- * build_pv_string, fallback_select_move) moved to
- * `src/search_helpers.c` and declared in `inc/search_helpers.h`.
- */
 
 /** Evaluate filtered root moves (in out_ml) by performing a shallow search
  * (calling alphabeta on each candidate) and populate `res` with the best
@@ -400,11 +383,11 @@ Move find_best_move(const Board *root_board, int depth,
      * Emitting `pv ` with no moves confuses some GUIs (they report "No moves
      * found"). */
     if (pvbuf[0] != '\0') {
-      uci_emit("info depth %d nodes %ld score %d pv %s", depth_iter,
+      uci_emit("info depth %d nodes %ld score cp %d pv %s", depth_iter,
                nodes_searched, res.score, pvbuf);
     } else {
-      uci_emit("info depth %d nodes %ld score %d", depth_iter, nodes_searched,
-               res.score);
+      uci_emit("info depth %d nodes %ld score cp %d", depth_iter,
+               nodes_searched, res.score);
     }
     log_message("Find Best: depth %d result: nodes=%ld score=%d pv=%s",
                 depth_iter, nodes_searched, res.score, pvbuf);
