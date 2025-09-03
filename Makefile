@@ -68,18 +68,9 @@ UNIT_TEST_SRCS += \
 	tests/uci_tests.c
 UNIT_RUNNER := tests/test_runner.c
 
-.PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke
+.PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke docs docs-clean
 
 .all: $(TARGET)
-
-# Documentation targets
-.PHONY: docs docs-clean
-docs:
-	@command -v doxygen >/dev/null 2>&1 || (echo "doxygen not found; please install doxygen" && exit 1)
-	doxygen Doxyfile
-
-docs-clean:
-	rm -rf docs/doxygen
 
 # Build the main engine
 $(TARGET): $(ENGINE_OBJS)
@@ -119,3 +110,10 @@ lint:
 				(clang-tidy --header-filter='.*' $(ENGINE_SRCS) -- -Iinc || true) || \
 			(echo "clang-tidy not found; running clang -fsyntax-only" && \
 			 $(CC) $(CFLAGS) -Iinc -fsyntax-only $(ENGINE_SRCS) || true)
+
+docs:
+	@command -v doxygen >/dev/null 2>&1 || (echo "doxygen not found; please install doxygen" && exit 1)
+	doxygen Doxyfile
+
+docs-clean:
+	rm -rf docs/doxygen

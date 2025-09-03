@@ -145,6 +145,14 @@ static void *search_thread_func(void *arg) {
   if (!stop_search) {
     char uci_move[UCI_MOVE_MAX];
     format_uci_move(&best_move, uci_move, sizeof(uci_move));
+    /* Defensive: ensure we always emit a well-formed UCI move. If
+     * formatting produced an empty string for any reason, use the
+     * canonical UCI null-move representation "0000" as a fallback. */
+    if (uci_move[0] == '\0') {
+      /* sizeof(uci_move) is >= 1; ensure NUL-termination after copy */
+      strncpy(uci_move, "0000", sizeof(uci_move));
+      uci_move[sizeof(uci_move) - 1] = '\0';
+    }
     log_message("Search thread best move: %s", uci_move);
     uci_emit("bestmove %s", uci_move);
   } else {
