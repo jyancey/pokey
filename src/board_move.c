@@ -1,11 +1,10 @@
-/**
- * @file board_move.c
- * @brief Move application and undo helpers (board-local)
+/* @(#)board_move.c - Move application and undo helpers (board-local)
  *
- * Apply/undo helpers that operate on a specific Board instance. These are used by the public wrappers in board.c to keep instance-local semantics suitable for multithreaded testing and temporary board copies.
+ * Apply/undo helpers that operate on a specific Board instance. These
+ * are used by the public wrappers in board.c to keep instance-local
+ * semantics suitable for multithreaded testing and temporary board copies.
  *
- * @author John Yancey
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #include "board_move.h"
 #include <stdlib.h>
@@ -13,11 +12,21 @@
 /* Named offset used when moving the rook during queen-side castling */
 #define QUEEN_SIDE_ROOK_OFFSET 5
 
+/* Local function declarations */
+static void handle_castling_move_on(Board *board_ptr, Move *move_ptr);
+static void clear_king_castling_rights(Board *board, Move *move);
+static void clear_rook_origin_castling_rights(Board *board, Move *move);
+static void clear_captured_rook_castling_rights(Board *board, Move *move);
+static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr);
+
 /**
- * @brief Handle the rook movement portion of a castling move on @c board_ptr
+ * @brief Handle castling move on a Board instance.
  *
- * @param board_ptr pointer to Board being modified
- * @param move_ptr pointer to Move describing the castling move
+ * This function updates the board state for a castling move, including
+ * moving the king and rook to their new positions.
+ *
+ * @param board_ptr Pointer to the Board instance to modify.
+ * @param move_ptr Pointer to the Move instance describing the castling move.
  */
 static void handle_castling_move_on(Board *board_ptr, Move *move_ptr) {
   if (!board_ptr || !move_ptr) {
@@ -36,6 +45,15 @@ static void handle_castling_move_on(Board *board_ptr, Move *move_ptr) {
   }
 }
 
+/**
+ * @brief Clear castling rights for the king.
+ *
+ * This function updates the castling rights for the king based on the
+ * current player's color.
+ *
+ * @param board Pointer to the Board instance to modify.
+ * @param move Pointer to the Move instance describing the move.
+ */
 static void clear_king_castling_rights(Board *board, Move *move) {
   if ((move->piece & PIECE_TYPE_MASK) == KING) {
     if (board->current_player == WHITE) {
@@ -46,6 +64,15 @@ static void clear_king_castling_rights(Board *board, Move *move) {
   }
 }
 
+/**
+ * @brief Clear castling rights for the rook's original position.
+ *
+ * This function updates the castling rights for the rook based on its
+ * original position.
+ *
+ * @param board Pointer to the Board instance to modify.
+ * @param move Pointer to the Move instance describing the move.
+ */
 static void clear_rook_origin_castling_rights(Board *board, Move *move) {
   if ((move->piece & PIECE_TYPE_MASK) != ROOK) {
     return;
@@ -69,6 +96,15 @@ static void clear_rook_origin_castling_rights(Board *board, Move *move) {
   }
 }
 
+/**
+ * @brief Clear castling rights for the captured rook.
+ *
+ * This function updates the castling rights for the rook based on its
+ * captured position.
+ *
+ * @param board Pointer to the Board instance to modify.
+ * @param move Pointer to the Move instance describing the move.
+ */
 static void clear_captured_rook_castling_rights(Board *board, Move *move) {
   if (move->captured_piece == EMPTY ||
       ((move->captured_piece & PIECE_TYPE_MASK) != ROOK)) {
@@ -90,6 +126,15 @@ static void clear_captured_rook_castling_rights(Board *board, Move *move) {
   }
 }
 
+/**
+ * @brief Handle castling rights update on a Board instance.
+ *
+ * This function updates the castling rights for the relevant pieces
+ * based on the current move.
+ *
+ * @param board_ptr Pointer to the Board instance to modify.
+ * @param move_ptr Pointer to the Move instance describing the move.
+ */
 static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr) {
   if (!board_ptr || !move_ptr) {
     return;
@@ -100,51 +145,15 @@ static void handle_castling_rights_update_on(Board *board_ptr, Move *move_ptr) {
   clear_captured_rook_castling_rights(board_ptr, move_ptr);
 }
 
-void do_unmake_move_on(Board *board_ptr, Move *move) {
-  if (!board_ptr || !move) {
-    return;
-  }
-
-  board_ptr->current_player =
-      (board_ptr->current_player == WHITE) ? BLACK : WHITE;
-
-  board_ptr->squares[move->from_row][move->from_col] = move->piece;
-  board_ptr->squares[move->to_row][move->to_col] = move->captured_piece;
-
-  if ((move->piece & PIECE_TYPE_MASK) == PAWN &&
-      move->from_col != move->to_col &&
-      move->to_row * BOARD_SIZE + move->to_col == move->prev_en_passant_sq) {
-    board_ptr->squares[move->to_row][move->to_col] = EMPTY;
-    int captured_pawn;
-    if (move->captured_piece != EMPTY) {
-      captured_pawn = move->captured_piece;
-    } else if (board_ptr->current_player == WHITE) {
-      captured_pawn = BLACK_PAWN;
-    } else {
-      captured_pawn = WHITE_PAWN;
-    }
-    board_ptr->squares[move->from_row][move->to_col] = captured_pawn;
-  }
-
-  if ((move->piece & PIECE_TYPE_MASK) == KING &&
-      abs(move->to_col - move->from_col) == 2) {
-    if (move->to_col > move->from_col) {
-      int rook_row = move->from_row;
-      board_ptr->squares[rook_row][BOARD_SIZE - 1] =
-          board_ptr->squares[rook_row][BOARD_SIZE - 3];
-      board_ptr->squares[rook_row][BOARD_SIZE - 3] = EMPTY;
-    } else {
-      int rook_row = move->from_row;
-      board_ptr->squares[rook_row][0] =
-          board_ptr->squares[rook_row][BOARD_SIZE - 4];
-      board_ptr->squares[rook_row][BOARD_SIZE - 4] = EMPTY;
-    }
-  }
-
-  board_ptr->castling_rights = move->prev_castling_rights;
-  board_ptr->en_passant_sq = move->prev_en_passant_sq;
-}
-
+/**
+ * @brief Apply a move directly on a Board instance.
+ *
+ * This function mutates the supplied @c board_ptr according to the rules
+ * encoded in @c move (including castling, en-passant and promotion).
+ *
+ * @param board_ptr pointer to Board to modify
+ * @param move pointer to Move describing the move to apply
+ */
 void do_make_move_on(Board *board_ptr, Move *move) {
   if (!board_ptr || !move) {
     return;
@@ -194,3 +203,56 @@ void do_make_move_on(Board *board_ptr, Move *move) {
       (board_ptr->current_player == WHITE) ? BLACK : WHITE;
 }
 
+/**
+ * @brief Revert a previously applied move on a Board instance.
+ *
+ * Restores board state using fields stored inside @c move (for example
+ * previous castling rights and en-passant square).
+ *
+ * @param board_ptr pointer to Board to modify
+ * @param move pointer to Move containing undo metadata
+ */
+void do_unmake_move_on(Board *board_ptr, Move *move) {
+  if (!board_ptr || !move) {
+    return;
+  }
+
+  board_ptr->current_player =
+      (board_ptr->current_player == WHITE) ? BLACK : WHITE;
+
+  board_ptr->squares[move->from_row][move->from_col] = move->piece;
+  board_ptr->squares[move->to_row][move->to_col] = move->captured_piece;
+
+  if ((move->piece & PIECE_TYPE_MASK) == PAWN &&
+      move->from_col != move->to_col &&
+      move->to_row * BOARD_SIZE + move->to_col == move->prev_en_passant_sq) {
+    board_ptr->squares[move->to_row][move->to_col] = EMPTY;
+    int captured_pawn;
+    if (move->captured_piece != EMPTY) {
+      captured_pawn = move->captured_piece;
+    } else if (board_ptr->current_player == WHITE) {
+      captured_pawn = BLACK_PAWN;
+    } else {
+      captured_pawn = WHITE_PAWN;
+    }
+    board_ptr->squares[move->from_row][move->to_col] = captured_pawn;
+  }
+
+  if ((move->piece & PIECE_TYPE_MASK) == KING &&
+      abs(move->to_col - move->from_col) == 2) {
+    if (move->to_col > move->from_col) {
+      int rook_row = move->from_row;
+      board_ptr->squares[rook_row][BOARD_SIZE - 1] =
+          board_ptr->squares[rook_row][BOARD_SIZE - 3];
+      board_ptr->squares[rook_row][BOARD_SIZE - 3] = EMPTY;
+    } else {
+      int rook_row = move->from_row;
+      board_ptr->squares[rook_row][0] =
+          board_ptr->squares[rook_row][BOARD_SIZE - 4];
+      board_ptr->squares[rook_row][BOARD_SIZE - 4] = EMPTY;
+    }
+  }
+
+  board_ptr->castling_rights = move->prev_castling_rights;
+  board_ptr->en_passant_sq = move->prev_en_passant_sq;
+}

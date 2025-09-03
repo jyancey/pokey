@@ -1,20 +1,17 @@
-/**
- * @file board_fen.c
- * @brief FEN parsing helper implementations
+/* @(#)board_fen.c - Brief FEN parsing helper implementations
  *
- * Extracted from board.c to reduce size and complexity of that file.
- *
- * @author John Yancey
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #include "board_fen.h"
 #include <ctype.h>
 #include <stdlib.h>
 
 /**
- * @brief Parse piece placement field of a FEN string.
+ * @brief Parse piece placement field; advances *ptrp past the field.
  *
- * Advances *ptrp past the field on success.
+ * @param ptrp pointer to pointer into FEN string; advanced on success
+ * @param brd pointer to Board to populate piece placement
+ * @return 0 on success, non-zero on error
  */
 int board_fen_parse_piece_placement(const char **ptrp, Board *brd) {
   const char *ptr = *ptrp;
@@ -100,7 +97,11 @@ int board_fen_parse_piece_placement(const char **ptrp, Board *brd) {
 }
 
 /**
- * @brief Parse castling rights field of a FEN string and set board flags.
+ * @brief Parse castling rights field; advances *ptrp past the field.
+ *
+ * @param ptrp pointer to pointer into FEN string; advanced on success
+ * @param brd pointer to Board to set castling rights
+ * @return 0 on success, non-zero on error
  */
 int board_fen_parse_castling_rights(const char **ptrp, Board *brd) {
   const char *ptr = *ptrp;
@@ -134,7 +135,11 @@ int board_fen_parse_castling_rights(const char **ptrp, Board *brd) {
 }
 
 /**
- * @brief Parse en-passant target square from FEN and set brd->en_passant_sq.
+ * @brief Parse en-passant field; advances *ptrp past the field.
+ *
+ * @param ptrp pointer to pointer into FEN string; advanced on success
+ * @param brd pointer to Board to set en-passant square
+ * @return 0 on success, non-zero on error
  */
 int board_fen_parse_en_passant(const char **ptrp, Board *brd) {
   const char *ptr = *ptrp;
@@ -166,7 +171,11 @@ int board_fen_parse_en_passant(const char **ptrp, Board *brd) {
 }
 
 /**
- * @brief Parse halfmove and fullmove counters (if present) from FEN.
+ * @brief Parse halfmove and fullmove counters (if present).
+ *
+ * @param ptrp pointer to pointer into FEN string; advanced on success
+ * @param brd pointer to Board to set move counters
+ * @return 0 on success, non-zero on parse error
  */
 int board_fen_parse_move_counters(const char **ptrp, Board *brd) {
   const char *ptr = *ptrp;

@@ -5,15 +5,15 @@
  * castling constants, and the public API for board manipulation and
  * evaluation.
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 #ifndef BOARD_H
 #define BOARD_H
 
+#include "constants.h"
 #include <stdio.h>
 
 #define BOARD_SIZE 8
-#include "constants.h"
 #define SQUARE_COUNT (BOARD_SIZE * BOARD_SIZE)
 #define SQUARE_LAST_INDEX (SQUARE_COUNT - 1)
 #define EMPTY 0
@@ -79,23 +79,18 @@ typedef struct {
   int piece;
   int captured_piece;
   int promotion;
-  /* Previous state for undo: castling rights and en-passant square */
   int prev_castling_rights;
   int prev_en_passant_sq;
 } Move;
 
 extern Board engine_board;
-
 void board_init(Board *brd);
 int board_from_fen(Board *brd, const char *fen);
 void board_copy(Board *dst, const Board *src);
 void board_make_move(Board *brd, Move *move);
 void board_unmake_move(Board *brd, Move *move);
-
 void load_fen(const char *fen);
 void print_board(void);
-// Legacy global sync functions removed; use `engine_board` and
-// `board_copy()` directly.
 void sprint_board(char *buffer, size_t buffer_size);
 int evaluate_position(void);
 int evaluate_board(const Board *brd);
@@ -105,13 +100,10 @@ int get_piece_color(int piece);
 int get_piece_type(int piece);
 int is_white_piece(int piece);
 int is_black_piece(int piece);
-
-
 int is_square_attacked_board(const Board *brd, int row, int col,
                              int attacker_color);
 int find_king_position_board(const Board *brd, int color, int *row, int *col);
-
 int is_square_attacked(int row, int col, int by_color);
 int find_king_position(int color, int *row, int *col);
 
-#endif
+#endif /* BOARD_H */
