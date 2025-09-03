@@ -398,11 +398,6 @@ static SearchResult search_at_depth(Board *search_board, int depth_iter,
 Move find_best_move(const Board *root_board, int depth,
                     const SearchOptions *opts) {
 
-  /* Iterative deepening: perform increasing depth searches so we can report
-   * intermediate best moves and be responsive to stop_search. */
-  /* use the file-scope stop_search and nodes_searched */
-  /* Defensive: avoid dereferencing root_board in initializer. If caller
-   * passes NULL, return a default invalid move. */
   Move best = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
   if (!root_board) {
     return best;
@@ -412,8 +407,10 @@ Move find_best_move(const Board *root_board, int depth,
   best.prev_en_passant_sq = root_board->en_passant_sq;
 
   for (int depth_iter = 1; depth_iter <= depth; depth_iter++) {
+    /*
     log_message("Find Best: starting iterative deepening at depth_iter=%d",
                 depth_iter);
+    */
 
     /* Delegate iterative deepening and reporting to helper to keep this
      * function small and easier to lint. The helper will update `best` when
@@ -435,14 +432,13 @@ Move find_best_move(const Board *root_board, int depth,
     char pvbuf[PVBUF_SIZE] = {0};
     build_pv_string(&res, pvbuf, sizeof(pvbuf));
 
-    /* Defensive debug: log pv_length and first few PV move raw values to
-     * detect uninitialized or corrupted pv arrays that could produce
-     * garbled strings or sentinel scores. */
+    /*
     log_message("Find Best: res.score=%d res.pv_length=%d first_pv0_from=%d "
                 "first_pv0_to=%d",
                 res.score, res.pv_length,
                 (res.pv_length > 0 ? res.pv[0].from_row : -1),
                 (res.pv_length > 0 ? res.pv[0].to_row : -1));
+    */
 
     /* Only emit the 'pv' token when we have at least one PV move to report.
      * Emitting `pv ` with no moves confuses some GUIs (they report "No moves
@@ -454,8 +450,11 @@ Move find_best_move(const Board *root_board, int depth,
       uci_emit("info depth %d nodes %ld score cp %d", depth_iter,
                nodes_searched, res.score);
     }
+    /*
     log_message("Find Best: depth %d result: nodes=%ld score=%d pv=%s",
                 depth_iter, nodes_searched, res.score, pvbuf);
+    */
+
     if (stop_search) {
       log_message("Find Best: stopping iterative deepening early at "
                   "depth_iter=%d due to "

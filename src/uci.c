@@ -416,12 +416,15 @@ void handle_position(const char *command) {
     /* Copy parsed Board into canonical engine_board and apply moves if any */
     board_copy(&engine_board, &tmp);
     log_message("Initialized engine_board from position command");
+    int moves_ok = 1;
     if (moves_buf[0] != '\0') {
       if (uci_apply_moves(&engine_board, moves_buf) != 0) {
         log_message("Failed to apply moves: %s", moves_buf);
-      } else {
-        log_board_state();
+        moves_ok = 0;
       }
+    }
+    if (moves_ok) {
+      log_board_state();
     }
   } else {
     log_message("No position recognized in command: '%s'", command);
