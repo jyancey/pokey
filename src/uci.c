@@ -29,10 +29,10 @@
 #define DEFAULT_HASH 16
 #define DEFAULT_THREADS 1
 #define PROMO_MASK 0x07
-#define FEN_PREFIX_LEN 4         /* length of "fen " */
-#define MOVES_PREFIX_LEN 5       /* length of "moves" */
-#define NAME_KEYWORD_LEN 5       /* length of "name" */
-#define VALUE_KEYWORD_LEN 6      /* length of "value" */
+#define FEN_PREFIX_LEN 4    /* length of "fen " */
+#define MOVES_PREFIX_LEN 5  /* length of "moves" */
+#define NAME_KEYWORD_LEN 5  /* length of "name" */
+#define VALUE_KEYWORD_LEN 6 /* length of "value" */
 
 /** Global variable to track search status */
 static int search_active = 0;
@@ -138,26 +138,29 @@ static void *search_thread_func(void *arg) {
     params->opts.ponder = 0;
   }
 
-  log_message("Search thread invoking find_best_move (depth=%d)", params->depth);
-  Move best_move = find_best_move(thread_board_ptr, params->depth, &params->opts);
+  log_message("Search thread invoking find_best_move (depth=%d)",
+              params->depth);
+  Move best_move =
+      find_best_move(thread_board_ptr, params->depth, &params->opts);
   log_message("find_best_move returned in search thread");
 
-  if (!stop_search) {
-    char uci_move[UCI_MOVE_MAX];
-    format_uci_move(&best_move, uci_move, sizeof(uci_move));
-    /* Defensive: ensure we always emit a well-formed UCI move. If
-     * formatting produced an empty string for any reason, use the
-     * canonical UCI null-move representation "0000" as a fallback. */
-    if (uci_move[0] == '\0') {
-      /* sizeof(uci_move) is >= 1; ensure NUL-termination after copy */
-      strncpy(uci_move, "0000", sizeof(uci_move));
-      uci_move[sizeof(uci_move) - 1] = '\0';
-    }
-    log_message("Search thread best move: %s", uci_move);
-    uci_emit("bestmove %s", uci_move);
-  } else {
-    log_message("Search thread ended due to stop request");
+  char uci_move[UCI_MOVE_MAX];
+  format_uci_move(&best_move, uci_move, sizeof(uci_move));
+  /* Defensive: ensure we always emit a well-formed UCI move. If
+   * formatting produced an empty string for any reason, use the
+   * canonical UCI null-move representation "0000" as a fallback. */
+  if (uci_move[0] == '\0') {
+    strncpy(uci_move, "0000", sizeof(uci_move));
+    uci_move[sizeof(uci_move) - 1] = '\0';
   }
+  if (!stop_search) {
+    log_message("Search thread best move: %s", uci_move);
+  } else {
+    log_message(
+        "Search thread ended due to stop request, emitting bestmove: %s",
+        uci_move);
+  }
+  uci_emit("bestmove %s", uci_move);
 
   /** Free the heap-allocated Board owned by this thread */
   if (thread_board_ptr) {
@@ -224,13 +227,13 @@ void uci_loop(void) {
       break;
     }
 
-  /** Remove newline */
+    /** Remove newline */
     input[strcspn(input, "\n")] = 0;
 
-  /** Log the command */
+    /** Log the command */
     log_message("Received command: %s", input);
 
-  /** Parse command */
+    /** Parse command */
     if (strncmp(input, "uci", CMD_UCI_LEN) == 0) {
       handle_uci();
     } else if (strncmp(input, "isready", CMD_ISREADY_LEN) == 0) {
@@ -335,8 +338,8 @@ static void parse_setoption_kv(const char *command, char *name_buf,
       name_len = name_bufsz - 1;
     }
     if (name_len > 0) {
-      size_t copy_len = (name_len < (name_bufsz - 1)) ? name_len
-                                                       : (name_bufsz - 1);
+      size_t copy_len =
+          (name_len < (name_bufsz - 1)) ? name_len : (name_bufsz - 1);
       memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
       name_buf[copy_len] = '\0';
     }
@@ -374,14 +377,22 @@ void handle_uci(void) {
            option_threads);
   /* Advertise additional standard UCI options (implemented as no-ops for now)
    */
-  uci_emit("option name Ponder type check default %s", option_ponder ? "true" : "false");
-  uci_emit("option name OwnBook type check default %s", option_ownbook ? "true" : "false");
-  uci_emit("option name MultiPV type spin default %d min 1 max 32", option_multipv);
-  uci_emit("option name UCI_ShowCurrLine type check default %s", option_ucishowcurrline ? "true" : "false");
-  uci_emit("option name UCI_ShowRefutations type check default %s", option_ucishowrefutations ? "true" : "false");
-  uci_emit("option name UCI_LimitStrength type check default %s", option_uci_limit_strength ? "true" : "false");
-  uci_emit("option name UCI_Elo type spin default %d min 100 max 3000", option_uci_elo);
-  uci_emit("option name UCI_AnalyseMode type check default %s", option_uci_analyse_mode ? "true" : "false");
+  uci_emit("option name Ponder type check default %s",
+           option_ponder ? "true" : "false");
+  uci_emit("option name OwnBook type check default %s",
+           option_ownbook ? "true" : "false");
+  uci_emit("option name MultiPV type spin default %d min 1 max 32",
+           option_multipv);
+  uci_emit("option name UCI_ShowCurrLine type check default %s",
+           option_ucishowcurrline ? "true" : "false");
+  uci_emit("option name UCI_ShowRefutations type check default %s",
+           option_ucishowrefutations ? "true" : "false");
+  uci_emit("option name UCI_LimitStrength type check default %s",
+           option_uci_limit_strength ? "true" : "false");
+  uci_emit("option name UCI_Elo type spin default %d min 100 max 3000",
+           option_uci_elo);
+  uci_emit("option name UCI_AnalyseMode type check default %s",
+           option_uci_analyse_mode ? "true" : "false");
   uci_emit("uciok");
   /* Suppress unused variable warnings until options are implemented. */
   use_engine_options();
@@ -413,7 +424,7 @@ void handle_position(const char *command) {
       }
     }
   } else {
-  log_message("No position recognized in command: '%s'", command);
+    log_message("No position recognized in command: '%s'", command);
   }
 }
 
@@ -471,8 +482,8 @@ void handle_go(const char *command) {
   /* Find "searchmoves" token in command and copy following moves */
   const char *searchmoves_pos = strstr(command, SEARCHMOVES_KEYWORD);
   if (searchmoves_pos) {
-  /* Advance past the keyword and any spaces */
-  searchmoves_pos += SEARCHMOVES_KEYWORD_LEN;
+    /* Advance past the keyword and any spaces */
+    searchmoves_pos += SEARCHMOVES_KEYWORD_LEN;
     while (*searchmoves_pos == ' ') {
       searchmoves_pos++;
     }
@@ -516,8 +527,8 @@ void handle_stop(void) {
     stop_search = 1;
     /* Wait for thread to finish */
     pthread_join(search_thread, NULL);
-  log_message("Search stopped and thread joined");
-  uci_emit("info string Search stopped by user");
+    log_message("Search stopped and thread joined");
+    uci_emit("info string Search stopped by user");
   } else {
     log_message("No active search to stop");
   }
@@ -541,10 +552,10 @@ void handle_setoption(const char *command) {
                      sizeof(value_buf));
 
   /* Use file-scope helper setters for known option names */
-  set_option_int_named(name_buf, value_buf, "Hash", &option_hash, 1,
-                       HASH_MAX, -1);
-  if (set_option_int_named(name_buf, value_buf, "Threads", &option_threads,
-                           1, THREADS_MAX, -1)) {
+  set_option_int_named(name_buf, value_buf, "Hash", &option_hash, 1, HASH_MAX,
+                       -1);
+  if (set_option_int_named(name_buf, value_buf, "Threads", &option_threads, 1,
+                           THREADS_MAX, -1)) {
     return;
   }
   set_option_int_named(name_buf, value_buf, "MultiPV", &option_multipv, 1,
@@ -555,13 +566,13 @@ void handle_setoption(const char *command) {
   if (set_option_bool_named(name_buf, value_buf, "Ponder", &option_ponder) ||
       set_option_bool_named(name_buf, value_buf, "OwnBook", &option_ownbook) ||
       set_option_bool_named(name_buf, value_buf, "UCI_ShowCurrLine",
-                           &option_ucishowcurrline) ||
+                            &option_ucishowcurrline) ||
       set_option_bool_named(name_buf, value_buf, "UCI_ShowRefutations",
-                           &option_ucishowrefutations) ||
+                            &option_ucishowrefutations) ||
       set_option_bool_named(name_buf, value_buf, "UCI_LimitStrength",
-                           &option_uci_limit_strength) ||
+                            &option_uci_limit_strength) ||
       set_option_bool_named(name_buf, value_buf, "UCI_AnalyseMode",
-                           &option_uci_analyse_mode)) {
+                            &option_uci_analyse_mode)) {
     return;
   }
 
