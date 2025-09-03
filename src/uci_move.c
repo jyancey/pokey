@@ -1,17 +1,18 @@
-/**
- * @file uci_move.c
- * @brief UCI move formatting helpers
+/* @(#)uci_move.c - UCI move formatting helpers
  *
  * Small helpers to convert internal Move representations into UCI string
- * notation and vice-versa. Kept independent to allow reuse by tests and
- * the UCI protocol layer without pulling in large dependencies.
+ * notation and vice-versa.
  *
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #include "uci_move.h"
 #include "board.h"
 #include <stdio.h>
 #include <string.h>
+
+#ifndef PROMO_MASK
+#define PROMO_MASK 0x07
+#endif
 
 /* Convert a Move into UCI move string placed into buf (NUL-terminated).
  * bufsize must be at least 5 to contain "a1a1\0" and 6 for promotions.
@@ -37,10 +38,7 @@ void format_uci_move(const Move *move, char *buf, size_t bufsize) {
   }
 
   char promo_char = '\0';
-  /* local promo mask mirrors uci.c/board convention */
-#ifndef PROMO_MASK
-#define PROMO_MASK 0x07
-#endif
+
   if (move->promotion != 0) {
     switch (move->promotion & PROMO_MASK) {
     case ROOK:
