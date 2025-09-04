@@ -161,8 +161,6 @@ If you want to implement a classical quiescence search, here is a minimal integr
 
 - `tests/`: add unit/integration tests for quiescence correctness and no regressions.
 
-If you'd like, I can implement a compact `qsearch()` and the capture-filter helper as a patch now (small, well-scoped), add unit tests, and run `make unit_tests` to verify. Tell me if you want the simple version (always run qsearch at depth==0) or a guarded one (toggled by a `UseQuiescence` option and with delta-pruning).
-
 ## Concurrency & UCI interaction
 
 - The engine runs the search in a dedicated thread while the main thread handles UCI commands (src/uci.c).
@@ -198,8 +196,6 @@ If you'd like, I can implement a compact `qsearch()` and the capture-filter help
 - Logging and UCI emission: `src/log.c` and `inc/log.h`
 
 - Board & evaluation: `src/board.c`, `src/board_move.c`, `src/board_eval.c`, `inc/board.h`
-
-If you'd like, I can also expand this page with diagrams, an example PV walkthrough, or a short checklist for adding a new search feature (e.g., null-move pruning or a transposition table).
 
 ## Diagrams
 
