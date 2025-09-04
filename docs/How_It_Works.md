@@ -26,6 +26,7 @@ This document summarizes how Pokey searches and selects the principal variation 
 
   - Implementation sketch (conceptual):
 
+      ```C
       // For each move:
       for (int i = 0; i < move_count; ++i) {
           if (i == 0) {
@@ -41,6 +42,7 @@ This document summarizes how Pokey searches and selects the principal variation 
           }
           // ... update best score, PV, alpha, cutoff ...
       }
+      ```
 
   - The PV is constructed by prefixing the chosen move and appending the child's PV up to capacity.
 
