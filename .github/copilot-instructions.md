@@ -5,7 +5,19 @@ Pokey is a single-binary chess engine written in C, designed both for learning h
 - `src/`: Engine source files
 - `inc/`: Public headers (API surface, Doxygen docs)
 - `tests/`: Unit tests and test runner
+- `docs/`: Design docs and notes
 - `docs/doxygen/`: Generated API documentation (HTML)
+
+## Chat Guidelines
+- Focus on the Pokey chess engine codebase and its architecture.
+- Provide explanations, code snippets, and examples relevant to Pokey.
+- Avoid discussing unrelated topics or external libraries not used in Pokey.
+- In your output don't use tables, they are not rendered correctly.
+- When referencing files or directories, use relative paths from the project root.
+- When providing code snippets, use triple backticks with the appropriate language tag (e.g., ```c for C code).
+- When suggesting commands, use triple backticks with `bash` tag (e.g., ```bash).
+- For build and test commands, use triple backticks with `sh` tag (e.g., ```sh).
+
 
 ## Build & Test Workflows
 - **Build engine:** `make` (produces `pokey` binary)
@@ -47,10 +59,13 @@ Pokey is a single-binary chess engine written in C, designed both for learning h
 
 ## References
 - `README.md`: Quickstart, build/test instructions
+- `docs/`: Design docs and notes
+- `docs/doxygen/`: Generated API docs
 - `inc/`: API contracts and documentation
 - `src/`: Engine implementation
 - `tests/`: Test suites and runner
 - `Makefile`: Build and test targets
+- `.github/`: GitHub workflows and issue templates
 
 ---
 
