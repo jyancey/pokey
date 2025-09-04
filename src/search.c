@@ -154,8 +154,9 @@ evaluate_move_and_maybe_prune(Board *brd, Move *move, int depth, int *alpha_ptr,
  * @return 1 on success, 0 if the caller should return early.
  */
 static int prepare_moves(Board *brd, int depth, MoveList *move_list,
-                         SearchResult *result, int alpha, int beta) {
+                         SearchResult *result) {
 
+  /* Initialize the move list */
   move_list_init(move_list);
   if (!moves(brd, move_list)) {
     result->score = evaluate_board(brd);
@@ -163,13 +164,11 @@ static int prepare_moves(Board *brd, int depth, MoveList *move_list,
   }
 
   nodes_searched++;
-  if (nodes_searched % NODE_PROGRESS_REPORT_INTERVAL == 0) {
-    print_sparse_progress(depth, alpha, beta);
-  }
-
+  /* Increment the nodes searched counter */
   if (move_list->count == 0) {
     int king_row;
     int king_col;
+    /* Check if the current player's king is in check */
     if (find_king_position_board(brd, brd->current_player, &king_row,
                                  &king_col) &&
         is_square_attacked_board(brd, king_row, king_col,
@@ -441,7 +440,7 @@ SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
 
   /* Generate moves for this board using the board-aware `moves()` API */
   MoveList move_list;
-  if (!prepare_moves(brd, depth, &move_list, &result, alpha, beta)) {
+  if (!prepare_moves(brd, depth, &move_list, &result)) {
     return result;
   }
 

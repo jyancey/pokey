@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="350" viewBox="0 0 800 350">
+  <style>
+    .box { fill: #ffffff; stroke: #0f172a; stroke-width: 1.5; }
+    .pv { fill: #fffbeb; stroke: #b45309; stroke-width: 1.8; }
+    .small { font-family: Arial, Helvetica, sans-serif; font-size: 12px; fill: #111827; }
+    .title { font-family: Arial, Helvetica, sans-serif; font-size: 14px; font-weight: bold; }
+    .arrow { stroke: #94a3b8; stroke-width: 1.4; marker-end: url(#arrowhead); }
+  </style>
+
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8" />
+    </marker>
+  </defs>
+
+  <text x="24" y="26" class="title">PV Walkthrough (iterative deepening)</text>
+
+  <!-- Depth 1 box -->
+  <rect x="24" y="50" width="220" height="44" rx="6" class="box" />
+  <text x="36" y="74" class="small">Depth 1: Root evaluates moves, selects <tspan font-weight="bold">e2e4</tspan></text>
+
+  <!-- Depth 2 box -->
+  <rect x="260" y="50" width="240" height="44" rx="6" class="box" />
+  <text x="272" y="74" class="small">Depth 2: deeper search suggests child PV: <tspan font-weight="bold">e7e5, g1f3</tspan></text>
+
+  <!-- Depth 3 box -->
+  <rect x="520" y="50" width="240" height="44" rx="6" class="box" />
+  <text x="532" y="74" class="small">Depth 3: child PV extended to <tspan font-weight="bold">e7e5, g1f3, b8c6</tspan></text>
+
+  <!-- Arrows -->
+  <line x1="244" y1="72" x2="260" y2="72" class="arrow" />
+  <line x1="500" y1="72" x2="520" y2="72" class="arrow" />
+
+  <!-- PV summary (highlighted) -->
+  <rect x="24" y="130" width="736" height="120" rx="8" class="pv" />
+  <text x="40" y="154" class="small">Current PV (after depth 3):</text>
+  <text x="40" y="178" class="small" font-weight="bold">1. e2e4  e7e5  2. g1f3  b8c6</text>
+
+  <text x="40" y="210" class="small">Engine emits UCI info lines as it completes each depth. The final bestmove is the first move of the PV: <tspan font-weight="bold">e2e4</tspan>.</text>
+
+  <!-- Footer -->
+  <text x="24" y="300" class="small">Note: PV length is limited by MAX_PV buffer; iterative deepening updates PV progressively.</text>
+</svg>
