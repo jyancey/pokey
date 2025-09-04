@@ -3,7 +3,7 @@
 **Date:** 2025-09-01
 
 ## Purpose
-A concise, prioritized plan to align the engine's `uci.c` implementation with the UCI specification (`engine-interface.txt`). Use small, test-backed commits and run the project's quality gates after each change.
+A concise, prioritized plan to align the engine's `uci.c` implementation with the UCI specification (`UCI_Interface.md`). Use small, test-backed commits and run the project's quality gates after each change.
 
 ## Feature mapping (quick)
 
