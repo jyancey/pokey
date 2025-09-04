@@ -1,4 +1,4 @@
-/*@(#)board.c - Implementation of chess board functionalities
+/* @(#)board.c - Implementation of chess board functionalities
  *
  * This file implements the Board abstraction used throughout the engine.
  * It contains routines for FEN parsing and serialization, board copy and
@@ -22,13 +22,45 @@
 #define QUEEN_SIDE_ROOK_OFFSET 5
 #define PIECE_TYPE_MASK 0x07
 
-/* New: central engine Board instance to migrate callers away from legacy
- * globals. This will be populated from globals during the staged migration and
- * then used directly by higher-level code before removing legacy globals.
+/* Local helpers declarations for extracted attack helpers */
+static int pawn_attacks_at(const Board *brd, int row, int col,
+                           int attacker_color);
+static int knight_attacks_at(const Board *brd, int row, int col,
+                             int attacker_color);
+static int rook_queen_attacks_at(const Board *brd, int row, int col,
+                                 int attacker_color);
+static int bishop_queen_attacks_at(const Board *brd, int row, int col,
+                                   int attacker_color);
+static int king_attacks_at(const Board *brd, int row, int col,
+                           int attacker_color);
+
+/** Helper functions for piece operations */
+int is_valid_position(int row, int col) {
+  return (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE);
+}
+int is_empty(int row, int col) {
+  return (engine_board.squares[row][col] == EMPTY);
+}
+int get_piece_color(int piece) { return (piece & (WHITE | BLACK)); }
+
+int get_piece_type(int piece) { return (piece & PIECE_TYPE_MASK); }
+
+int is_white_piece(int piece) { return (piece & WHITE); }
+
+int is_black_piece(int piece) { return (piece & BLACK); }
+
+/**
+ * @brief The central Board instance representing the current game state.
  */
 Board engine_board;
 
-/** Initialize a Board struct to the standard chess starting position */
+/**
+ * @brief Initialize a Board struct to the standard chess starting position.
+ *
+ * This function sets up the board to the initial position used in chess.
+ *
+ * @param brd Pointer to the Board struct to initialize.
+ */
 void board_init(Board *brd) {
   if (!brd) {
     return;
@@ -39,7 +71,15 @@ void board_init(Board *brd) {
   board_from_fen(brd, start_fen);
 }
 
-/** Copy one Board struct to another */
+/**
+ * @brief Copy one Board struct to another.
+ *
+ * This function performs a deep copy of the source Board struct into the
+ * destination Board struct.
+ *
+ * @param dst Pointer to the destination Board struct.
+ * @param src Pointer to the source Board struct.
+ */
 void board_copy(Board *dst, const Board *src) {
   if (!dst || !src) {
     return;
@@ -57,8 +97,15 @@ void board_copy(Board *dst, const Board *src) {
   dst->fullmove_number = src->fullmove_number;
 }
 
-/* Parse a FEN string into the provided Board instance.
- * Returns 0 on success, non-zero on parse error.
+/**
+ * @brief Parse a FEN string into the provided Board instance.
+ *
+ * This function takes a FEN string and updates the Board instance to
+ * reflect the position described by the FEN.
+ *
+ * @param brd Pointer to the Board struct to update.
+ * @param fen The FEN string to parse.
+ * @return 0 on success, non-zero on parse error.
  */
 int board_from_fen(Board *brd, const char *fen) {
   if (!brd || !fen) {
@@ -79,12 +126,12 @@ int board_from_fen(Board *brd, const char *fen) {
 
   const char *ptr = fen;
 
-  /** Parse piece placement using extracted helper to reduce complexity */
+  /* Parse piece placement using extracted helper to reduce complexity */
   if (board_fen_parse_piece_placement(&ptr, brd) != 0) {
     return 1;
   }
 
-  /** Skip spaces */
+  /* Skip spaces */
   while (*ptr && isspace((unsigned char)*ptr)) {
     ptr++;
   }
@@ -92,59 +139,67 @@ int board_from_fen(Board *brd, const char *fen) {
     return 0; /* no more fields, accept defaults */
   }
 
-  /** Active color */
+  /* Active color */
   if (*ptr == 'w' || *ptr == 'b') {
     brd->current_player = (*ptr == 'w') ? WHITE : BLACK;
     ptr++;
   } else {
-    /** parse error: expected active color */
     return 1;
   }
 
-  /** Skip space */
+  /* Skip space */
   if (*ptr == ' ') {
     ptr++;
   }
 
-  /** Parse castling rights via helper */
+  /* Parse castling rights via helper */
   if (board_fen_parse_castling_rights(&ptr, brd) != 0) {
     return 1;
   }
 
-  /** Skip space */
+  /* Skip space */
   if (*ptr == ' ') {
     ptr++;
   }
 
-  /** En-passant target + move counters: delegate to board_fen helpers */
+  /* En-passant target + move counters: delegate to board_fen helpers */
   if (board_fen_parse_en_passant(&ptr, brd) != 0) {
     return 1;
   }
-  /** Skip spaces then parse move counters */
+  /* Skip spaces then parse move counters */
   while (*ptr && isspace((unsigned char)*ptr)) {
     ptr++;
   }
   if (board_fen_parse_move_counters(&ptr, brd) != 0) {
     return 1;
   }
-
-  /* parsed en_passant_sq set in brd->en_passant_sq */
-
   return 0;
 }
 
-/** Apply a move to a Board instance (instance-local, thread-safe) */
+/**
+ * @brief Apply a move to a Board instance (instance-local, thread-safe).
+ *
+ * This function updates the Board instance to reflect the specified move.
+ *
+ * @param brd Pointer to the Board struct to update.
+ * @param move Pointer to the Move struct to apply.
+ */
 void board_make_move(Board *brd, Move *move) {
-  /* New implementation forwards to the Board-local helper to avoid
-   * temporarily swapping global pointers. This keeps semantics identical
-   * but is thread-safe for heap-allocated Boards. */
+
   if (!brd || !move) {
     return;
   }
   do_make_move_on(brd, move);
 }
 
-/** Revert a move on a Board instance (instance-local, thread-safe) */
+/**
+ * @brief Revert a move on a Board instance (instance-local, thread-safe).
+ *
+ * This function updates the Board instance to reflect the specified move.
+ *
+ * @param brd Pointer to the Board struct to update.
+ * @param move Pointer to the Move struct to apply.
+ */
 void board_unmake_move(Board *brd, Move *move) {
   if (!brd || !move) {
     return;
@@ -152,7 +207,14 @@ void board_unmake_move(Board *brd, Move *move) {
   do_unmake_move_on(brd, move);
 }
 
-/** Simple evaluation function */
+/**
+ * @brief Evaluate the current position on the board.
+ *
+ * This function serves as a wrapper to evaluate the global board
+ * using the evaluate_board function.
+ *
+ * @return The evaluation score of the position.
+ */
 int evaluate_position(void) {
   /* Wrapper: evaluate the global board via evaluate_board */
   Board tmp_board;
@@ -160,8 +222,14 @@ int evaluate_position(void) {
   return evaluate_board(&tmp_board);
 }
 
-/** Board-aware evaluation: compute score from the perspective of
- * b->current_player */
+/**
+ * @brief Evaluate the board position.
+ *
+ * This function computes a score for the given board position.
+ *
+ * @param brd Pointer to the Board struct to evaluate.
+ * @return The evaluation score of the position.
+ */
 int evaluate_board(const Board *brd) {
   if (!brd) {
     return 0;
@@ -181,10 +249,15 @@ int evaluate_board(const Board *brd) {
   return score * perspective;
 }
 
-/** Convert a piece value to its display character (upper-case for white,
- * lower-case for black). Returns '\0' for EMPTY so callers can render '.'
- * instead. Keeping this as a small helper makes the formatting logic much
- * cleaner and easier to test in isolation. */
+/**
+ * @brief Convert a piece value
+ *
+ * This function converts a piece value to its display character
+ * (upper-case for white, lower-case for black).
+ *
+ * @param piece The piece value to convert.
+ * @return The display character for the piece, or 0 for EMPTY.
+ */
 static int piece_to_display_char(int piece) {
   if (piece == EMPTY) {
     return 0;
@@ -216,10 +289,17 @@ static int piece_to_display_char(int piece) {
   return is_white_piece(piece) ? disp_char : tolower((unsigned char)disp_char);
 }
 
-/** Append a single cell (either ". " or "X ") to the output buffer.
- * Returns number of characters written (or that would have been written) so
- * callers can advance the pointer safely. The function clamps writes using
- * the provided buffer end pointer to avoid overflow. */
+/**
+ * @brief Write a single cell (either ". " or "X ") to the output buffer.
+ *
+ * This function appends the appropriate representation of a chess piece
+ * to the output buffer, taking care to format it correctly.
+ *
+ * @param ptr Pointer to the current position in the output buffer.
+ * @param end Pointer to the end of the output buffer.
+ * @param piece The piece value to write.
+ * @return The number of characters written (or that would have been written).
+ */
 static int sprint_write_cell(char **ptr, const char *end, int piece) {
   if (*ptr >= end) {
     return 0;
@@ -235,8 +315,15 @@ static int sprint_write_cell(char **ptr, const char *end, int piece) {
   return written;
 }
 
-/** Create a string representation of the board (simpler, split into
- * small helpers to reduce cognitive complexity). */
+/**
+ * @brief Create a string representation of the board.
+ *
+ * This function generates a visual representation of the current board
+ * state, including piece positions and coordinates.
+ *
+ * @param buffer The output buffer to write the board representation.
+ * @param buffer_size The size of the output buffer.
+ */
 void sprint_board(char *buffer, size_t buffer_size) {
   char *ptr = buffer;
   const char *end = buffer + buffer_size;
@@ -262,20 +349,22 @@ void sprint_board(char *buffer, size_t buffer_size) {
   }
 }
 
-/** Compatibility wrapper: print the global board to stdout. Kept small to
- * avoid changing existing callers (e.g., UCI code). */
+/**
+ * @brief Print the current state of the board.
+ *
+ * @param brd Pointer to the board to print.
+ */
 void print_board(void) {
   char buf[BOARD_PRINT_BUF_SIZE];
   sprint_board(buf, sizeof(buf));
-  /* Write board dump to engine log (not stdout) to avoid contaminating
-   * UCI protocol stream. `log_message` is thread-safe and prefixes a
-   * timestamp. */
   log_message("\n%s\n\n", buf);
 }
 
-/** Compatibility shim: load a FEN into the canonical engine_board. Tests and
- * older callers use load_fen; prefer using board_from_fen on explicit Board
- * instances in new code. */
+/**
+ * @brief Load a FEN string into the board.
+ *
+ * @param fen The FEN string to load.
+ */
 void load_fen(const char *fen) {
   if (!fen) {
     return;
@@ -283,44 +372,18 @@ void load_fen(const char *fen) {
   board_from_fen(&engine_board, fen);
 }
 
-/** Helper functions for piece operations */
-int is_valid_position(int row, int col) {
-  return (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE);
-}
-
-int is_empty(int row, int col) {
-  return (engine_board.squares[row][col] == EMPTY);
-}
-
-int get_piece_color(int piece) {
-  /* Return the color bits for the piece (WHITE or BLACK). Previously this
-   * returned only the BLACK mask which made white pieces appear to have no
-   * color (zero). Use the defined WHITE and BLACK masks so callers can OR
-   * the result with a piece type when constructing piece values (e.g.
-   * promotions).
-   */
-  return (piece & (WHITE | BLACK));
-}
-
-/** Use named mask for piece-type extraction to avoid magic number */
-int get_piece_type(int piece) { return (piece & PIECE_TYPE_MASK); }
-
-int is_white_piece(int piece) { return (piece & WHITE); }
-
-int is_black_piece(int piece) { return (piece & BLACK); }
-
-/* Forward declarations for extracted attack helpers */
-static int pawn_attacks_at(const Board *brd, int row, int col,
-                           int attacker_color);
-static int knight_attacks_at(const Board *brd, int row, int col,
-                             int attacker_color);
-static int rook_queen_attacks_at(const Board *brd, int row, int col,
-                                 int attacker_color);
-static int bishop_queen_attacks_at(const Board *brd, int row, int col,
-                                   int attacker_color);
-static int king_attacks_at(const Board *brd, int row, int col,
-                           int attacker_color);
-
+/**
+ * @brief Check if a square is attacked by any piece of the given color.
+ *
+ * This function checks if the specified square is under attack by any piece
+ * of the specified color.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking pieces.
+ * @return 1 if the square is attacked, 0 otherwise.
+ */
 int is_square_attacked_board(const Board *brd, int row, int col,
                              int attacker_color) {
   /* Delegate to smaller helpers for clarity and testability */
@@ -343,9 +406,14 @@ int is_square_attacked_board(const Board *brd, int row, int col,
   return 0;
 }
 
-/** Small helpers extracted from the monolithic attack checker. They mirror
- * the original logic but are easier to unit-test and reduce cognitive
- * complexity on the main function.
+/**
+ * @brief Check if a pawn of the given color attacks the specified square.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking pawn.
+ * @return 1 if the pawn attacks the square, 0 otherwise.
  */
 static int pawn_attacks_at(const Board *brd, int row, int col,
                            int attacker_color) {
@@ -366,6 +434,15 @@ static int pawn_attacks_at(const Board *brd, int row, int col,
   return 0;
 }
 
+/**
+ * @brief Check if a knight of the given color attacks the specified square.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking knight.
+ * @return 1 if the knight attacks the square, 0 otherwise.
+ */
 static int knight_attacks_at(const Board *brd, int row, int col,
                              int attacker_color) {
   int knight_moves[KNIGHT_DIRS][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2},
@@ -384,6 +461,16 @@ static int knight_attacks_at(const Board *brd, int row, int col,
   return 0;
 }
 
+/**
+ * @brief Check if a rook or queen of the given color attacks the specified
+ * square.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking piece.
+ * @return 1 if the piece attacks the square, 0 otherwise.
+ */
 static int rook_queen_attacks_at(const Board *brd, int row, int col,
                                  int attacker_color) {
   int rook_dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
@@ -413,6 +500,16 @@ static int rook_queen_attacks_at(const Board *brd, int row, int col,
   return 0;
 }
 
+/**
+ * @brief Check if a bishop or queen of the given color attacks the specified
+ * square.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking piece.
+ * @return 1 if the piece attacks the square, 0 otherwise.
+ */
 static int bishop_queen_attacks_at(const Board *brd, int row, int col,
                                    int attacker_color) {
   int bishop_dirs[4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
@@ -442,6 +539,15 @@ static int bishop_queen_attacks_at(const Board *brd, int row, int col,
   return 0;
 }
 
+/**
+ * @brief Check if a king of the given color attacks the specified square.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking king.
+ * @return 1 if the king attacks the square, 0 otherwise.
+ */
 static int king_attacks_at(const Board *brd, int row, int col,
                            int attacker_color) {
   for (int dr = -1; dr <= 1; dr++) {
@@ -464,11 +570,17 @@ static int king_attacks_at(const Board *brd, int row, int col,
   return 0;
 }
 
-/** Board-aware king finder */
-int find_king_position_board(
-    const Board *brd, int color, int *out_row,
-    int *out_col) /* NOLINT(bugprone-easily-swappable-parameters) */
-{
+/**
+ * @brief Find the position of the king of the given color on the board.
+ *
+ * @param brd Pointer to the board.
+ * @param color The color of the king to find.
+ * @param out_row Pointer to the variable to store the row of the king.
+ * @param out_col Pointer to the variable to store the column of the king.
+ * @return 1 if the king is found, 0 otherwise.
+ */
+int find_king_position_board(const Board *brd, int color, int *out_row,
+                             int *out_col) {
   int king_piece = (color == WHITE) ? WHITE_KING : BLACK_KING;
   for (int row = 0; row < BOARD_SIZE; row++) {
     for (int col = 0; col < BOARD_SIZE; col++) {

@@ -1,15 +1,13 @@
-/**
- * @file movegen.c
- * @brief Board-aware move generators
+/* @(#)movegen.c - Board-aware move generators
  *
- * movegen.c implements compact, board-aware pseudo-legal move generators
+ * Movegen implements compact, board-aware pseudo-legal move generators
  * for each piece type. Generators append candidate moves into a MoveList
  * which callers may filter to remove moves that leave the king in check.
  * The module exposes per-piece generators (pawn_moves, knight_moves, ...)
  * and a top-level `moves` function that returns all legal moves for a
  * given Board instance.
  *
- * @copyright Copyright (C) 2025 John
+ * Copyright (C) 2025 John
  */
 
 #include "movegen.h"
@@ -316,7 +314,7 @@ pawn_forward_moves(const Board *brd, int row, int col, MoveList *move_list,
   if (is_valid_position(row + direction, col) &&
       BOARD_AT(brd, row + direction, col) == EMPTY) {
     int to_row = row + direction;
-  /** Promotion on reaching last rank */
+    /** Promotion on reaching last rank */
     if ((CURRENT_PLAYER_OF(brd) == WHITE && to_row == 0) ||
         (CURRENT_PLAYER_OF(brd) == BLACK && to_row == BOARD_SIZE - 1)) {
       Move base = {row,
@@ -346,7 +344,7 @@ pawn_forward_moves(const Board *brd, int row, int col, MoveList *move_list,
       }
     }
 
-  /** Move forward two squares from starting position */
+    /** Move forward two squares from starting position */
     if (row == start_row && is_valid_position(row + (2 * direction), col) &&
         BOARD_AT(brd, row + (2 * direction), col) == EMPTY) {
       Move move2 = {
