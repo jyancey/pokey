@@ -1,12 +1,21 @@
 
+
 # Pokey — A Small Poorly Krafted Chess Engine
 
-Pokey is a small, single-binary chess engine implemented in C used for
-learning.
+Pokey is a small, single-binary chess engine implemented in C for learning and experimentation. It now uses the NegaScout (Principal Variation Search) algorithm for move selection, which is a more efficient variant of alpha-beta search.
+
 
 This repository contains the engine sources (`src/`), public headers
 (`inc/`), unit tests (`tests/`), and an on-disk Doxygen build under
 `docs/doxygen/` (generated, not tracked).
+
+## Features
+
+- NegaScout (Principal Variation Search) algorithm for efficient move selection
+- Iterative deepening
+- UCI protocol support
+- Fast board evaluation
+- Simple, readable C codebase
 
 ## Requirements
 

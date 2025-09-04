@@ -1,7 +1,7 @@
-/* @(#)search.c - Alpha Beta Search and pruning algorithms
+/* @(#)search.c - NegaScout Search and pruning algorithms
  *
  * Search implements the engine's move selection algorithms, including
- * iterative deepening and alpha-beta/negamax search. It coordinates move
+ * iterative deepening and NegaScout search. It coordinates move
  * generation, evaluation and time control to produce a best-move choice
  * given a Board position.
  *
@@ -27,7 +27,7 @@
 volatile long nodes_searched = 0;
 extern volatile int stop_search;
 
-static SearchResult alphabeta(Board *brd, int depth, int alpha, int beta);
+static SearchResult negascout(Board *brd, int depth, int alpha, int beta);
 
 /**
  * @brief Move evaluation actions.
@@ -71,72 +71,6 @@ static int handle_pre_search_checks(Board *board_ptr, int depth_val,
     return 1;
   }
   return 0;
-}
-
-/**
- * @brief Evaluate a single move and maybe prune the search.
- *
- * This function evaluates a move at a given depth and updates the
- * best move and evaluation score if the new move is better. It also
- * checks for pruning conditions and external stop requests.
- *
- * @param brd Pointer to the board state.
- * @param move Pointer to the move to evaluate.
- * @param depth The search depth.
- * @param alpha_ptr Pointer to the alpha value.
- * @param beta The beta value.
- * @param max_eval_ptr Pointer to the maximum evaluation score.
- * @param best_move Pointer to the best move found.
- * @param best_result_child Pointer to the best result for the child node.
- * @return A MoveEvalAction indicating the result of the evaluation.
- */
-static enum MoveEvalAction
-evaluate_move_and_maybe_prune(Board *brd, Move *move, int depth, int *alpha_ptr,
-                              int beta, int *max_eval_ptr, Move *best_move,
-                              SearchResult *best_result_child) {
-  /** Check for external stop before expensive work */
-  if (stop_search) {
-    return MOVE_ACTION_STOP;
-  }
-
-  /* Apply move */
-  board_make_move(brd, move);
-  /* Avoid undefined behavior when negating INT_MIN. Perform negation in
-   * a larger type and clamp if necessary. Also log if a child's score is
-   * INT_MIN so we can trace odd states observed in GUI runs. */
-  int neg_beta = (beta == INT_MIN) ? INT_MAX : -beta;
-  int neg_alpha = (*alpha_ptr == INT_MIN) ? INT_MAX : -(*alpha_ptr);
-  SearchResult sub_result = {0};
-  sub_result.pv_length = 0;
-  sub_result = alphabeta(brd, depth - 1, neg_alpha, neg_beta);
-  long long sscore = (long long)sub_result.score;
-  if (sscore == (long long)INT_MIN) {
-    sscore = INT_MIN + 1; /* avoid overflow when negating */
-  }
-  long long neg_sscore = -sscore;
-  if (neg_sscore > INT_MAX) {
-    neg_sscore = INT_MAX;
-  }
-  if (neg_sscore < INT_MIN) {
-    neg_sscore = INT_MIN;
-  }
-  int eval = (int)neg_sscore;
-  board_unmake_move(brd, move);
-
-  if (eval > *max_eval_ptr) {
-    *max_eval_ptr = eval;
-    *best_move = *move;
-    *best_result_child = sub_result;
-  }
-
-  if (eval > *alpha_ptr) {
-    *alpha_ptr = eval;
-  }
-
-  if (beta <= *alpha_ptr) {
-    return MOVE_ACTION_PRUNE;
-  }
-  return MOVE_ACTION_CONTINUE;
 }
 
 /**
@@ -184,46 +118,6 @@ static int prepare_moves(Board *brd, int depth, MoveList *move_list,
     return 0;
   }
   return 1;
-}
-
-/**
- * @brief Evaluate moves in a loop.
- *
- * This function iterates over the moves in a move list, evaluating each
- * child node and applying pruning and stop checks. It returns 1 if the
- * loop exited early due to an external stop request, 0 otherwise. On
- * return, the supplied pointers are updated with the best found values.
- * This isolates loop control from the rest of `alphabeta` to lower its
- * cognitive complexity.
- *
- * @param brd Pointer to the board state.
- * @param move_list Pointer to the move list to evaluate.
- * @param depth The search depth.
- * @param alpha_ptr Pointer to the alpha value.
- * @param beta The beta value.
- * @param max_eval_ptr Pointer to the maximum evaluation score.
- * @param best_move_ptr Pointer to the best move found.
- * @param best_result_child_ptr Pointer to the best result for the child node.
- * @return 1 if the loop exited early, 0 otherwise.
- */
-static int evaluate_moves_loop(Board *brd, MoveList *move_list, int depth,
-                               int *alpha_ptr, int beta, int *max_eval_ptr,
-                               Move *best_move_ptr,
-                               SearchResult *best_result_child_ptr) {
-
-  /* Iterate over all moves in the move list */
-  for (int i = 0; i < move_list->count; i++) {
-    enum MoveEvalAction action = evaluate_move_and_maybe_prune(
-        brd, &move_list->moves[i], depth, alpha_ptr, beta, max_eval_ptr,
-        best_move_ptr, best_result_child_ptr);
-    if (action == MOVE_ACTION_STOP) {
-      return 1; /* indicate we stopped early */
-    }
-    if (action == MOVE_ACTION_PRUNE) {
-      break; /* pruning occurred, normal exit */
-    }
-  }
-  return 0;
 }
 
 /**
@@ -287,7 +181,7 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
     sub.pv_length = 0;
 
     /* Call alpha-beta */
-    sub = alphabeta(working, 0, INT_MIN, INT_MAX);
+    sub = negascout(working, 0, INT_MIN, INT_MAX);
 
     /* Negate for root perspective */
     int eval = (sub.score == INT_MIN) ? INT_MIN : -sub.score;
@@ -345,10 +239,10 @@ static SearchResult search_at_depth(Board *search_board, int depth_iter,
       evaluate_root_moves(search_board, &root_ml, &res);
       move_list_free(&root_ml);
     } else {
-      res = alphabeta(search_board, depth_iter, INT_MIN, INT_MAX);
+      res = negascout(search_board, depth_iter, INT_MIN, INT_MAX);
     }
   } else {
-    res = alphabeta(search_board, depth_iter, INT_MIN, INT_MAX);
+    res = negascout(search_board, depth_iter, INT_MIN, INT_MAX);
   }
 
   return res;
@@ -411,10 +305,13 @@ Move find_best_move(const Board *root_board, int depth,
 }
 
 /**
- * @brief Perform Alpha-Beta pruning search.
+ * @brief Perform NegaScout (Principal Variation Search) pruning search.
  *
- * This function implements the Alpha-Beta pruning algorithm to search for the
- * best move in a given board state.
+ * This function implements the NegaScout algorithm to search for the
+ * best move in a given board state. NegaScout is a variant of alpha-beta
+ * that uses a zero-window search for all but the first move, re-searching
+ * with a full window on fail-high. This can reduce the number of nodes
+ * explored when move ordering is good.
  *
  * @param brd Pointer to the board state.
  * @param depth The search depth.
@@ -422,54 +319,72 @@ Move find_best_move(const Board *root_board, int depth,
  * @param beta The beta value.
  * @return A SearchResult containing the best move and its evaluation score.
  */
-SearchResult alphabeta(Board *brd, int depth, int alpha, int beta) {
-
-  /* Zero-initialize to avoid uninitialized pv_length and pv entries which
-   * previously led to garbage being printed in UCI PV lines. */
+SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
+  /* Zero-initialize result */
   SearchResult result = {0};
   result.depth = depth;
   result.score = INT_MIN;
   result.pv_length = 0;
   result.best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
 
-  /** Perform early checks (NULL board, depth==0, external stop). See
-   * handle_pre_search_checks defined at file scope. If the helper returns
-   * non-zero it indicates an early return is required and `result` has
-   * been populated accordingly. */
+  /* Early exit for leaf, null board, or stop */
   if (handle_pre_search_checks(brd, depth, &result)) {
     return result;
   }
 
-  /* Generate moves for this board using the board-aware `moves()` API */
   MoveList move_list;
   if (!prepare_moves(brd, depth, &move_list, &result)) {
     return result;
   }
 
-  int max_eval = INT_MIN;
-  Move best_move = move_list.moves[0]; /* Default to first move */
-  SearchResult best_result_child = {0};
-  best_result_child.pv_length = 0;
+  int best_score = INT_MIN;
+  Move best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  SearchResult best_child = {0};
+  best_child.pv_length = 0;
 
-  /* Evaluate child moves in a separated helper to keep this function
-   * concise and easier to lint. If we stopped early due to an external
-   * request, return a conservative result. */
-  if (evaluate_moves_loop(brd, &move_list, depth, &alpha, beta, &max_eval,
-                          &best_move, &best_result_child)) {
-    result.score = max_eval == INT_MIN ? evaluate_board(brd) : max_eval;
-    result.best_move = best_move;
-    move_list_free(&move_list);
-    return result;
+  int first = 1;
+  for (int i = 0; i < move_list.count; ++i) {
+    Move move = move_list.moves[i];
+    board_make_move(brd, &move);
+    SearchResult child = {0};
+    int score;
+    if (first) {
+      /* Full window for first move */
+      child = negascout(brd, depth - 1, -beta, -alpha);
+      score = -child.score;
+      first = 0;
+    } else {
+      /* Zero window for subsequent moves */
+      child = negascout(brd, depth - 1, -alpha - 1, -alpha);
+      score = -child.score;
+      if (score > alpha && score < beta) {
+        /* Re-search with full window on fail-high */
+        child = negascout(brd, depth - 1, -beta, -score);
+        score = -child.score;
+      }
+    }
+    board_unmake_move(brd, &move);
+
+    if (score > best_score) {
+      best_score = score;
+      best_move = move;
+      best_child = child;
+    }
+    if (score > alpha) {
+      alpha = score;
+    }
+    if (alpha >= beta) {
+      break; /* cutoff */
+    }
+    if (stop_search) {
+      break;
+    }
   }
 
+  result.score = (best_score == INT_MIN) ? evaluate_board(brd) : best_score;
   result.best_move = best_move;
-
-  /* Ensure result.score is set from the evaluated children. If no child
-   * updated max_eval (remains INT_MIN), fall back to a static evaluation
-   * so callers don't see the INT_MIN sentinel. */
-  result.score = (max_eval == INT_MIN) ? evaluate_board(brd) : max_eval;
-  build_result_pv(&result, best_move, &best_result_child);
-
+  build_result_pv(&result, best_move, &best_child);
   move_list_free(&move_list);
+
   return result;
 }

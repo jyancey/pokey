@@ -27,95 +27,7 @@
 #define PAWN_START_ROW_BLACK 1
 #define KING_FILE (BOARD_SIZE / 2)
 
-/** ensure_capacity
- * Ensure `mlist` has space for at least one more Move. If the internal
- * storage is NULL it allocates an initial buffer. Resizes by doubling when
- * needed. Returns 1 on success, 0 on allocation failure. No side-effects on
- * the provided MoveList on failure.
- */
-static int ensure_capacity(MoveList *mlist) {
-  if (mlist->moves == NULL) {
-    /* initial capacity */
-    mlist->capacity = INITIAL_MOVE_LIST_CAP;
-    mlist->moves = malloc(sizeof(Move) * mlist->capacity);
-    if (!mlist->moves) {
-      return 0;
-    }
-    return 1;
-  }
-  if (mlist->count < mlist->capacity) {
-    return 1;
-  }
-  /* grow */
-  int newcap = mlist->capacity * 2;
-  Move *new_moves = realloc(mlist->moves, sizeof(Move) * newcap);
-  if (!new_moves) {
-    return 0;
-  }
-  mlist->moves = new_moves;
-  mlist->capacity = newcap;
-  return 1;
-}
-
-/** push_move
- * Append `move` to `mlist`, expanding storage if necessary. Returns 1 on
- * success, 0 on allocation failure. `mlist` must have been initialized with
- * move_list_init.
- */
-static int push_move(MoveList *mlist, Move move) {
-  if (!ensure_capacity(mlist)) {
-    return 0;
-  }
-  mlist->moves[mlist->count++] = move;
-  return 1;
-}
-
-/** move_list_init
- * Prepare `mlist` for use. Sets fields to empty/default values. Safe to call
- * multiple times; passing NULL is a no-op.
- */
-void move_list_init(MoveList *mlist) {
-  if (!mlist) {
-    return;
-  }
-  mlist->moves = NULL;
-  mlist->count = 0;
-  mlist->capacity = 0;
-}
-
-/** move_list_free
- * Free any memory owned by `mlist` and reset it to the empty state. Passing
- * NULL is a no-op.
- */
-void move_list_free(MoveList *mlist) {
-  if (!mlist) {
-    return;
-  }
-  free(mlist->moves);
-  mlist->moves = NULL;
-  mlist->count = 0;
-  mlist->capacity = 0;
-}
-
-/** BOARD_AT
- * Small inline accessor for board->squares[row][col]. Keeps call sites
- * compact and centralizes any future bounds handling.
- */
-static inline int BOARD_AT(const Board *brd, int row, int col) {
-  return brd->squares[row][col];
-}
-
-/** CURRENT_PLAYER_OF
- * Return the current player field from the Board. Inline for performance in
- * hot generation loops.
- */
-static inline int CURRENT_PLAYER_OF(const Board *brd) {
-  return brd->current_player;
-}
-
-/** Forward declarations for internal helpers. Most of these operate on a
- * provided `Board` instance and append pseudo-legal moves into a MoveList.
- */
+/* Forward declarations for internal helpers. */
 static int pawn_moves(const Board *brd, int row, int col, MoveList *move_list);
 static int knight_moves(const Board *brd, int row, int col,
                         MoveList *move_list);
@@ -142,6 +54,103 @@ static int castling_moves_white(const Board *brd, int row, int col,
                                 MoveList *move_list);
 static int castling_moves_black(const Board *brd, int row, int col,
                                 MoveList *move_list);
+
+/**
+ * @brief Ensure that `mlist` has capacity for at least one more Move.
+ *
+ * If `mlist->moves` is NULL, allocate initial storage. If full, grow the
+ * allocation.
+ *
+ * @param mlist pointer to MoveList to ensure capacity
+ * @return 1 on success, 0 on allocation failure
+ */
+static int ensure_capacity(MoveList *mlist) {
+  if (mlist->moves == NULL) {
+    /* initial capacity */
+    mlist->capacity = INITIAL_MOVE_LIST_CAP;
+    mlist->moves = malloc(sizeof(Move) * mlist->capacity);
+    if (!mlist->moves) {
+      return 0;
+    }
+    return 1;
+  }
+  if (mlist->count < mlist->capacity) {
+    return 1;
+  }
+  /* grow */
+  int newcap = mlist->capacity * 2;
+  Move *new_moves = realloc(mlist->moves, sizeof(Move) * newcap);
+  if (!new_moves) {
+    return 0;
+  }
+  mlist->moves = new_moves;
+  mlist->capacity = newcap;
+  return 1;
+}
+
+/**
+ * @brief Append a Move to the MoveList.
+ *
+ * @param mlist Pointer to the MoveList to append to.
+ * @param move The Move to append.
+ * @return 1 on success, 0 on allocation failure.
+ */
+static int push_move(MoveList *mlist, Move move) {
+  if (!ensure_capacity(mlist)) {
+    return 0;
+  }
+  mlist->moves[mlist->count++] = move;
+  return 1;
+}
+
+/**
+ * @brief Initialize a MoveList.
+ *
+ * @param mlist Pointer to the MoveList to initialize.
+ */
+void move_list_init(MoveList *mlist) {
+  if (!mlist) {
+    return;
+  }
+  mlist->moves = NULL;
+  mlist->count = 0;
+  mlist->capacity = 0;
+}
+
+/**
+ * @brief Free the resources held by a MoveList.
+ *
+ * @param mlist Pointer to the MoveList to free.
+ */
+void move_list_free(MoveList *mlist) {
+  if (!mlist) {
+    return;
+  }
+  free(mlist->moves);
+  mlist->moves = NULL;
+  mlist->count = 0;
+  mlist->capacity = 0;
+}
+
+/**
+ * @brief Access the piece at (row,col) on the board.
+ * @param brd Pointer to the Board.
+ * @param row The row index (0-based).
+ * @param col The column index (0-based).
+ * @return The piece at the specified square, or EMPTY if none.
+ */
+static inline int BOARD_AT(const Board *brd, int row, int col) {
+  return brd->squares[row][col];
+}
+
+/**
+ * @brief Get the current player from the Board.
+ * @param brd Pointer to the Board.
+ * @return The current player.
+ */
+static inline int CURRENT_PLAYER_OF(const Board *brd) {
+  return brd->current_player;
+}
 
 /** push_promotion_moves_from_move
  * Given a prepared `base_move` whose to-square is on the last rank for the
@@ -480,17 +489,18 @@ static int knight_moves(const Board *brd, int row, int col,
   return 1;
 }
 
-/** push_board_move_if_valid
- * Helper used by sliding-piece generators. Attempts to append a move from
- * (from_row,from_col) to (to_row,to_col). If the destination is empty, a
- * quiet move is appended. If it holds an opponent piece, a capture is
- * appended. If it holds a friendly piece, nothing is appended. On success
- * returns 0 (empty) or 1 (capture). Returns -1 on allocation failure.
- * If `out_kind` is non-NULL it receives the kind (0=empty,1=capture,2=blocked).
- */
-/** Helper to push a move for a sliding piece step. Returns:
- *  -1 on memory failure, 0 if moved to empty square, 1 if captured opponent,
- *  2 if blocked by friendly piece.
+/**
+ * @brief Attempt to push a move from (from_row,from_col) to (to_row,to_col)
+ * onto move_list if valid.
+ * @param brd Pointer to the Board.
+ * @param from_row The starting row of the piece.
+ * @param from_col The starting column of the piece.
+ * @param to_row The target row of the piece.
+ * @param to_col The target column of the piece.
+ * @param move_list Pointer to the MoveList to append moves to.
+ * @param out_kind Optional pointer to an int to receive the kind of move:
+ *                 0 = quiet move, 1 = capture, 2 = blocked by friendly piece.
+ * @return 1 if a quiet move was pushed, -1 on allocation failure, 0 if a
  */
 static int push_board_move_if_valid(const Board *brd, int from_row,
                                     int from_col, int to_row, int to_col,
@@ -590,9 +600,14 @@ static int rook_moves(const Board *brd, int row, int col, MoveList *move_list) {
   return slider_moves(brd, row, col, directions_rook, DIR_COUNT_4, move_list);
 }
 
-/** queen_moves
- * Generate combined diagonal+orthogonal sliding moves for a queen at
+/**
+ * @brief Generate combined diagonal+orthogonal sliding moves for a queen at
  * (row,col).
+ * @param brd Pointer to the Board.
+ * @param row The row of the queen.
+ * @param col The column of the queen.
+ * @param move_list Pointer to the MoveList to append moves to.
+ * @return 1 on success, 0 on allocation failure.
  */
 static int queen_moves(const Board *brd, int row, int col,
                        MoveList *move_list) {
@@ -602,10 +617,13 @@ static int queen_moves(const Board *brd, int row, int col,
                       move_list);
 }
 
-/** king_moves
- * Generate single-square king moves and castling pseudo-legal moves for a
- * king at (row,col). Caller must filter moves that would leave the king in
- * check.
+/**
+ * @brief Generate all legal moves for a king at (row,col).
+ * @param brd Pointer to the Board.
+ * @param row The row of the king.
+ * @param col The column of the king.
+ * @param move_list Pointer to the MoveList to append moves to.
+ * @return 1 on success, 0 on allocation failure.
  */
 static int king_moves(const Board *brd, int row, int col, MoveList *move_list) {
   int king_offsets[KING_MOVE_COUNT][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1},
@@ -646,10 +664,13 @@ static int king_moves(const Board *brd, int row, int col, MoveList *move_list) {
   return 1;
 }
 
-/** castling_moves_white / castling_moves_black
- * Per-color castling validators that append castling moves when the path is
- * clear, the relevant castling right exists, and no intermediate square is
- * attacked. Returns 1 on success, 0 on allocation failure.
+/**
+ * @brief Generate castling moves for the white king.
+ * @param brd Pointer to the Board.
+ * @param row The row of the king.
+ * @param col The column of the king.
+ * @param move_list Pointer to the MoveList to append moves to.
+ * @return 1 on success, 0 on allocation failure.
  */
 static int castling_moves_white(const Board *brd, int row, int col,
                                 MoveList *move_list) {
@@ -704,6 +725,14 @@ static int castling_moves_white(const Board *brd, int row, int col,
   return 1;
 }
 
+/**
+ * @brief Generate castling moves for the black king.
+ * @param brd Pointer to the Board.
+ * @param row The row of the king.
+ * @param col The column of the king.
+ * @param move_list Pointer to the MoveList to append moves to.
+ * @return 1 on success, 0 on allocation failure.
+ */
 static int castling_moves_black(const Board *brd, int row, int col,
                                 MoveList *move_list) {
   (void)row;
@@ -757,8 +786,13 @@ static int castling_moves_black(const Board *brd, int row, int col,
   return 1;
 }
 
-/** castling_moves
- * Dispatch to color-specific castling checks.
+/**
+ * @brief Dispatch castling move generation based on the current player.
+ * @param brd Pointer to the Board.
+ * @param row The row of the king.
+ * @param col The column of the king.
+ * @param move_list Pointer to the MoveList to append moves to.
+ * @return 1 on success, 0 on allocation failure.
  */
 static int castling_moves(const Board *brd, int row, int col,
                           MoveList *move_list) {

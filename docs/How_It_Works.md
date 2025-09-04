@@ -18,9 +18,34 @@ This document summarizes how Pokey searches and selects the principal variation 
 
   - For each legal move: board_make_move(), search recursion, board_unmake_move().
 
-- alphabeta() — negamax-style alpha‑beta recursion (src/search.c)
 
-  - Returns a SearchResult: score, pv[], and pv_length.
+- alphabeta() — NegaScout (Principal Variation Search) recursion (src/search.c)
+
+   - Pokey now uses the NegaScout (Principal Variation Search) algorithm for its recursive search. NegaScout is a variant of alpha-beta that uses a zero-window search for all but the first move, re-searching with a full window if a fail-high occurs. This approach can reduce the number of nodes explored when move ordering is good.
+
+   - Returns a SearchResult: score, pv[], and pv_length.
+
+   - Implementation sketch:
+
+      ```c
+      // For each move:
+      for (int i = 0; i < move_count; ++i) {
+         if (i == 0) {
+            // First move: full window
+            score = -alphabeta(child, depth-1, -beta, -alpha);
+         } else {
+            // Subsequent moves: zero window
+            score = -alphabeta(child, depth-1, -alpha-1, -alpha);
+            if (score > alpha && score < beta) {
+               // Re-search with full window on fail-high
+               score = -alphabeta(child, depth-1, -beta, -score);
+            }
+         }
+         // ... update best score, PV, alpha, cutoff ...
+      }
+      ```
+
+   - The principal variation (PV) is built by prefixing the best move and appending the PV from the best child, as before.
 
 ## Principal variation (PV)
 
