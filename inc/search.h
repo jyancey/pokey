@@ -50,7 +50,6 @@ typedef struct {
   const char *searchmoves; /**< NULL or space-separated UCI moves */
 } SearchOptions;
 
-SearchResult alphabeta(Board *brd, int depth, int alpha, int beta);
 Move find_best_move(const Board *root_board, int depth,
                     const SearchOptions *opts);
 extern volatile long nodes_searched;

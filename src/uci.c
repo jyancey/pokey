@@ -219,6 +219,13 @@ static void *watchdog_thread_func(void *arg) {
   return NULL;
 }
 
+static void handle_uci(void);
+static void handle_is_ready(void);
+static void handle_position(const char *command);
+
+static void handle_stop(void);
+static void handle_quit(void);
+
 void uci_loop(void) {
   char input[UCI_INPUT_MAX];
 
@@ -367,7 +374,7 @@ static void parse_setoption_kv(const char *command, char *name_buf,
 int uci_is_search_active(void) { return search_active; }
 
 /** Handle the 'uci' command: advertise engine identity and options */
-void handle_uci(void) {
+static void handle_uci(void) {
   log_message("Handling UCI command");
   uci_emit("id name Pokey Chess Engine");
   uci_emit("id author John Yancey");
@@ -398,15 +405,16 @@ void handle_uci(void) {
   use_engine_options();
 }
 
-void handle_is_ready(void) {
+static void handle_is_ready(void) {
   log_message("Handling isready command");
   uci_emit("readyok");
 }
 
 /* Forward declaration for ponderhit handler */
-/* (removed duplicate forward declaration) */
 
-void handle_position(const char *command) {
+/* Forward declarations for static handle_* functions */
+
+static void handle_position(const char *command) {
   log_message("Handling position command: %s", command);
 
   Board tmp;
@@ -523,7 +531,7 @@ void handle_go(const char *command) {
   }
 }
 
-void handle_stop(void) {
+static void handle_stop(void) {
   log_message("Handling stop command");
 
   if (search_active) {
@@ -537,7 +545,7 @@ void handle_stop(void) {
   }
 }
 
-void handle_quit(void) {
+static void handle_quit(void) {
   log_message("Handling quit command");
   if (search_active) {
     stop_search = 1;

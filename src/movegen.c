@@ -116,7 +116,16 @@ static inline int CURRENT_PLAYER_OF(const Board *brd) {
 /** Forward declarations for internal helpers. Most of these operate on a
  * provided `Board` instance and append pseudo-legal moves into a MoveList.
  */
-/* ...existing forward declarations... */
+static int pawn_moves(const Board *brd, int row, int col, MoveList *move_list);
+static int knight_moves(const Board *brd, int row, int col,
+                        MoveList *move_list);
+static int bishop_moves(const Board *brd, int row, int col,
+                        MoveList *move_list);
+static int rook_moves(const Board *brd, int row, int col, MoveList *move_list);
+static int queen_moves(const Board *brd, int row, int col, MoveList *move_list);
+static int king_moves(const Board *brd, int row, int col, MoveList *move_list);
+static int castling_moves(const Board *brd, int row, int col,
+                          MoveList *move_list);
 static int filter_pseudo_legal_moves(const Board *brd, MoveList *pseudo,
                                      MoveList *move_list);
 static int pawn_forward_moves(
@@ -129,7 +138,6 @@ static int pawn_capture_moves(
 static int pawn_enpassant_moves(
     const Board *brd, int row, int col, MoveList *move_list, int direction,
     int ep_sq); /* NOLINT(bugprone-easily-swappable-parameters) */
-int castling_moves(const Board *brd, int row, int col, MoveList *move_list);
 static int slider_moves(const Board *brd, int row, int col,
                         const int directions[][2], int dir_count,
                         MoveList *move_list);
@@ -277,7 +285,7 @@ int moves(const Board *brd,
  * start rank, captures, en-passant targets and promotion spawns. Returns 1
  * on success, 0 on allocation failure.
  */
-int pawn_moves(const Board *brd, int row, int col, MoveList *move_list) {
+static int pawn_moves(const Board *brd, int row, int col, MoveList *move_list) {
   int direction = (CURRENT_PLAYER_OF(brd) == WHITE) ? -1 : 1;
   int start_row = (CURRENT_PLAYER_OF(brd) == WHITE) ? PAWN_START_ROW_WHITE
                                                     : PAWN_START_ROW_BLACK;
@@ -449,7 +457,8 @@ static int pawn_enpassant_moves(
  * Append pseudo-legal knight moves from (row,col) to `move_list`. Does not
  * perform king-safety filtering.
  */
-int knight_moves(const Board *brd, int row, int col, MoveList *move_list) {
+static int knight_moves(const Board *brd, int row, int col,
+                        MoveList *move_list) {
   int knight_offsets[KNIGHT_MOVE_COUNT][2] = {
       {-2, -1}, {-2, 1}, {-1, -2}, {-1, 2}, {1, -2}, {1, 2}, {2, -1}, {2, 1}};
 
@@ -577,7 +586,8 @@ static int slider_moves(const Board *brd, int row, int col,
 /** bishop_moves
  * Generate diagonal sliding moves for a bishop at (row,col).
  */
-int bishop_moves(const Board *brd, int row, int col, MoveList *move_list) {
+static int bishop_moves(const Board *brd, int row, int col,
+                        MoveList *move_list) {
   int directions[DIR_COUNT_4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
   return slider_moves(brd, row, col, directions, DIR_COUNT_4, move_list);
 }
@@ -585,7 +595,7 @@ int bishop_moves(const Board *brd, int row, int col, MoveList *move_list) {
 /** rook_moves
  * Generate orthogonal sliding moves for a rook at (row,col).
  */
-int rook_moves(const Board *brd, int row, int col, MoveList *move_list) {
+static int rook_moves(const Board *brd, int row, int col, MoveList *move_list) {
   int directions_rook[DIR_COUNT_4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
   return slider_moves(brd, row, col, directions_rook, DIR_COUNT_4, move_list);
 }
@@ -594,7 +604,8 @@ int rook_moves(const Board *brd, int row, int col, MoveList *move_list) {
  * Generate combined diagonal+orthogonal sliding moves for a queen at
  * (row,col).
  */
-int queen_moves(const Board *brd, int row, int col, MoveList *move_list) {
+static int queen_moves(const Board *brd, int row, int col,
+                       MoveList *move_list) {
   int directions_queen[DIR_COUNT_4 * 2][2] = {
       {-1, -1}, {-1, 1}, {1, -1}, {1, 1}, {-1, 0}, {1, 0}, {0, -1}, {0, 1}};
   return slider_moves(brd, row, col, directions_queen, DIR_COUNT_4 * 2,
@@ -606,7 +617,7 @@ int queen_moves(const Board *brd, int row, int col, MoveList *move_list) {
  * king at (row,col). Caller must filter moves that would leave the king in
  * check.
  */
-int king_moves(const Board *brd, int row, int col, MoveList *move_list) {
+static int king_moves(const Board *brd, int row, int col, MoveList *move_list) {
   int king_offsets[KING_MOVE_COUNT][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1},
                                           {0, 1},   {1, -1}, {1, 0},  {1, 1}};
 
@@ -761,7 +772,8 @@ static int castling_moves_black(
 /** castling_moves
  * Dispatch to color-specific castling checks.
  */
-int castling_moves(const Board *brd, int row, int col, MoveList *move_list) {
+static int castling_moves(const Board *brd, int row, int col,
+                          MoveList *move_list) {
   if (CURRENT_PLAYER_OF(brd) == WHITE) {
     return castling_moves_white(brd, row, col, move_list);
   }

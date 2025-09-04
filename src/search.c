@@ -27,6 +27,8 @@
 volatile long nodes_searched = 0;
 extern volatile int stop_search;
 
+static SearchResult alphabeta(Board *brd, int depth, int alpha, int beta);
+
 /**
  * @brief Move evaluation actions.
  */
@@ -106,7 +108,7 @@ evaluate_move_and_maybe_prune(Board *brd, Move *move, int depth, int *alpha_ptr,
   int neg_alpha = (*alpha_ptr == INT_MIN) ? INT_MAX : -(*alpha_ptr);
   SearchResult sub_result = {0};
   sub_result.pv_length = 0;
-  sub_result = alphabeta(brd, depth - 1, neg_beta, neg_alpha);
+  sub_result = alphabeta(brd, depth - 1, neg_alpha, neg_beta);
   long long sscore = (long long)sub_result.score;
   if (sscore == (long long)INT_MIN) {
     sscore = INT_MIN + 1; /* avoid overflow when negating */

@@ -8,19 +8,19 @@
  */
 #include "uci.h"
 #include <stdio.h>
-#include <stdlib.h>
 
 int run_ponder_tests(void) {
+  int failures = 0;
   /* Basic smoke test: ensure handle_ponderhit sets global ponder_hit and
-   * does not crash when invoked. This is a lightweight unit test because
-   * full threaded integration is covered by manual/integration tests. */
+   * does not crash when invoked. */
   extern volatile int ponder_hit;
   ponder_hit = 0;
   handle_ponderhit();
   if (ponder_hit != 1) {
-    printf("FAIL: ponderhit not set\n");
-    return 1;
+    printf("FAIL: ponder_hit expected 1, got %d\n", ponder_hit);
+    failures++;
+  } else {
+    printf("PASS: ponder hit flag set\n");
   }
-  printf("PASS: ponderhit handler sets flag\n");
-  return 0;
+  return failures;
 }

@@ -3,9 +3,9 @@
  * Tests for uci_parse_position, uci_apply_moves, and handle_ucinewgame.
  * These are lightweight checks following existing test conventions.
  */
-#include "uci_position.h"
 #include "board.h"
 #include "uci.h"
+#include "uci_position.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -19,7 +19,8 @@ int run_uci_tests(void) {
     return 1;
   }
   /* Ensure white king in expected square after startpos */
-  int kr, kc;
+  int kr;
+  int kc;
   if (!find_king_position_board(&b, WHITE, &kr, &kc) || kr != 7 || kc != 4) {
     printf("startpos king position unexpected: %d,%d\n", kr, kc);
     return 2;

@@ -1,15 +1,15 @@
 /* Tests for search_helpers.c parsing/formatting helpers */
+#include "../inc/board.h"
 #include "../inc/search_helpers.h"
 #include <stdio.h>
 #include <string.h>
-#include "../inc/board.h"
 
 static Move make_move_from_uci(const char *uci) {
   /* uci: e.g. "e2e4" */
   Move mov = {0};
   if (!uci || strlen(uci) < 4) {
-  mov.from_row = -1;
-  return mov;
+    mov.from_row = -1;
+    return mov;
   }
   int from_col = uci[0] - 'a';
   int from_rank = uci[1] - '0';
@@ -67,19 +67,22 @@ int run_search_helpers_tests(void) {
   }
   /* Edge-case tests: collect_and_filter_root_moves and fallback_select_move */
 
-  /* 1) Filtering by searchmoves: use a simple position where white has e2e4 available
-   * Starting position is fine: check that filtering by "e2e4" reduces the move list
+  /* 1) Filtering by searchmoves: use a simple position where white has e2e4
+   * available Starting position is fine: check that filtering by "e2e4" reduces
+   * the move list
    */
   Board brd;
   board_init(&brd);
   MoveList move_list_local;
   move_list_init(&move_list_local);
   if (!collect_and_filter_root_moves(&brd, "e2e4", &move_list_local)) {
-    printf("FAIL: collect_and_filter_root_moves returned failure on startpos\n");
+    printf(
+        "FAIL: collect_and_filter_root_moves returned failure on startpos\n");
     failures++;
   } else {
     if (move_list_local.count == 0) {
-      printf("FAIL: collect_and_filter_root_moves filtered out all moves for e2e4\n");
+      printf("FAIL: collect_and_filter_root_moves filtered out all moves for "
+             "e2e4\n");
       failures++;
     }
   }
@@ -95,8 +98,10 @@ int run_search_helpers_tests(void) {
   for (size_t i = 0; i < sizeof(moves_seq) / sizeof(moves_seq[0]); ++i) {
     Move move_local = make_move_from_uci(moves_seq[i]);
     /* fill piece and captured_piece from the board state */
-    move_local.piece = mate_board.squares[move_local.from_row][move_local.from_col];
-    move_local.captured_piece = mate_board.squares[move_local.to_row][move_local.to_col];
+    move_local.piece =
+        mate_board.squares[move_local.from_row][move_local.from_col];
+    move_local.captured_piece =
+        mate_board.squares[move_local.to_row][move_local.to_col];
     board_make_move(&mate_board, &move_local);
   }
   /* After the last move Black delivered mate; it's White to move and should
@@ -104,7 +109,8 @@ int run_search_helpers_tests(void) {
    * (we use from_row == -1 as the invalid sentinel in tests above). */
   Move fallback_after_mate = fallback_select_move(&mate_board);
   if (fallback_after_mate.from_row != -1) {
-    printf("FAIL: fallback_select_move should return invalid move on constructed mate\n");
+    printf("FAIL: fallback_select_move should return invalid move on "
+           "constructed mate\n");
     failures++;
   }
 

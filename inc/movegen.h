@@ -25,9 +25,9 @@
  * - capacity: allocated capacity of `moves`
  */
 typedef struct {
-  Move *moves;    /**< pointer to allocated Move array (may be NULL) */
-  int count;      /**< number of valid entries in `moves` */
-  int capacity;   /**< allocated capacity of `moves` */
+  Move *moves;  /**< pointer to allocated Move array (may be NULL) */
+  int count;    /**< number of valid entries in `moves` */
+  int capacity; /**< allocated capacity of `moves` */
 } MoveList;
 
 /**
@@ -53,12 +53,5 @@ void move_list_free(MoveList *mlist);
  * @return 1 on success, 0 on allocation failure
  */
 int moves(const Board *brd, MoveList *move_list);
-
-int pawn_moves(const Board *brd, int row, int col, MoveList *move_list);
-int knight_moves(const Board *brd, int row, int col, MoveList *move_list);
-int bishop_moves(const Board *brd, int row, int col, MoveList *move_list);
-int rook_moves(const Board *brd, int row, int col, MoveList *move_list);
-int queen_moves(const Board *brd, int row, int col, MoveList *move_list);
-int king_moves(const Board *brd, int row, int col, MoveList *move_list);
 
 #endif

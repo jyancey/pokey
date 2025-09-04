@@ -9,8 +9,8 @@
  * @copyright Copyright (C) 2025 John Yancey
  */
 #include "search_helpers.h"
-#include "movegen.h"
 #include "board.h"
+#include "movegen.h"
 #include <stdio.h>
 #include <string.h>
 
