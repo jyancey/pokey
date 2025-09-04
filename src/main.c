@@ -7,7 +7,6 @@
  *
  * Copyright (C) 2025 John Yancey
  */
-#include "board.h"
 #include "uci.h"
 #include <fcntl.h>
 #include <stdio.h>

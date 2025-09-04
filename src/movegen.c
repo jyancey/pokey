@@ -13,7 +13,7 @@
 #include "movegen.h"
 #include <stdlib.h>
 
-/** Local named constants to satisfy static analysis (avoid magic numbers) */
+/** Local constants */
 #define KNIGHT_MOVE_COUNT 8
 #define KING_MOVE_COUNT 8
 #define DIR_COUNT_4 4
@@ -128,25 +128,20 @@ static int castling_moves(const Board *brd, int row, int col,
                           MoveList *move_list);
 static int filter_pseudo_legal_moves(const Board *brd, MoveList *pseudo,
                                      MoveList *move_list);
-static int pawn_forward_moves(
-    const Board *brd, int row, int col, MoveList *move_list, int direction,
-    int start_row,
-    int ep_sq); /* NOLINT(bugprone-easily-swappable-parameters) */
-static int pawn_capture_moves(
-    const Board *brd, int row, int col, MoveList *move_list, int direction,
-    int ep_sq); /* NOLINT(bugprone-easily-swappable-parameters) */
-static int pawn_enpassant_moves(
-    const Board *brd, int row, int col, MoveList *move_list, int direction,
-    int ep_sq); /* NOLINT(bugprone-easily-swappable-parameters) */
+static int pawn_forward_moves(const Board *brd, int row, int col,
+                              MoveList *move_list, int direction, int start_row,
+                              int ep_sq);
+static int pawn_capture_moves(const Board *brd, int row, int col,
+                              MoveList *move_list, int direction, int ep_sq);
+static int pawn_enpassant_moves(const Board *brd, int row, int col,
+                                MoveList *move_list, int direction, int ep_sq);
 static int slider_moves(const Board *brd, int row, int col,
                         const int directions[][2], int dir_count,
                         MoveList *move_list);
-static int castling_moves_white(
-    const Board *brd, int row, int col,
-    MoveList *move_list); /* NOLINT(bugprone-easily-swappable-parameters) */
-static int castling_moves_black(
-    const Board *brd, int row, int col,
-    MoveList *move_list); /* NOLINT(bugprone-easily-swappable-parameters) */
+static int castling_moves_white(const Board *brd, int row, int col,
+                                MoveList *move_list);
+static int castling_moves_black(const Board *brd, int row, int col,
+                                MoveList *move_list);
 
 /** push_promotion_moves_from_move
  * Given a prepared `base_move` whose to-square is on the last rank for the
@@ -226,8 +221,7 @@ static int filter_pseudo_legal_moves(const Board *brd, MoveList *pseudo,
  * Returns 1 on success. If memory allocation fails while constructing the
  * pseudo-legal list or while filtering, this function returns 0.
  */
-int moves(const Board *brd,
-          MoveList *move_list) { /* NOLINT(readability-identifier-length) */
+int moves(const Board *brd, MoveList *move_list) {
   MoveList pseudo;
   move_list_init(&pseudo);
 
@@ -313,11 +307,9 @@ static int pawn_moves(const Board *brd, int row, int col, MoveList *move_list) {
  * rank for double-push checks. `ep_sq` is the en-passant target square index
  * (or -1). Returns 1 on success, 0 on allocation failure.
  */
-static int
-pawn_forward_moves(const Board *brd, int row, int col, MoveList *move_list,
-                   int direction, int start_row,
-                   int ep_sq) { /* NOLINT(bugprone-easily-swappable-parameters,
-                     readability-identifier-length) */
+static int pawn_forward_moves(const Board *brd, int row, int col,
+                              MoveList *move_list, int direction, int start_row,
+                              int ep_sq) {
   /** Move forward one square */
   if (is_valid_position(row + direction, col) &&
       BOARD_AT(brd, row + direction, col) == EMPTY) {
@@ -370,9 +362,8 @@ pawn_forward_moves(const Board *brd, int row, int col, MoveList *move_list,
  * Internal helper to generate pawn capture moves (including promotions when
  * the capture reaches the last rank). Appends moves into `move_list`.
  */
-static int pawn_capture_moves(
-    const Board *brd, int row, int col, MoveList *move_list, int direction,
-    int ep_sq) { /* NOLINT(bugprone-easily-swappable-parameters) */
+static int pawn_capture_moves(const Board *brd, int row, int col,
+                              MoveList *move_list, int direction, int ep_sq) {
   int capture_dirs[2] = {-1, 1};
   for (int i = 0; i < 2; i++) {
     int new_row = row + direction;
@@ -422,9 +413,8 @@ static int pawn_capture_moves(
  * indicates a valid target adjacent to the pawn. Returns 1 on success, 0 on
  * allocation failure.
  */
-static int pawn_enpassant_moves(
-    const Board *brd, int row, int col, MoveList *move_list, int direction,
-    int ep_sq) { /* NOLINT(bugprone-easily-swappable-parameters) */
+static int pawn_enpassant_moves(const Board *brd, int row, int col,
+                                MoveList *move_list, int direction, int ep_sq) {
   if (ep_sq == EP_NONE) {
     return 1;
   }
@@ -661,9 +651,8 @@ static int king_moves(const Board *brd, int row, int col, MoveList *move_list) {
  * clear, the relevant castling right exists, and no intermediate square is
  * attacked. Returns 1 on success, 0 on allocation failure.
  */
-static int castling_moves_white(
-    const Board *brd, int row, int col,
-    MoveList *move_list) { /* NOLINT(bugprone-easily-swappable-parameters) */
+static int castling_moves_white(const Board *brd, int row, int col,
+                                MoveList *move_list) {
   (void)row;
   (void)col;
   int white_back = BOARD_SIZE - 1;
@@ -715,9 +704,8 @@ static int castling_moves_white(
   return 1;
 }
 
-static int castling_moves_black(
-    const Board *brd, int row, int col,
-    MoveList *move_list) { /* NOLINT(bugprone-easily-swappable-parameters) */
+static int castling_moves_black(const Board *brd, int row, int col,
+                                MoveList *move_list) {
   (void)row;
   (void)col;
   int black_back = 0;
@@ -779,6 +767,3 @@ static int castling_moves(const Board *brd, int row, int col,
   }
   return castling_moves_black(brd, row, col, move_list);
 }
-
-/* Suppression via per-function NOLINT comments retained in prototypes and
- * definitions where appropriate. */
