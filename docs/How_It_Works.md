@@ -110,6 +110,23 @@ Key points:
 
 - Good ordering yields more beta cutoffs and smaller search trees.
 
+### Current move ordering in Pokey
+
+Pokey scores and sorts moves at every node before the NegaScout loop to maximize cutoffs:
+
+- Captures: MVV‑LVA scoring puts captures first. The victim piece value (bigger is better) minus the attacker value is added on top of a large capture base so captures always precede quiet moves.
+- Promotions: Promotion moves get a strong bonus proportional to the promoted piece value (below captures, above killers) to prefer e.g. promote‑to‑queen over promote‑to‑rook.
+- Killer moves: Two killer quiet moves are tracked per ply (depth) — quiet moves that previously caused beta cutoffs. If a current quiet move matches a killer, it’s boosted.
+- History heuristic: A from→to history table for quiet moves accrues a depth‑weighted bonus each time a quiet move causes a beta cutoff. The table is reset at the start of each iterative deepening depth.
+
+Integration points in code (see `src/search.c`):
+
+- `order_moves(...)` sorts the `MoveList` using the combined score before iterating moves in `negascout(...)` (and at the root via `prepare_moves(...)`).
+- `update_killers_and_history(...)` updates killers/history on beta cutoffs for quiet moves only.
+- `heuristics_reset()` clears killers/history at the start of each iteration in `find_best_move(...)`.
+
+These heuristics improve NegaScout effectiveness by making the first move more likely to be on the PV and by causing earlier beta cutoffs on inferior branches.
+
 ## Concurrency & UCI interaction
 
 - The engine runs the search in a dedicated thread while the main thread handles UCI commands (`src/uci.c`).

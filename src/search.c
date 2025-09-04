@@ -23,11 +23,167 @@
 #define PVBUF_SIZE 256
 #define TMPSTR_SIZE 32
 #define NODE_PROGRESS_REPORT_INTERVAL 10000
+#define POKEY_MAX_PLY MAX_SEARCH_DEPTH
+/* Move ordering score constants */
+#define SCORE_CAPTURE_BASE 1000000
+#define SCORE_VICTIM_MULT 10
+#define SCORE_PROMO_BASE 800000
+#define SCORE_KILLER_PRIMARY 700000
+#define SCORE_KILLER_SECONDARY 600000
 
 volatile long nodes_searched = 0;
 extern volatile int stop_search;
 
 static SearchResult negascout(Board *brd, int depth, int alpha, int beta);
+static Move killers[POKEY_MAX_PLY][2];
+static int history_table[SQUARE_COUNT][SQUARE_COUNT];
+
+static inline void heuristics_reset(void) {
+  memset(killers, 0, sizeof(killers));
+  memset(history_table, 0, sizeof(history_table));
+}
+
+static inline int sq_index(int row, int col) {
+  return (row * BOARD_SIZE) + col;
+}
+
+static inline int is_same_move(const Move *lhs, const Move *rhs) {
+  return lhs->from_row == rhs->from_row && lhs->from_col == rhs->from_col &&
+         lhs->to_row == rhs->to_row && lhs->to_col == rhs->to_col &&
+         lhs->promotion == rhs->promotion;
+}
+
+static inline int piece_type_value(int type) {
+  switch (type) {
+  case PAWN:
+    return PAWN_VALUE;
+  case KNIGHT:
+    return KNIGHT_VALUE;
+  case BISHOP:
+    return BISHOP_VALUE;
+  case ROOK:
+    return ROOK_VALUE;
+  case QUEEN:
+    return QUEEN_VALUE;
+  case KING:
+    return KING_VALUE;
+  default:
+    return 0;
+  }
+}
+
+static inline int is_capture_move(const Move *move) {
+  return move->captured_piece != EMPTY;
+}
+
+/* MVV-LVA scoring (Most Valuable Victim - Least Valuable Attacker) */
+static inline int mvv_lva_score(const Move *move) {
+  if (!is_capture_move(move)) {
+    return 0;
+  }
+  int victim_type = get_piece_type(move->captured_piece);
+  int attacker_type = get_piece_type(move->piece);
+  int victim = piece_type_value(victim_type);
+  int attacker = piece_type_value(attacker_type);
+  /* Large base to ensure captures sort before quiets */
+  return SCORE_CAPTURE_BASE + (victim * SCORE_VICTIM_MULT) - attacker;
+}
+
+/* Promotion bonus to prefer promoting to stronger pieces */
+static inline int promotion_bonus(const Move *move) {
+  if (move->promotion == 0) {
+    return 0;
+  }
+  int val = piece_type_value(move->promotion);
+  return SCORE_PROMO_BASE + val; /* below captures, above killers */
+}
+
+static inline int killer_bonus_at_depth(const Move *move, int depth) {
+  if (is_capture_move(move) || move->promotion) {
+    return 0;
+  }
+  if (depth < 0) {
+    depth = 0;
+  }
+  if (depth >= POKEY_MAX_PLY) {
+    depth = POKEY_MAX_PLY - 1;
+  }
+  if (is_same_move(move, &killers[depth][0])) {
+    return SCORE_KILLER_PRIMARY;
+  }
+  if (is_same_move(move, &killers[depth][1])) {
+    return SCORE_KILLER_SECONDARY;
+  }
+  return 0;
+}
+
+static inline int history_bonus(const Move *move) {
+  if (is_capture_move(move)) {
+    return 0; /* history for quiets */
+  }
+  int from = sq_index(move->from_row, move->from_col);
+  int to_index = sq_index(move->to_row, move->to_col);
+  int hist = history_table[from][to_index];
+  /* keep modest scale so it complements, not dominates */
+  return (hist > 0 ? hist : 0);
+}
+
+static int score_move(const Move *move, int depth) {
+  int score = 0;
+  score += mvv_lva_score(move);
+  score += promotion_bonus(move);
+  score += killer_bonus_at_depth(move, depth);
+  score += history_bonus(move);
+  return score;
+}
+
+static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
+  (void)brd; /* reserved for future SEE or check-evasion boosts */
+  if (!move_list_ptr || move_list_ptr->count <= 1) {
+    return;
+  }
+  /* Simple stable insertion sort by descending score to avoid qsort overhead */
+  for (int i = 1; i < move_list_ptr->count; ++i) {
+    Move key = move_list_ptr->moves[i];
+    int key_score = score_move(&key, depth);
+    int insert_index = i - 1;
+    while (insert_index >= 0) {
+      int j_score = score_move(&move_list_ptr->moves[insert_index], depth);
+      if (j_score >= key_score) {
+        break;
+      }
+      move_list_ptr->moves[insert_index + 1] =
+          move_list_ptr->moves[insert_index];
+      --insert_index;
+    }
+    move_list_ptr->moves[insert_index + 1] = key;
+  }
+}
+
+static inline void update_killers_and_history(int depth, const Move *move) {
+  if (!is_capture_move(move) && move->promotion == 0) {
+    if (depth < 0) {
+      depth = 0;
+    }
+    if (depth >= POKEY_MAX_PLY) {
+      depth = POKEY_MAX_PLY - 1;
+    }
+    /* Update killers: keep unique entries */
+    if (!is_same_move(move, &killers[depth][0])) {
+      killers[depth][1] = killers[depth][0];
+      killers[depth][0] = *move;
+    }
+    int from = sq_index(move->from_row, move->from_col);
+    int to_index = sq_index(move->to_row, move->to_col);
+    /* Depth-weighted bump; prevent overflow with clamp */
+    int add = (depth * depth) + 1;
+    long newv = (long)history_table[from][to_index] + add;
+    if (newv > INT_MAX) {
+      newv = INT_MAX;
+    }
+    history_table[from][to_index] = (int)newv;
+  }
+}
 
 /**
  * @brief Move evaluation actions.
@@ -117,6 +273,8 @@ static int prepare_moves(Board *brd, int depth, MoveList *move_list,
     move_list_free(move_list);
     return 0;
   }
+  /* Order moves to improve pruning efficiency */
+  order_moves(brd, move_list, depth);
   return 1;
 }
 
@@ -273,6 +431,7 @@ Move find_best_move(const Board *root_board, int depth,
   log_message("find_best_move: begin");
   for (int depth_iter = 1; depth_iter <= depth; depth_iter++) {
     nodes_searched = 0;
+    heuristics_reset();
     Board search_board;
     board_copy(&search_board, root_board);
     SearchResult res = {0};
@@ -374,6 +533,8 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
       alpha = score;
     }
     if (alpha >= beta) {
+      /* Beta cutoff: update killers and history for quiet moves */
+      update_killers_and_history(depth, &move);
       break; /* cutoff */
     }
     if (stop_search) {
