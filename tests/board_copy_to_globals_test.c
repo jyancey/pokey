@@ -10,18 +10,19 @@
 #include <stdio.h>
 
 int run_board_copy_to_globals_test(void) {
-  Board b;
-  board_init(&b);
+  Board test_board;
+  board_init(&test_board);
   /* Make a small change */
-  b.squares[4][4] = WHITE_QUEEN;
-  b.current_player = BLACK;
-  b.castling_rights = 0;
-  b.en_passant_sq = EP_NONE;
+  test_board.squares[4][4] = WHITE_QUEEN;
+  test_board.current_player = BLACK;
+  test_board.castling_rights = 0;
+  test_board.en_passant_sq = EP_NONE;
 
   /* Copy the test Board into the canonical `engine_board` to validate
    * board_copy behavior. The function name preserves historical test
-   * linkage but the implementation uses `board_copy(&engine_board, &b)`. */
-  board_copy(&engine_board, &b);
+   * linkage but the implementation uses `board_copy(&engine_board,
+   * &test_board)`. */
+  board_copy(&engine_board, &test_board);
 
   if (engine_board.squares[4][4] != WHITE_QUEEN) {
     return 1;

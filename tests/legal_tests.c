@@ -7,12 +7,13 @@
  */
 #include "board.h"
 #include "movegen.h"
+#include "test_decls.h"
 #include <stdio.h>
 #include <string.h>
 
 static int has_move(MoveList *move_list, int from_row, int from_col, int to_row,
                     int to_col) {
-  for (int i = 0; i < move_list->count; i++) {
+  for (size_t i = 0; i < move_list->count; i++) {
     Move mov = move_list->moves[i];
     if (mov.from_row == from_row && mov.from_col == from_col &&
         mov.to_row == to_row && mov.to_col == to_col) {

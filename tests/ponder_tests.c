@@ -6,6 +6,7 @@
  *
  * Copyright (C) 2025 John Yancey
  */
+#include "test_decls.h"
 #include "uci.h"
 #include <stdio.h>
 

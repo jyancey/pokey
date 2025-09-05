@@ -85,7 +85,17 @@ static int format_log_message(char *outbuf, size_t outbuf_size,
   if (offset < 0 || (size_t)offset >= outbuf_size) {
     return 0;
   }
-  int msglen = vsnprintf(outbuf + offset, outbuf_size - offset, format, args);
+  int msglen;
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wformat-nonliteral"
+#pragma clang diagnostic ignored "-Wsign-conversion"
+#endif
+  msglen =
+      vsnprintf(outbuf + offset, outbuf_size - (size_t)offset, format, args);
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
   if (msglen < 0) {
     return offset;
   }
@@ -96,9 +106,35 @@ static int format_log_message(char *outbuf, size_t outbuf_size,
   } else {
     outbuf[outbuf_size - 2] = '\n';
     outbuf[outbuf_size - 1] = '\0';
-    offset = outbuf_size - 1;
+    offset = (int)(outbuf_size - 1);
   }
   return offset;
+}
+
+/*
+ * Externally-visible implementations that accept a va_list.
+ * Other modules call these symbols directly; provide definitions so the
+ * linker can resolve them (prototypes are in inc/log.h).
+ */
+void log_message_impl(const char *format, va_list args) {
+  pthread_mutex_lock(&log_mutex);
+  char outbuf[BOARD_PRINT_BUF_SIZE];
+  va_list args_copy;
+  va_copy(args_copy, args);
+  int msglen = format_log_message(outbuf, sizeof(outbuf), format, args_copy);
+  va_end(args_copy);
+  if (msglen > 0) {
+    write_log_file(outbuf, (size_t)msglen);
+  }
+  pthread_mutex_unlock(&log_mutex);
+}
+
+void uci_emit_impl(const char *format, va_list args) {
+  pthread_mutex_lock(&log_mutex);
+  vfprintf(stdout, format, args);
+  fputc('\n', stdout);
+  fflush(stdout);
+  pthread_mutex_unlock(&log_mutex);
 }
 
 /**

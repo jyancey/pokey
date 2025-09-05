@@ -127,7 +127,7 @@ static unsigned make_seed(const Board *board_ptr, const MoveList *children,
   unsigned hash_val = FNV_OFFSET_BASIS;
   for (int row = 0; row < BOARD_SIZE; ++row) {
     for (int col = 0; col < BOARD_SIZE; ++col) {
-      hash_val ^= (unsigned)(board_ptr->squares[row][col] & BYTE_MASK);
+      hash_val ^= ((unsigned)board_ptr->squares[row][col]) & BYTE_MASK;
       hash_val *= FNV_PRIME;
     }
   }
@@ -135,13 +135,13 @@ static unsigned make_seed(const Board *board_ptr, const MoveList *children,
   hash_val *= FNV_PRIME;
   hash_val ^= (unsigned)board_ptr->castling_rights;
   hash_val *= FNV_PRIME;
-  hash_val ^= (unsigned)(board_ptr->en_passant_sq & BYTE_MASK);
+  hash_val ^= ((unsigned)board_ptr->en_passant_sq) & BYTE_MASK;
   hash_val *= FNV_PRIME;
   hash_val ^= (is_root ? ROOT_TAG : NODE_TAG);
   hash_val *= FNV_PRIME;
 
   if (children) {
-    for (int i = 0; i < children->count; ++i) {
+    for (size_t i = 0; i < children->count; ++i) {
       const Move *mv_ptr = &children->moves[i];
 
       hash_val ^=
@@ -195,14 +195,14 @@ static int rollout_move_score(const Move *mv_ptr) {
 
 /* Select one move index with greedy-by-score and random tie-break */
 static int select_rollout_move(const MoveList *mlist_ptr, unsigned *rng) {
-  int best_idx = -1;
+  size_t best_idx = (size_t)-1;
 
   int best_score = INT_MIN_PLUS_ONE;
-  int tie_count = 0;
+  size_t tie_count = 0;
 
-  int tie_indices[MAX_TIE_INDICES]; /* shallow rollouts typically small
-                                       branching */
-  for (int i = 0; i < mlist_ptr->count; ++i) {
+  size_t tie_indices[MAX_TIE_INDICES]; /* shallow rollouts typically small
+                                          branching */
+  for (size_t i = 0; i < mlist_ptr->count; ++i) {
     int move_score = rollout_move_score(&mlist_ptr->moves[i]);
     if (move_score > best_score) {
       best_score = move_score;
@@ -210,17 +210,17 @@ static int select_rollout_move(const MoveList *mlist_ptr, unsigned *rng) {
       tie_count = 1;
       tie_indices[0] = i;
     } else if (move_score == best_score) {
-      if (tie_count < (int)(sizeof tie_indices / sizeof tie_indices[0])) {
+      if (tie_count < (sizeof tie_indices / sizeof tie_indices[0])) {
         tie_indices[tie_count++] = i;
       }
     }
   }
   if (tie_count > 1) {
     unsigned rnd_val = xorshift32(rng);
-    int pick = (int)(rnd_val % (unsigned)tie_count);
-    return tie_indices[pick];
+    size_t pick = (size_t)(rnd_val % tie_count);
+    return (int)tie_indices[pick];
   }
-  return best_idx >= 0 ? best_idx : 0;
+  return best_idx != (size_t)-1 ? (int)best_idx : 0;
 }
 
 /* Rollout from the given board for up to plies, return reward in [0,1]
@@ -270,8 +270,8 @@ void mcts_score_children(const Board *node, const MoveList *children,
   if (!children || !out_scores) {
     return;
   }
-  int child_count = children->count;
-  if (child_count <= 0) {
+  size_t child_count = children->count;
+  if (child_count == 0) {
     return;
   }
   if (!g_enabled) {
@@ -294,9 +294,8 @@ void mcts_score_children(const Board *node, const MoveList *children,
   /* Stats */
   /* Allocate transient arrays from the per-thread arena (or malloc fallback).
    * Use arena_reset between nodes to reclaim. */
-  int *visits = (int *)mcts_arena_alloc(sizeof(int) * (size_t)child_count);
-  float *totals =
-      (float *)mcts_arena_alloc(sizeof(float) * (size_t)child_count);
+  int *visits = mcts_arena_alloc(sizeof(int) * child_count);
+  float *totals = mcts_arena_alloc(sizeof(float) * child_count);
   if (!visits || !totals) {
     /* If arena allocation failed for either, free any malloc'd fallback and
      * abort gracefully. mcts_arena_alloc returns malloc fallback for large
@@ -321,7 +320,7 @@ void mcts_score_children(const Board *node, const MoveList *children,
 
   /* One initial rollout per child to seed estimates */
   Board tmp;
-  for (int i = 0; i < child_count; ++i) {
+  for (size_t i = 0; i < child_count; ++i) {
     board_copy(&tmp, node);
     Move mv_local = children->moves[i];
     board_make_move(&tmp, &mv_local);
@@ -337,17 +336,17 @@ void mcts_score_children(const Board *node, const MoveList *children,
     totals[i] = mixed;
     visits[i] = 1;
   }
-  int total_visits = child_count;
+  int total_visits = (int)child_count;
 
   /* Remaining budget */
-  int remaining = budget - child_count;
+  int remaining = budget - (int)child_count;
   while (remaining-- > 0) {
     /* Select child with highest UCT */
-    int best_i = 0;
+    size_t best_i = 0;
 
     float best_uct = NEG_INF_APPROX;
     float lnN = logf((float)total_visits);
-    for (int i = 0; i < child_count; ++i) {
+    for (size_t i = 0; i < child_count; ++i) {
       float mean_reward = totals[i] / (float)visits[i];
       float u_term = exploration * sqrtf(lnN / (float)visits[i]);
       float uct = mean_reward + u_term;
@@ -368,7 +367,7 @@ void mcts_score_children(const Board *node, const MoveList *children,
   }
 
   /* Output mean rewards */
-  for (int i = 0; i < child_count; ++i) {
+  for (size_t i = 0; i < child_count; ++i) {
     float mean = totals[i] / (float)visits[i];
     /* Clamp to [0,1] to keep well-behaved as a prior */
     if (mean < 0.0F) {

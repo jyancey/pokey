@@ -1,15 +1,19 @@
-/* Precise tests for special chess rules and scenarios */
+/* @(#)precise_tests.c - Precise tests for special chess rules and scenarios
+ *
+ * Copyright (C) 2025 John Yancey
+ */
 #include "board.h"
 #include "movegen.h"
+#include "test_decls.h"
 #include <stdio.h>
 
 static int has_move_with_promo(MoveList *move_list, int from_row, int from_col,
                                int to_row, int to_col, int promo_type) {
-  for (int i = 0; i < move_list->count; i++) {
-  Move move_item = move_list->moves[i];
-  if (move_item.from_row == from_row && move_item.from_col == from_col &&
-    move_item.to_row == to_row && move_item.to_col == to_col &&
-    move_item.promotion == promo_type) {
+  for (size_t i = 0; i < move_list->count; i++) {
+    Move move_item = move_list->moves[i];
+    if (move_item.from_row == from_row && move_item.from_col == from_col &&
+        move_item.to_row == to_row && move_item.to_col == to_col &&
+        move_item.promotion == promo_type) {
       return 1;
     }
   }
@@ -18,10 +22,10 @@ static int has_move_with_promo(MoveList *move_list, int from_row, int from_col,
 
 static int has_move(MoveList *move_list, int from_row, int from_col, int to_row,
                     int to_col) {
-  for (int i = 0; i < move_list->count; i++) {
-  Move move_item = move_list->moves[i];
-  if (move_item.from_row == from_row && move_item.from_col == from_col &&
-    move_item.to_row == to_row && move_item.to_col == to_col) {
+  for (size_t i = 0; i < move_list->count; i++) {
+    Move move_item = move_list->moves[i];
+    if (move_item.from_row == from_row && move_item.from_col == from_col &&
+        move_item.to_row == to_row && move_item.to_col == to_col) {
       return 1;
     }
   }
@@ -33,8 +37,9 @@ int run_precise_tests(void) {
   MoveList move_list;
   move_list_init(&move_list);
 
-  /* Precise en-passant allowed case: white pawn e5 captures d5 en-passant to
-   * d6. King positioned on d1; no rook on d-file to create a discovered check.
+  /* Precise en-passant allowed case: white pawn e5 captures d5 en-passant
+   * to d6. King positioned on d1; no rook on d-file to create a discovered
+   * check.
    */
   load_fen("4k3/8/8/3pP3/8/8/3K4 w - d6 0 1");
   {
@@ -74,7 +79,8 @@ int run_precise_tests(void) {
     failures++;
   }
 
-  /* Precise promotion capture: pawn on b7 (1,1) captures a8 (0,0) and promotes
+  /* Precise promotion capture: pawn on b7 (1,1) captures a8 (0,0) and
+   * promotes
    */
   load_fen("r7/1P6/8/8/8/8/8/4K3 w - - 0 1");
   {

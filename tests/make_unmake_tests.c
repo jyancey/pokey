@@ -7,6 +7,8 @@
  * Copyright (C) 2025 John
  */
 #include "board.h"
+#include "movegen.h"
+#include "test_decls.h"
 #include <stdio.h>
 
 int run_make_unmake_tests(void) {

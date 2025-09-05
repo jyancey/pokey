@@ -1,12 +1,9 @@
-/**
- * @file search_helpers.c
- * @brief Helper implementations extracted from search.c
+/* @(#)search_helpers.c - Helper functions for search.c
  *
  * These are pure helpers that operate using the public board/move APIs and do
- * not depend on internal search state such as alphabeta.
+ * not depend on internal search state.
  *
- * @author John Yancey
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #include "search_helpers.h"
 #include "board.h"
@@ -69,12 +66,12 @@ int collect_and_filter_root_moves(const Board *board, const char *searchmoves,
     return 1;
   }
   int write_idx = 0;
-  for (int i = 0; i < out_ml->count; i++) {
+  for (size_t i = 0; i < out_ml->count; i++) {
     if (searchmoves_allows(searchmoves, &out_ml->moves[i])) {
       out_ml->moves[write_idx++] = out_ml->moves[i];
     }
   }
-  out_ml->count = write_idx;
+  out_ml->count = (size_t)write_idx;
   return 1;
 }
 

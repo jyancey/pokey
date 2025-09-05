@@ -68,7 +68,7 @@ static int castling_moves_black(const Board *brd, int row, int col,
 static int ensure_capacity(MoveList *mlist) {
   if (mlist->moves == NULL) {
     /* initial capacity */
-    mlist->capacity = INITIAL_MOVE_LIST_CAP;
+    mlist->capacity = (size_t)INITIAL_MOVE_LIST_CAP;
     if (mlist->allocator && mlist->allocator->alloc) {
       mlist->moves = mlist->allocator->alloc(sizeof(Move) * mlist->capacity);
     } else {
@@ -83,7 +83,7 @@ static int ensure_capacity(MoveList *mlist) {
     return 1;
   }
   /* grow */
-  int newcap = mlist->capacity * 2;
+  size_t newcap = mlist->capacity * 2;
   Move *new_moves = NULL;
   if (mlist->allocator) {
     if (mlist->allocator->realloc) {
@@ -246,7 +246,7 @@ static int push_promotion_moves_from_move(MoveList *move_list, Move base_move) {
 static int filter_pseudo_legal_moves(const Board *brd, MoveList *pseudo,
                                      MoveList *move_list) {
   move_list->count = 0;
-  for (int i = 0; i < pseudo->count; i++) {
+  for (size_t i = 0; i < pseudo->count; i++) {
     Move move = pseudo->moves[i];
 
     Board sim_board;

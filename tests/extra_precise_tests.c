@@ -1,6 +1,7 @@
 /* Extra precise tests for move generation and board state handling */
 #include "board.h"
 #include "movegen.h"
+#include "test_decls.h"
 #include <stdio.h>
 
 /* Helpers used by tests */
@@ -25,7 +26,7 @@ static int king_moves_into_attacked_square_for_fen(const char *fen) {
       return 0; /* treat alloc failure as no such king-move */
     }
   }
-  for (int i = 0; i < move_list.count; i++) {
+  for (size_t i = 0; i < move_list.count; i++) {
     Move mov = move_list.moves[i];
     if (get_piece_type(mov.piece) == KING) {
       int to_row = mov.to_row;
@@ -64,7 +65,7 @@ int run_extra_precise_tests(void) {
       failures++;
     }
   }
-  for (int i = 0; i < move_list.count; i++) {
+  for (size_t i = 0; i < move_list.count; i++) {
     if (move_captures_own(move_list.moves[i])) {
       printf("FAIL: own-capture found in starting position\n");
       failures++;
@@ -86,7 +87,7 @@ int run_extra_precise_tests(void) {
     }
   }
   int bad = 0;
-  for (int i = 0; i < move_list.count; i++) {
+  for (size_t i = 0; i < move_list.count; i++) {
     Move mov = move_list.moves[i];
     if (mov.from_row == mov.to_row && mov.from_col == mov.to_col) {
       bad = 1;
@@ -111,7 +112,7 @@ int run_extra_precise_tests(void) {
     }
   }
   int had_promo = 0;
-  for (int i = 0; i < move_list.count; i++) {
+  for (size_t i = 0; i < move_list.count; i++) {
     Move mov = move_list.moves[i];
     if (mov.promotion != 0 && mov.to_row == 0) {
       had_promo = 1;
@@ -135,7 +136,7 @@ int run_extra_precise_tests(void) {
     }
   }
   int had_promocap = 0;
-  for (int i = 0; i < move_list.count; i++) {
+  for (size_t i = 0; i < move_list.count; i++) {
     Move mov = move_list.moves[i];
     if (mov.promotion != 0 && mov.from_row == 1 && mov.from_col == 1 &&
         mov.to_row == 0 && mov.to_col == 0) {
@@ -161,7 +162,7 @@ int run_extra_precise_tests(void) {
     }
   }
   int had_ep = 0;
-  for (int i = 0; i < move_list.count; i++) {
+  for (size_t i = 0; i < move_list.count; i++) {
     Move mov = move_list.moves[i];
     if (mov.to_row == 2 && mov.to_col == 3 && mov.captured_piece != EMPTY &&
         get_piece_type(mov.captured_piece) == PAWN) {
@@ -202,7 +203,7 @@ int run_extra_precise_tests(void) {
   if (move_list.count == 0 && in_check) {
     printf("PASS: scholar mate detected as checkmate\n");
   } else {
-    printf("FAIL: scholar mate not detected (moves=%d in_check=%d)\n",
+    printf("FAIL: scholar mate not detected (moves=%zu in_check=%d)\n",
            move_list.count, in_check);
     failures++;
   }
@@ -227,7 +228,7 @@ int run_extra_precise_tests(void) {
   if (move_list.count == 0 && !black_in_check) {
     printf("PASS: stalemate detected\n");
   } else {
-    printf("FAIL: stalemate not detected (moves=%d in_check=%d)\n",
+    printf("FAIL: stalemate not detected (moves=%zu in_check=%d)\n",
            move_list.count, black_in_check);
     failures++;
   }

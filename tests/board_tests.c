@@ -4,9 +4,10 @@
  * operations. These tests validate the board representation and helper
  * functions used throughout the engine.
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 #include "board.h"
+#include "test_decls.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -20,7 +21,8 @@ int run_board_tests(void) {
   }
 
   /* Basic checks: kings present in starting squares */
-  int row, col;
+  int row;
+  int col;
   if (!find_king_position_board(&b, WHITE, &row, &col) || row != 7 ||
       col != 4) {
     printf("White king not in expected square after FEN parse: %d,%d\n", row,

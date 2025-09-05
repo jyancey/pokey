@@ -1,6 +1,7 @@
 /* Tests for search_helpers.c parsing/formatting helpers */
 #include "../inc/board.h"
 #include "../inc/search_helpers.h"
+#include "test_decls.h"
 #include <stdio.h>
 #include <string.h>
 

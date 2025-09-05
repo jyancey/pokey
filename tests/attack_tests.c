@@ -6,6 +6,7 @@
  */
 
 #include "board.h"
+#include "test_decls.h"
 #include <stdio.h>
 
 int run_attack_tests(void) {

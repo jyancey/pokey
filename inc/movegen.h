@@ -25,8 +25,8 @@
  */
 typedef struct {
   Move *moves;
-  int count;
-  int capacity;
+  size_t count;
+  size_t capacity;
   struct MoveListAllocator *allocator;
 } MoveList;
 
