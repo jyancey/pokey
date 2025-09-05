@@ -191,8 +191,6 @@ void move_list_reset(MoveList *mlist) {
   mlist->count = 0;
 }
 
-int move_list_grow_for_test(MoveList *mlist) { return ensure_capacity(mlist); }
-
 /**
  * @brief Access the piece at (row,col) on the board.
  * @param brd Pointer to the Board.
