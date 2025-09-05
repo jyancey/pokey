@@ -125,12 +125,12 @@ test: $(TARGET) unit_tests uci_smoke
 # Build a single test runner binary that uses the real UCI implementation
 # (do NOT include src/main.c here; tests/test_runner.c provides test `main`).
 unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
-	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o $@ src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o $@ src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft.c tests/vendor/theft_gen.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # ASAN-enabled test build
 unit_tests_asan: CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 unit_tests_asan: clean
-	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft.c tests/vendor/theft_gen.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 uci_smoke: $(TARGET)
 	sh tests/test_uci.sh

@@ -66,8 +66,32 @@ int run_make_unmake_tests(void) {
    * number of trials and rely on the vendored theft runner.
    */
 #ifdef THEFT_H
-  extern int make_unmake_property(void *arg, void *state);
-  PROPERTY_TRIAL(make_unmake_property, NULL, 32);
+  /* Property: for a random legal position, pick a legal move, make and
+   * unmake it and ensure the board equals the original copy. */
+  int make_unmake_property(void *arg, void *state) {
+    (void)arg; (void)state;
+    Board b;
+    if (!theft_gen_random_position(&b, 8)) {
+      return 1; /* vacuously true if we couldn't create a position */
+    }
+    Board copy;
+    board_copy(&copy, &b);
+    Move mv;
+    if (!theft_gen_random_move(&b, &mv)) {
+      return 1; /* no moves available */
+    }
+    board_make_move(&b, &mv);
+    board_unmake_move(&b, &mv);
+    /* Compare essential fields: piece squares and side to move */
+    for (int r = 0; r < BOARD_SIZE; ++r) {
+      for (int c = 0; c < BOARD_SIZE; ++c) {
+        if (b.squares[r][c] != copy.squares[r][c]) return 0;
+      }
+    }
+    if (b.side_to_move != copy.side_to_move) return 0;
+    return 1;
+  }
+  PROPERTY_TRIAL(make_unmake_property, NULL, 128);
 #endif
 
   return failures;
