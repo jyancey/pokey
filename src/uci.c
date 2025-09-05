@@ -12,6 +12,7 @@
 #include "uci.h"
 #include "board.h"
 #include "log.h"
+#include "mcts.h"
 #include "search.h"
 #include "uci_move.h"
 #include "uci_position.h"
@@ -33,6 +34,12 @@
 #define MOVES_PREFIX_LEN 5  /* length of "moves" */
 #define NAME_KEYWORD_LEN 5  /* length of "name" */
 #define VALUE_KEYWORD_LEN 6 /* length of "value" */
+#define UCINEWGAME_LEN 9    /* length of "ucinewgame" */
+
+/* Limits for MCTS-related UCI options */
+#define MCTS_ROOT_BUDGET_MAX 100000
+#define MCTS_NODE_BUDGET_MAX 1000
+#define MCTS_PLAYOUT_DEPTH_MAX 200
 
 /** Global variable to track search status */
 static int search_active = 0;
@@ -54,6 +61,11 @@ static int option_ucishowrefutations = 0;    /** check */
 static int option_uci_limit_strength = 0;    /** check */
 static int option_uci_elo = DEFAULT_UCI_ELO; /** spin */
 static int option_uci_analyse_mode = 0;      /** check */
+/* MCTS ordering options */
+static int option_mcts_ordering = MCTS_DEFAULT_ENABLED;            /** check */
+static int option_mcts_root_budget = MCTS_DEFAULT_ROOT_BUDGET;     /** spin */
+static int option_mcts_node_budget = MCTS_DEFAULT_NODE_BUDGET;     /** spin */
+static int option_mcts_playout_depth = MCTS_DEFAULT_PLAYOUT_DEPTH; /** spin */
 
 /** (Constants defined above in the UCI option constants section.) */
 /** Suppress warnings about unused engine options until they are implemented. */
@@ -68,6 +80,10 @@ static void use_engine_options(void) {
   (void)option_uci_limit_strength;
   (void)option_uci_elo;
   (void)option_uci_analyse_mode;
+  (void)option_mcts_ordering;
+  (void)option_mcts_root_budget;
+  (void)option_mcts_node_budget;
+  (void)option_mcts_playout_depth;
 }
 
 /** Ponder control flag set by handle_ponderhit() when the GUI signals the
@@ -247,7 +263,7 @@ void uci_loop(void) {
       handle_is_ready();
     } else if (strncmp(input, "position", CMD_POSITION_LEN) == 0) {
       handle_position(input);
-    } else if (strncmp(input, "ucinewgame", /* len */ 9) == 0) {
+    } else if (strncmp(input, "ucinewgame", UCINEWGAME_LEN) == 0) {
       /* GUI notifies engine that a new game will start; reset per-game state */
       handle_ucinewgame();
     } else if (strncmp(input, "go", CMD_GO_LEN) == 0) {
@@ -400,6 +416,15 @@ static void handle_uci(void) {
            option_uci_elo);
   uci_emit("option name UCI_AnalyseMode type check default %s",
            option_uci_analyse_mode ? "true" : "false");
+  /* MCTS ordering knobs */
+  uci_emit("option name MCTSOrdering type check default %s",
+           option_mcts_ordering ? "true" : "false");
+  uci_emit("option name MCTSRootBudget type spin default %d min 0 max %d",
+           option_mcts_root_budget, MCTS_ROOT_BUDGET_MAX);
+  uci_emit("option name MCTSNodeBudget type spin default %d min 0 max %d",
+           option_mcts_node_budget, MCTS_NODE_BUDGET_MAX);
+  uci_emit("option name MCTSPlayoutDepth type spin default %d min 1 max %d",
+           option_mcts_playout_depth, MCTS_PLAYOUT_DEPTH_MAX);
   uci_emit("uciok");
   /* Suppress unused variable warnings until options are implemented. */
   use_engine_options();
@@ -573,6 +598,20 @@ void handle_setoption(const char *command) {
                        MULTIPV_MAX, 1);
   set_option_int_named(name_buf, value_buf, "UCI_Elo", &option_uci_elo,
                        UCI_ELO_MIN, UCI_ELO_MAX, DEFAULT_UCI_ELO);
+  set_option_bool_named(name_buf, value_buf, "MCTSOrdering",
+                        &option_mcts_ordering);
+  set_option_int_named(name_buf, value_buf, "MCTSRootBudget",
+                       &option_mcts_root_budget, 0, MCTS_ROOT_BUDGET_MAX, -1);
+  set_option_int_named(name_buf, value_buf, "MCTSNodeBudget",
+                       &option_mcts_node_budget, 0, MCTS_NODE_BUDGET_MAX, -1);
+  set_option_int_named(name_buf, value_buf, "MCTSPlayoutDepth",
+                       &option_mcts_playout_depth, 1, MCTS_PLAYOUT_DEPTH_MAX,
+                       -1);
+  /* Apply to MCTS module immediately */
+  mcts_set_enabled(option_mcts_ordering);
+  mcts_set_root_budget(option_mcts_root_budget);
+  mcts_set_node_budget(option_mcts_node_budget);
+  mcts_set_playout_depth(option_mcts_playout_depth);
 
   if (set_option_bool_named(name_buf, value_buf, "Ponder", &option_ponder) ||
       set_option_bool_named(name_buf, value_buf, "OwnBook", &option_ownbook) ||

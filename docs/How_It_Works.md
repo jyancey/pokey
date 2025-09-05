@@ -26,23 +26,21 @@ This document summarizes how Pokey searches and selects the principal variation 
 
   - Implementation sketch (conceptual):
 
-      ```C
-      // For each move:
-      for (int i = 0; i < move_count; ++i) {
-          if (i == 0) {
-              // First move: full window
-              score = -negascout(child, depth-1, -beta, -alpha);
-          } else {
-              // Subsequent moves: zero-window search
-              score = -negascout(child, depth-1, -alpha-1, -alpha);
-              if (score > alpha && score < beta) {
-                  // Re-search with full window on fail-high
-                  score = -negascout(child, depth-1, -beta, -score);
-              }
-          }
-          // ... update best score, PV, alpha, cutoff ...
+    // For each move:
+    for (int i = 0; i < move_count; ++i) {
+      if (i == 0) {
+        // First move: full window
+        score = -negascout(child, depth-1, -beta, -alpha);
+      } else {
+        // Subsequent moves: zero-window search
+        score = -negascout(child, depth-1, -alpha-1, -alpha);
+        if (score > alpha && score < beta) {
+          // Re-search with full window on fail-high
+          score = -negascout(child, depth-1, -beta, -score);
+        }
       }
-      ```
+      // ... update best score, PV, alpha, cutoff ...
+    }
 
   - The PV is constructed by prefixing the chosen move and appending the child's PV up to capacity.
 
@@ -126,6 +124,12 @@ Integration points in code (see `src/search.c`):
 - `heuristics_reset()` clears killers/history at the start of each iteration in `find_best_move(...)`.
 
 These heuristics improve NegaScout effectiveness by making the first move more likely to be on the PV and by causing earlier beta cutoffs on inferior branches.
+
+Optional MCTS prior for ordering:
+
+- When enabled via the `MCTSOrdering` UCI option, Pokey blends a lightweight MCTS-based prior with the heuristic score to bias ordering. Tuning knobs include `MCTSRootBudget`, `MCTSNodeBudget`, and `MCTSPlayoutDepth`. The prior only influences move order, never evaluation, so correctness is unchanged.
+
+- Note on reward shaping: the MCTS prior uses a delta-based mapping to keep scores well-scaled and avoid saturation. Concretely, both the immediate static prior and shallow rollout rewards are computed from the evaluation delta relative to the parent node (child_eval − parent_eval), then squashed with a tanh and mapped to [0,1]. This stabilizes the prior across positions with large material imbalances while preserving meaningful differences between moves (e.g., captures vs. quiet moves).
 
 ## Concurrency & UCI interaction
 

@@ -10,6 +10,7 @@
 #include "search.h"
 #include "board.h"
 #include "log.h"
+#include "mcts.h"
 #include "movegen.h"
 #include "search_helpers.h"
 #include <limits.h>
@@ -30,6 +31,8 @@
 #define SCORE_PROMO_BASE 800000
 #define SCORE_KILLER_PRIMARY 700000
 #define SCORE_KILLER_SECONDARY 600000
+/* MCTS blend weight (internal nodes) */
+#define SCORE_W_MCTS 0.4
 
 volatile long nodes_searched = 0;
 extern volatile int stop_search;
@@ -138,26 +141,93 @@ static int score_move(const Move *move, int depth) {
 }
 
 static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
-  (void)brd; /* reserved for future SEE or check-evasion boosts */
   if (!move_list_ptr || move_list_ptr->count <= 1) {
     return;
   }
-  /* Simple stable insertion sort by descending score to avoid qsort overhead */
+  /* Optional: get MCTS priors (tiny budget, used only for ordering) */
+  float *mcts_scores = NULL;
+  if (mcts_is_enabled()) {
+    mcts_scores = (float *)malloc(sizeof(float) * (size_t)move_list_ptr->count);
+    if (mcts_scores) {
+      mcts_score_children(brd, move_list_ptr, 0 /* not root here */,
+                          mcts_scores);
+    }
+  }
+
+  /* Precompute heuristic scores and track min/max for normalization */
+  int *heur_scores = (int *)malloc(sizeof(int) * (size_t)move_list_ptr->count);
+  if (!heur_scores) {
+    if (mcts_scores) {
+      free(mcts_scores);
+    }
+    return;
+  }
+  int max_h = INT_MIN;
+  int min_h = INT_MAX;
+  for (int i = 0; i < move_list_ptr->count; ++i) {
+    int score_val = score_move(&move_list_ptr->moves[i], depth);
+    heur_scores[i] = score_val;
+    if (score_val > max_h) {
+      max_h = score_val;
+    }
+    if (score_val < min_h) {
+      min_h = score_val;
+    }
+  }
+
+  /* Combined scores array (double precision for stable sorting) */
+  double *combined =
+      (double *)malloc(sizeof(double) * (size_t)move_list_ptr->count);
+  if (!combined) {
+    free(heur_scores);
+    if (mcts_scores) {
+      free(mcts_scores);
+    }
+    return;
+  }
+  /* Normalize helper */
+  double w_mcts = (mcts_scores != NULL) ? SCORE_W_MCTS : 0.0;
+  double w_heur = 1.0 - w_mcts;
+  double range = (double)(max_h - min_h);
+  if (range <= 0.0) {
+    range = 1.0;
+  }
+  for (int i = 0; i < move_list_ptr->count; ++i) {
+    double hnorm = ((double)(heur_scores[i] - min_h)) / range;
+    if (hnorm < 0.0) {
+      hnorm = 0.0;
+    } else if (hnorm > 1.0) {
+      hnorm = 1.0;
+    }
+    double mnorm =
+        (mcts_scores ? (double)mcts_scores[i] : 0.0); /* already tiny */
+    combined[i] = (w_mcts * mnorm) + (w_heur * hnorm);
+  }
+
+  /* Stable insertion sort by combined score descending */
   for (int i = 1; i < move_list_ptr->count; ++i) {
     Move key = move_list_ptr->moves[i];
-    int key_score = score_move(&key, depth);
+    double key_score = combined[i];
     int insert_index = i - 1;
     while (insert_index >= 0) {
-      int j_score = score_move(&move_list_ptr->moves[insert_index], depth);
+      double j_score = combined[insert_index];
       if (j_score >= key_score) {
         break;
       }
       move_list_ptr->moves[insert_index + 1] =
           move_list_ptr->moves[insert_index];
+      combined[insert_index + 1] = combined[insert_index];
       --insert_index;
     }
     move_list_ptr->moves[insert_index + 1] = key;
+    combined[insert_index + 1] = key_score;
   }
+
+  free(heur_scores);
+  if (mcts_scores) {
+    free(mcts_scores);
+  }
+  free(combined);
 }
 
 static inline void update_killers_and_history(int depth, const Move *move) {
@@ -431,6 +501,7 @@ Move find_best_move(const Board *root_board, int depth,
   log_message("find_best_move: begin");
   for (int depth_iter = 1; depth_iter <= depth; depth_iter++) {
     nodes_searched = 0;
+    mcts_reset_iteration();
     heuristics_reset();
     Board search_board;
     board_copy(&search_board, root_board);

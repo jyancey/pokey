@@ -37,6 +37,7 @@ ENGINE_SRCS := \
 	src/board_move.c \
 	src/movegen.c \
 	src/search.c \
+	src/mcts.c \
 	src/search_helpers.c \
 	src/uci.c \
 	src/log.c \
@@ -65,7 +66,8 @@ UNIT_TEST_SRCS := \
 UNIT_TEST_SRCS += \
 	tests/search_helpers_tests.c
 UNIT_TEST_SRCS += \
-	tests/uci_tests.c
+	tests/uci_tests.c \
+	tests/mcts_tests.c
 UNIT_RUNNER := tests/test_runner.c
 
 .PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke docs docs-clean
@@ -79,12 +81,12 @@ $(TARGET): $(ENGINE_OBJS)
 # Build a single test runner binary that uses the real UCI implementation
 # (do NOT include src/main.c here; tests/test_runner.c provides test `main`).
 unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
-	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o $@ src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o $@ src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # ASAN-enabled test build
 unit_tests_asan: CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 unit_tests_asan: clean
-	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # Convenience: build+run tests
 uci_smoke: $(TARGET)
