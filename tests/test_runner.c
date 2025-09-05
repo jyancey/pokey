@@ -22,6 +22,9 @@ int run_integration_ponder(void);
 int run_search_helpers_tests(void);
 int run_uci_tests(void);
 int run_mcts_tests(void);
+int run_move_list_allocator_test(void);
+int run_move_list_realloc_test(void);
+int run_move_list_dealloc_test(void);
 
 int main(void) {
   int failures = 0;
@@ -53,6 +56,11 @@ int main(void) {
   failures += run_uci_tests();
   printf("=== Running mcts tests ===\n");
   failures += run_mcts_tests();
+  printf("=== Running move_list_allocator test ===\n");
+  failures += run_move_list_allocator_test();
+  printf("=== Running move_list_allocator variants ===\n");
+  failures += run_move_list_realloc_test();
+  failures += run_move_list_dealloc_test();
 
   if (failures == 0) {
     printf("ALL TESTS PASSED\n");

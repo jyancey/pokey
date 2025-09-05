@@ -94,7 +94,7 @@ static int ensure_capacity(MoveList *mlist) {
          not free old block unless a dealloc hook is provided. */
       new_moves = mlist->allocator->alloc(sizeof(Move) * newcap);
       if (new_moves && mlist->moves) {
-        memcpy(new_moves, mlist->moves, sizeof(Move) * mlist->capacity);
+        memmove(new_moves, mlist->moves, sizeof(Move) * mlist->capacity);
         if (mlist->allocator->dealloc) {
           mlist->allocator->dealloc(mlist->moves);
         }
@@ -190,6 +190,8 @@ void move_list_reset(MoveList *mlist) {
   /* Do not free storage; just reset count so list can be reused. */
   mlist->count = 0;
 }
+
+int move_list_grow_for_test(MoveList *mlist) { return ensure_capacity(mlist); }
 
 /**
  * @brief Access the piece at (row,col) on the board.

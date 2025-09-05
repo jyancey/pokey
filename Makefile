@@ -1,8 +1,8 @@
-# Makefile - Build for Pokey
+# @(#)Makefile - Build file for Pokey
 #
-# - Builds the engine and a single combined unit_tests binary that links the real
-#   UCI implementation so integration-style tests can run inside the test runner.
-# - Keeps an ASAN target for debugging.
+# Builds the engine and a single combined unit_tests binary that links the real
+# UCI implementation so integration-style tests can run inside the test runner.
+# Keeps an ASAN target for debugging.
 #
 # Copyright (C) 2025 John Yancey
 #
@@ -57,19 +57,19 @@ UNIT_TEST_SRCS := \
 	tests/board_tests.c \
 	tests/make_unmake_tests.c \
 	tests/castling_rights_tests.c \
-tests/fen_malformed_tests.c \
-tests/fen_extra_tests.c \
+	tests/fen_malformed_tests.c \
+	tests/fen_extra_tests.c \
 	tests/copy_into_engine_board_test.c \
-tests/uci_move_roundtrip.c \
+	tests/uci_move_roundtrip.c \
 	tests/attack_tests.c \
 	tests/ponder_tests.c \
-	tests/integration_ponder.c
-
-UNIT_TEST_SRCS += \
-	tests/search_helpers_tests.c
-UNIT_TEST_SRCS += \
+	tests/integration_ponder.c \
+	tests/search_helpers_tests.c \
 	tests/uci_tests.c \
-	tests/mcts_tests.c
+	tests/mcts_tests.c \
+	tests/move_list_allocator_test.c \
+	tests/move_list_allocator_variants.c
+
 UNIT_RUNNER := tests/test_runner.c
 
 .PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke docs docs-clean
@@ -98,7 +98,6 @@ unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUN
 unit_tests_asan: CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 unit_tests_asan: clean
 	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
-
 
 uci_smoke: $(TARGET)
 	sh tests/test_uci.sh
