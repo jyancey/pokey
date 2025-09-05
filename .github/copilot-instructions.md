@@ -12,23 +12,64 @@ Pokey is a single-binary chess engine written in C, designed both for learning h
 - Focus on the Pokey chess engine codebase and its architecture.
 - Provide explanations, code snippets, and examples relevant to Pokey.
 - Avoid discussing unrelated topics or external libraries not used in Pokey.
-- In your output don't use tables, they are not rendered correctly.
+- In response output don't use tables, they are not rendered correctly.
 - When referencing files or directories, use relative paths from the project root.
 - When providing code snippets, use triple backticks with the appropriate language tag (e.g., ```c for C code).
-- When suggesting commands, use triple backticks with `bash` tag (e.g., ```bash).
+- When suggesting commands, use triple backticks with `sh` tag (e.g., ```sh).
 - For build and test commands, use triple backticks with `sh` tag (e.g., ```sh).
 
 
 ## Build & Test Workflows
-- **Build engine:** `make` (produces `pokey` binary)
-- **Run unit tests:**
   - Build: `make unit_tests`
   - Run: `./unit_tests`
-- **ASAN-enabled tests:**
+### Test coverage
+
+- Writing tests
+  - Name test files with the `*_test.c` suffix and place them in `tests/`.
+
+- Adding tests to the build
+  - Add your new test file to the list of test sources in the `Makefile` so it is compiled/linked into the `unit_tests` binary (the project includes tests into `tests/test_runner.c` via the Makefile).
+  - Run the tests locally with:
+
+```sh
+make unit_tests
+./unit_tests
+```
+
+- Notes on coverage metrics
+  - There is no automated coverage tool configured by default. If you want line coverage, consider building with `-fprofile-arcs -ftest-coverage`/`--coverage` and using `gcov`/`lcov`.
+
+### Debugging
+
+- AddressSanitizer (ASAN)
+  - Use the ASAN-enabled test target to catch memory errors:
+
+```sh
+make unit_tests_asan
+./unit_tests_asan
+```
+
+- Debug builds and gdb
+  - If you need a debug build with symbols, enable `-g` in `CFLAGS` (or edit the `Makefile` to add a debug target), then run:
+
+```sh
+gdb --args ./pokey [uci|other-args]
+```
+
+- Debugging tests
+  - Run the test binary under the debugger if a failing test is hard to reproduce:
+
+```sh
+gdb --args ./unit_tests
+```
+
+- Logging and quick tips
+  - The project contains `src/log.c` / `inc/log.h` — use or extend logging for reproducible traces.
+  - Prefer small, focused tests that reproduce the bug; add assertions to narrow the failure.
   - Build: `make unit_tests_asan`
   - Run: `./unit_tests_asan`
-- **Generate docs:** `make docs` (output: `docs/doxygen/html/index.html`)
-- **Clean artifacts:** `make clean` or `make real-clean`
+  - `make clean`: removes object files and test binaries. 
+  - `make realclean`: removes everything, including the binary and generated docs.
 
 ## Key Architectural Patterns
 - **Headers as API contracts:** All public interfaces are defined in `inc/*.h`. Doxygen uses these for documentation. Implementation files in `src/` should avoid duplicating header comments.
@@ -47,12 +88,12 @@ Pokey is a single-binary chess engine written in C, designed both for learning h
 
 ## Examples
 - To build and run tests:
-  ```bash
+  ```sh
   make unit_tests
   ./unit_tests
   ```
 - To generate documentation:
-  ```bash
+  ```sh
   make docs
   # Open docs/doxygen/html/index.html in browser
   ```
