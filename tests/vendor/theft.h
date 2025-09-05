@@ -6,6 +6,9 @@
 #ifndef THEFT_H
 #define THEFT_H
 
+#include "board.h"
+#include "board_move.h"
+
 #include <stddef.h>
 
 typedef int theft_trial_res;
@@ -22,11 +25,21 @@ int theft_run_trials(theft_property prop, void *arg, size_t trials);
  * - theft_rand64(): returns next 64-bit random value.
  * - theft_rand_uniform(upper): returns uniform [0, upper) using internal RNG.
  */
-void theft_seed(unsigned long long seed);
+/* Seed the internal RNG. If `seed` is 0 the function will auto-seed.
+ * Returns the seed value actually used (non-zero when successful). */
+unsigned long long theft_seed(unsigned long long seed);
 unsigned long long theft_rand64(void);
 unsigned int theft_rand_uniform(unsigned int upper);
 /* Read THEFT_SEED environment variable (decimal) and seed the RNG.
  * Returns the seed used (0 if auto-seeded). */
 unsigned long long theft_seed_from_env(void);
+/* Retrieve the seed that was used to initialize the RNG (or 0 if not set).
+ */
+unsigned long long theft_used_seed(void);
+
+/* Helper to print a minimal replay snippet for a failing case: outputs a
+ * FEN string for the board and a textual move description plus the seed.
+ */
+void theft_report_failing_case(const Board *board, const Move *move, unsigned long long seed);
 
 #endif /* THEFT_H */

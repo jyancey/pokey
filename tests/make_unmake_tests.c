@@ -87,12 +87,16 @@ int run_make_unmake_tests(void) {
     /* Compare essential fields: piece squares and side to move */
     for (int r = 0; r < BOARD_SIZE; ++r) {
       for (int c = 0; c < BOARD_SIZE; ++c) {
-        if (b.squares[r][c] != copy.squares[r][c])
+        if (b.squares[r][c] != copy.squares[r][c]) {
+          theft_report_failing_case(&copy, &mv, theft_used_seed());
           return 0;
+        }
       }
     }
-    if (b.side_to_move != copy.side_to_move)
+    if (b.side_to_move != copy.side_to_move) {
+      theft_report_failing_case(&copy, &mv, theft_used_seed());
       return 0;
+    }
     return 1;
   }
   PROPERTY_TRIAL(make_unmake_property, NULL, 128);

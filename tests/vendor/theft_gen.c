@@ -2,9 +2,9 @@
  * Uses the engine's move generation to pick and apply random legal moves.
  */
 #include "theft_gen.h"
+#include "theft.h"
 #include <stdint.h>
 #include <stdlib.h>
-#include "theft.h"
 
 int theft_gen_random_move(Board *board_ptr, Move *out_move) {
   MoveList ml;

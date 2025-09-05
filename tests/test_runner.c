@@ -8,6 +8,7 @@
  */
 #include "test_decls.h"
 #include <stdio.h>
+#include "vendor/theft.h"
 
 int main(void) {
   int failures = 0;
@@ -47,8 +48,16 @@ int main(void) {
 
   if (failures == 0) {
     printf("ALL TESTS PASSED\n");
+    unsigned long long seed = theft_used_seed();
+    if (seed != 0) {
+      printf("THEFT SEED: %llu\n", seed);
+    }
     return 0;
   }
   printf("FAILURES: %d\n", failures);
+  unsigned long long seed = theft_used_seed();
+  if (seed != 0) {
+    printf("THEFT SEED: %llu\n", seed);
+  }
   return 1;
 }
