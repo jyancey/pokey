@@ -35,7 +35,7 @@
 #define SCORE_W_MCTS 0.4
 
 volatile long nodes_searched = 0;
-extern volatile int stop_search;
+extern _Atomic int stop_search;
 
 static SearchResult negascout(Board *brd, int depth, int alpha, int beta);
 static Move killers[POKEY_MAX_PLY][2];
@@ -77,6 +77,14 @@ static inline int piece_type_value(int type) {
 
 static inline int is_capture_move(const Move *move) {
   return move->captured_piece != EMPTY;
+}
+
+/* Safely negate a signed int avoiding undefined behavior on INT_MIN */
+static inline int safe_negate_int(int v) {
+  if (v == INT_MIN) {
+    return INT_MIN;
+  }
+  return -v;
 }
 
 /* MVV-LVA scoring (Most Valuable Victim - Least Valuable Attacker) */
@@ -281,7 +289,7 @@ static int handle_pre_search_checks(Board *board_ptr, int depth_val,
   result_ptr->depth = depth_val;
   result_ptr->pv_length = 0;
   result_ptr->score = INT_MIN;
-  result_ptr->best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  result_ptr->best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, 0, EP_NONE};
   if (!board_ptr) {
     result_ptr->score = 0;
     return 1;
@@ -292,7 +300,7 @@ static int handle_pre_search_checks(Board *board_ptr, int depth_val,
     result_ptr->score = evaluate_board(board_ptr);
     return 1;
   }
-  if (stop_search) {
+  if (atomic_load(&stop_search) != 0) {
     result_ptr->score = evaluate_board(board_ptr);
     return 1;
   }
@@ -394,7 +402,7 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
   int best_eval = INT_MIN;
 
   /* Initialize best move */
-  Move best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  Move best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, 0, EP_NONE};
 
   /* Iterate candidate moves and choose best via shallow search */
   for (int root_index = 0; root_index < out_ml->count; root_index++) {
@@ -411,8 +419,8 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
     /* Call alpha-beta */
     sub = negascout(working, 0, INT_MIN, INT_MAX);
 
-    /* Negate for root perspective */
-    int eval = (sub.score == INT_MIN) ? INT_MIN : -sub.score;
+  /* Negate for root perspective (guard INT_MIN) */
+  int eval = safe_negate_int(sub.score);
 
     /* Unmake move */
     board_unmake_move(working, &out_ml->moves[root_index]);
@@ -490,7 +498,7 @@ static SearchResult search_at_depth(Board *search_board, int depth_iter,
 Move find_best_move(const Board *root_board, int depth,
                     const SearchOptions *opts) {
 
-  Move best = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  Move best = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, 0, EP_NONE};
   if (!root_board) {
     return best;
   }
@@ -525,7 +533,7 @@ Move find_best_move(const Board *root_board, int depth,
       uci_emit("info depth %d nodes %ld score cp %d", depth_iter,
                nodes_searched, res.score);
     }
-    if (stop_search) {
+  if (atomic_load(&stop_search) != 0) {
       break;
     }
   }
@@ -555,7 +563,7 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
   result.depth = depth;
   result.score = INT_MIN;
   result.pv_length = 0;
-  result.best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  result.best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, 0, EP_NONE};
 
   /* Early exit for leaf, null board, or stop */
   if (handle_pre_search_checks(brd, depth, &result)) {
@@ -568,7 +576,7 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
   }
 
   int best_score = INT_MIN;
-  Move best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  Move best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, 0, EP_NONE};
   SearchResult best_child = {0};
   best_child.pv_length = 0;
 
@@ -580,17 +588,17 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
     int score;
     if (first) {
       /* Full window for first move */
-      child = negascout(brd, depth - 1, -beta, -alpha);
-      score = -child.score;
+  child = negascout(brd, depth - 1, -beta, -alpha);
+  score = safe_negate_int(child.score);
       first = 0;
     } else {
       /* Zero window for subsequent moves */
-      child = negascout(brd, depth - 1, -alpha - 1, -alpha);
-      score = -child.score;
+  child = negascout(brd, depth - 1, -alpha - 1, -alpha);
+  score = safe_negate_int(child.score);
       if (score > alpha && score < beta) {
         /* Re-search with full window on fail-high */
-        child = negascout(brd, depth - 1, -beta, -score);
-        score = -child.score;
+  child = negascout(brd, depth - 1, -beta, -score);
+  score = safe_negate_int(child.score);
       }
     }
     board_unmake_move(brd, &move);
@@ -608,7 +616,7 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
       update_killers_and_history(depth, &move);
       break; /* cutoff */
     }
-    if (stop_search) {
+    if (atomic_load(&stop_search) != 0) {
       break;
     }
   }

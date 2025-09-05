@@ -6,6 +6,17 @@
 #include <ctype.h>
 #include <stdlib.h>
 
+/* NOTE on row indexing vs FEN ranks:
+ * The engine stores the board as `brd->squares[row][col]` with `row` in the
+ * range [0, BOARD_SIZE-1]. Row 0 corresponds to the top of the board (the
+ * 8th rank in FEN), and row (BOARD_SIZE-1) corresponds to the bottom of the
+ * board (the 1st rank in FEN). When parsing FEN ranks (which are given from
+ * rank 8 to rank 1, separated by '/'), we fill rows starting at 0 and
+ * incrementing downward. This mapping is important when validating square
+ * coordinates (for example, en-passant squares) and when writing tests that
+ * reference particular squares by (row,col).
+ */
+
 /**
  * @brief Parse piece placement field; advances *ptrp past the field.
  *

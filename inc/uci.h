@@ -51,6 +51,7 @@ void handle_go(const char *command);
 int uci_is_search_active(void);
 
 /** Global control flag to request search interruption from other threads */
-extern volatile int stop_search;
+/* Use C11 _Atomic for the stop flag to avoid volatile-based races */
+extern _Atomic int stop_search;
 
 #endif

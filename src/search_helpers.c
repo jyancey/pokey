@@ -134,7 +134,7 @@ void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz) {
  * invalid Move if none.
  */
 Move fallback_select_move(Board *search_board) {
-  Move fallback = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, EP_NONE};
+  Move fallback = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, 0, EP_NONE};
   MoveList move_list_local;
   move_list_init(&move_list_local);
   if (moves(search_board, &move_list_local)) {

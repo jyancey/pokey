@@ -19,8 +19,7 @@
 #include <string.h>
 
 /* Local constants */
-#define QUEEN_SIDE_ROOK_OFFSET 5
-#define PIECE_TYPE_MASK 0x07
+/* PIECE_TYPE_MASK is defined in the public header */
 
 /* Local helpers declarations for extracted attack helpers */
 static int pawn_attacks_at(const Board *brd, int row, int col,
@@ -38,8 +37,11 @@ static int king_attacks_at(const Board *brd, int row, int col,
 int is_valid_position(int row, int col) {
   return (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE);
 }
-int is_empty(int row, int col) {
-  return (engine_board.squares[row][col] == EMPTY);
+int is_empty(const Board *brd, int row, int col) {
+  if (!brd) {
+    return 0;
+  }
+  return (brd->squares[row][col] == EMPTY);
 }
 int get_piece_color(int piece) { return (piece & (WHITE | BLACK)); }
 
@@ -301,16 +303,36 @@ static int piece_to_display_char(int piece) {
  * @return The number of characters written (or that would have been written).
  */
 static int sprint_write_cell(char **ptr, const char *end, int piece) {
+  if (!ptr || !*ptr || !end) {
+    return 0;
+  }
   if (*ptr >= end) {
     return 0;
   }
+  size_t left = (size_t)(end - *ptr);
+  if (left == 0) {
+    return 0;
+  }
   if (piece == EMPTY) {
-    int written = snprintf(*ptr, end > *ptr ? end - *ptr : 0, ". ");
+    int written = snprintf(*ptr, left, ". ");
+    if (written < 0) {
+      return 0;
+    }
+    if ((size_t)written >= left) {
+      /* snprintf would have truncated; clamp advance to leave room for NUL */
+      written = (int)(left - 1);
+    }
     *ptr += written;
     return written;
   }
   int disp = piece_to_display_char(piece);
-  int written = snprintf(*ptr, end > *ptr ? end - *ptr : 0, "%c ", (char)disp);
+  int written = snprintf(*ptr, left, "%c ", (char)disp);
+  if (written < 0) {
+    return 0;
+  }
+  if ((size_t)written >= left) {
+    written = (int)(left - 1);
+  }
   *ptr += written;
   return written;
 }
@@ -324,28 +346,71 @@ static int sprint_write_cell(char **ptr, const char *end, int piece) {
  * @param buffer The output buffer to write the board representation.
  * @param buffer_size The size of the output buffer.
  */
-void sprint_board(char *buffer, size_t buffer_size) {
+void sprint_board(const Board *brd, char *buffer, size_t buffer_size) {
+  if (!brd || !buffer || buffer_size == 0) {
+    return;
+  }
   char *ptr = buffer;
   const char *end = buffer + buffer_size;
-  ptr += snprintf(ptr, end > ptr ? end - ptr : 0, "  a b c d e f g h\n");
+  if (ptr >= end) {
+    return;
+  }
+  size_t left = (size_t)(end - ptr);
+  if (left == 0) {
+    return;
+  }
+  int written = snprintf(ptr, left, "  a b c d e f g h\n");
+  if (written < 0) {
+    return;
+  }
+  if ((size_t)written >= left) {
+    written = (int)(left - 1);
+  }
+  ptr += written;
   for (int i = 0; i < BOARD_SIZE; i++) {
     if (ptr >= end) {
       break;
     }
-    ptr += snprintf(ptr, end > ptr ? end - ptr : 0, "%d ", BOARD_SIZE - i);
+    left = (size_t)(end - ptr);
+    if (left == 0) {
+      break;
+    }
+    written = snprintf(ptr, left, "%d ", BOARD_SIZE - i);
+    if (written < 0) {
+      break;
+    }
+    if ((size_t)written >= left) {
+      written = (int)(left - 1);
+    }
+    ptr += written;
     for (int j = 0; j < BOARD_SIZE; j++) {
       if (ptr >= end) {
         break;
       }
-      sprint_write_cell(&ptr, end, engine_board.squares[i][j]);
+      sprint_write_cell(&ptr, end, brd->squares[i][j]);
     }
     if (ptr >= end) {
       break;
     }
-    ptr += snprintf(ptr, end > ptr ? end - ptr : 0, "%d\n", BOARD_SIZE - i);
+    left = (size_t)(end - ptr);
+    if (left == 0) {
+      break;
+    }
+    written = snprintf(ptr, left, "%d\n", BOARD_SIZE - i);
+    if (written < 0) {
+      break;
+    }
+    if ((size_t)written >= left) {
+      written = (int)(left - 1);
+    }
+    ptr += written;
   }
   if (ptr < end) {
-    snprintf(ptr, end > ptr ? end - ptr : 0, "  a b c d e f g h");
+    left = (size_t)(end - ptr);
+    if (left > 0) {
+      int w = snprintf(ptr, left, "  a b c d e f g h");
+      (void)w;
+    }
   }
 }
 
@@ -354,9 +419,9 @@ void sprint_board(char *buffer, size_t buffer_size) {
  *
  * @param brd Pointer to the board to print.
  */
-void print_board(void) {
+void print_board(const Board *brd) {
   char buf[BOARD_PRINT_BUF_SIZE];
-  sprint_board(buf, sizeof(buf));
+  sprint_board(brd, buf, sizeof(buf));
   log_message("\n%s\n\n", buf);
 }
 

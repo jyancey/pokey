@@ -57,8 +57,10 @@ UNIT_TEST_SRCS := \
 	tests/board_tests.c \
 	tests/make_unmake_tests.c \
 	tests/castling_rights_tests.c \
-	tests/fen_malformed_tests.c \
+tests/fen_malformed_tests.c \
+tests/fen_extra_tests.c \
 	tests/copy_into_engine_board_test.c \
+tests/uci_move_roundtrip.c \
 	tests/attack_tests.c \
 	tests/ponder_tests.c \
 	tests/integration_ponder.c

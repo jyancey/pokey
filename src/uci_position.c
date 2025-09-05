@@ -178,15 +178,16 @@ int uci_apply_moves(Board *target_board, const char *moves_str) {
 
     Board cur;
     board_copy(&cur, target_board);
-    Move move = {.from_row = from_row,
-                 .from_col = from_col,
-                 .to_row = to_row,
-                 .to_col = to_col,
-                 .piece = cur.squares[from_row][from_col],
-                 .captured_piece = cur.squares[to_row][to_col],
-                 .promotion = promotion_piece_type,
-                 .prev_castling_rights = cur.castling_rights,
-                 .prev_en_passant_sq = cur.en_passant_sq};
+  Move move = {.from_row = from_row,
+         .from_col = from_col,
+         .to_row = to_row,
+         .to_col = to_col,
+         .piece = cur.squares[from_row][from_col],
+         .captured_piece = cur.squares[to_row][to_col],
+         .promotion = promotion_piece_type,
+         .is_en_passant = 0,
+         .prev_castling_rights = cur.castling_rights,
+         .prev_en_passant_sq = cur.en_passant_sq};
 
     if (move.piece == EMPTY) {
       log_message("uci_apply_moves: rejected token '%s' (no piece on from-square %d,%d)", move_token, from_row, from_col);

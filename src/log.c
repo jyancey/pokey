@@ -142,6 +142,6 @@ void log_move(const Move *move) {
  */
 void log_board_state(void) {
   char board_str[BOARD_PRINT_BUF_SIZE];
-  sprint_board(board_str, sizeof(board_str));
+  sprint_board(&engine_board, board_str, sizeof(board_str));
   log_message("Board state:\n%s", board_str);
 }

@@ -64,6 +64,17 @@
 /* En-passant sentinel */
 #define EP_NONE (-1)
 
+/* Castling target column constants (file indices) for an 8x8 board.
+ * These name the destination columns used during castling to avoid
+ * repeating magic expressions across the codebase. */
+#define KING_SIDE_KING_TO_COL (BOARD_SIZE - 2)   /* g-file -> 6 */
+#define KING_SIDE_ROOK_TO_COL (BOARD_SIZE - 3)   /* f-file -> 5 */
+#define QUEEN_SIDE_KING_TO_COL (BOARD_SIZE - 6)  /* c-file -> 2 */
+#define QUEEN_SIDE_ROOK_TO_COL (BOARD_SIZE - 5)  /* d-file -> 3 */
+/* Rook source columns for castling (file indices) */
+#define KING_SIDE_ROOK_FROM_COL (BOARD_SIZE - 1) /* h-file -> 7 */
+#define QUEEN_SIDE_ROOK_FROM_COL (0)             /* a-file -> 0 */
+
 typedef struct Board {
   int squares[BOARD_SIZE][BOARD_SIZE];
   int current_player;
@@ -79,6 +90,7 @@ typedef struct {
   int piece;
   int captured_piece;
   int promotion;
+  int is_en_passant;
   int prev_castling_rights;
   int prev_en_passant_sq;
 } Move;
@@ -90,12 +102,12 @@ void board_copy(Board *dst, const Board *src);
 void board_make_move(Board *brd, Move *move);
 void board_unmake_move(Board *brd, Move *move);
 void load_fen(const char *fen);
-void print_board(void);
-void sprint_board(char *buffer, size_t buffer_size);
+void print_board(const Board *brd);
+void sprint_board(const Board *brd, char *buffer, size_t buffer_size);
 int evaluate_position(void);
 int evaluate_board(const Board *brd);
 int is_valid_position(int row, int col);
-int is_empty(int row, int col);
+int is_empty(const Board *brd, int row, int col);
 int get_piece_color(int piece);
 int get_piece_type(int piece);
 int is_white_piece(int piece);
@@ -103,7 +115,5 @@ int is_black_piece(int piece);
 int is_square_attacked_board(const Board *brd, int row, int col,
                              int attacker_color);
 int find_king_position_board(const Board *brd, int color, int *row, int *col);
-int is_square_attacked(int row, int col, int by_color);
-int find_king_position(int color, int *row, int *col);
 
 #endif /* BOARD_H */

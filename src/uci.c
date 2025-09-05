@@ -25,6 +25,7 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include <stdatomic.h>
 
 #/** Local constants to avoid magic numbers */
 #define DEFAULT_HASH 16
@@ -43,7 +44,7 @@
 
 /** Global variable to track search status */
 static int search_active = 0;
-volatile int stop_search = 0;
+atomic_int stop_search = 0;
 static pthread_t search_thread;
 static pthread_t watchdog_thread;
 static int watchdog_active = 0;
@@ -134,20 +135,20 @@ static void *search_thread_func(void *arg) {
     ponder_hit = 0;
     const long PONDER_SLEEP_MS = 50L;
     const long NS_PER_MS = 1000000L;
-    while (!ponder_hit && !stop_search) {
+  while (!ponder_hit && atomic_load(&stop_search) == 0) {
       struct timespec timespec_var2;
       timespec_var2.tv_sec = 0;
       timespec_var2.tv_nsec = PONDER_SLEEP_MS * NS_PER_MS;
       nanosleep(&timespec_var2, NULL);
     }
-    if (stop_search) {
+  if (atomic_load(&stop_search) != 0) {
       log_message("Search thread exiting ponder due to stop request");
       if (thread_board_ptr) {
         free(thread_board_ptr);
       }
-      free(params);
-      search_active = 0;
-      stop_search = 0;
+  free(params);
+  search_active = 0;
+  atomic_store(&stop_search, 0);
       return NULL;
     }
     log_message("Ponderhit received; continuing search as normal");
@@ -169,7 +170,7 @@ static void *search_thread_func(void *arg) {
     strncpy(uci_move, "0000", sizeof(uci_move));
     uci_move[sizeof(uci_move) - 1] = '\0';
   }
-  if (!stop_search) {
+  if (atomic_load(&stop_search) == 0) {
     log_message("Search thread best move: %s", uci_move);
   } else {
     log_message(
@@ -197,7 +198,7 @@ static void *search_thread_func(void *arg) {
   }
 
   search_active = 0;
-  stop_search = 0;
+  atomic_store(&stop_search, 0);
   return NULL;
 }
 
@@ -215,7 +216,7 @@ static void *watchdog_thread_func(void *arg) {
   const long WATCHDOG_STEP_MS = 50L;
   const long MS_PER_SEC = 1000L;
   const long NS_PER_MS = 1000000L;
-  while (slept_ms < millis && !stop_search) {
+  while (slept_ms < millis && atomic_load(&stop_search) == 0) {
     struct timespec timespec_var;
     timespec_var.tv_sec = WATCHDOG_STEP_MS / MS_PER_SEC;
     timespec_var.tv_nsec = (WATCHDOG_STEP_MS % MS_PER_SEC) * NS_PER_MS;
@@ -223,8 +224,8 @@ static void *watchdog_thread_func(void *arg) {
     slept_ms += WATCHDOG_STEP_MS;
   }
 
-  if (!stop_search) {
-    stop_search = 1;
+  if (atomic_load(&stop_search) == 0) {
+    atomic_store(&stop_search, 1);
     log_message("Watchdog: time expired (%ld ms), requesting stop", millis);
     /** If search thread is active, main thread will join it in handle_stop. */
   }
@@ -276,7 +277,7 @@ void uci_loop(void) {
     } else if (strncmp(input, "quit", CMD_QUIT_LEN) == 0) {
       handle_quit();
     } else if (strncmp(input, "print", CMD_PRINT_LEN) == 0) {
-      print_board();
+      print_board(&engine_board);
     }
   }
 }
@@ -298,7 +299,7 @@ void handle_ucinewgame(void) {
   log_message("Handling ucinewgame: resetting game state");
   /* Stop any active search */
   if (search_active) {
-    stop_search = 1;
+    atomic_store(&stop_search, 0);
     pthread_join(search_thread, NULL);
     search_active = 0;
     stop_search = 0;

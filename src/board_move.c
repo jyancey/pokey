@@ -8,9 +8,10 @@
  */
 #include "board_move.h"
 #include <stdlib.h>
+#include <assert.h>
+#include "log.h"
 
-/* Named offset used when moving the rook during queen-side castling */
-#define QUEEN_SIDE_ROOK_OFFSET 5
+/* Use castling target column macros from public header for clarity */
 
 /**
  * @brief Handle castling move on a Board instance.
@@ -27,14 +28,14 @@ static void handle_castling_move_on(Board *board_ptr, Move *move_ptr) {
   }
   if (move_ptr->to_col > move_ptr->from_col) {
     int rook_row = move_ptr->from_row;
-    board_ptr->squares[rook_row][BOARD_SIZE - 3] =
-        board_ptr->squares[rook_row][BOARD_SIZE - 1];
-    board_ptr->squares[rook_row][BOARD_SIZE - 1] = EMPTY;
+  board_ptr->squares[rook_row][KING_SIDE_ROOK_TO_COL] =
+    board_ptr->squares[rook_row][KING_SIDE_ROOK_FROM_COL];
+  board_ptr->squares[rook_row][KING_SIDE_ROOK_FROM_COL] = EMPTY;
   } else {
     int rook_row = move_ptr->from_row;
-    board_ptr->squares[rook_row][BOARD_SIZE - QUEEN_SIDE_ROOK_OFFSET] =
-        board_ptr->squares[rook_row][0];
-    board_ptr->squares[rook_row][0] = EMPTY;
+  board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_TO_COL] =
+    board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_FROM_COL];
+  board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_FROM_COL] = EMPTY;
   }
 }
 
@@ -161,11 +162,14 @@ void do_make_move_on(Board *board_ptr, Move *move) {
   int to_col = move->to_col;
 
   move->captured_piece = board_ptr->squares[to_row][to_col];
+  move->is_en_passant = 0;
 
   if ((move->piece & PIECE_TYPE_MASK) == PAWN && from_col != to_col &&
       move->captured_piece == EMPTY) {
-    move->captured_piece = board_ptr->squares[from_row][to_col];
-    board_ptr->squares[from_row][to_col] = EMPTY;
+  /* En-passant capture: capture pawn behind the target square */
+  move->captured_piece = board_ptr->squares[from_row][to_col];
+  board_ptr->squares[from_row][to_col] = EMPTY;
+  move->is_en_passant = 1;
   }
 
   board_ptr->squares[from_row][from_col] = EMPTY;
@@ -216,33 +220,42 @@ void do_unmake_move_on(Board *board_ptr, Move *move) {
   board_ptr->squares[move->from_row][move->from_col] = move->piece;
   board_ptr->squares[move->to_row][move->to_col] = move->captured_piece;
 
-  if ((move->piece & PIECE_TYPE_MASK) == PAWN &&
-      move->from_col != move->to_col &&
-      move->to_row * BOARD_SIZE + move->to_col == move->prev_en_passant_sq) {
+  /* Restore en-passant captured pawn if this was an en-passant capture */
+  if (move->is_en_passant) {
+    /* Clear the moved-to square (where the capturing pawn landed) */
     board_ptr->squares[move->to_row][move->to_col] = EMPTY;
-    int captured_pawn;
+    /* Restore the captured pawn to its original square using the stored
+     * captured_piece value. If captured_piece is EMPTY here it indicates a
+     * bug in do_make_move_on; handle defensively by leaving board unchanged. */
     if (move->captured_piece != EMPTY) {
-      captured_pawn = move->captured_piece;
-    } else if (board_ptr->current_player == WHITE) {
-      captured_pawn = BLACK_PAWN;
+      board_ptr->squares[move->from_row][move->to_col] = move->captured_piece;
     } else {
-      captured_pawn = WHITE_PAWN;
+      /* Internal inconsistency: we expected a recorded captured pawn for
+       * en-passant. Attempt a best-effort recovery rather than aborting.
+       * En-passant always captures an opposing pawn, so reconstruct a
+       * pawn of the opposite color to the mover and place it back on the
+       * board. Also update move->captured_piece so subsequent logic sees
+       * a consistent value. */
+      log_message("do_unmake_move_on: en-passant undo with empty captured_piece; attempting recovery");
+      int mover_color = get_piece_color(move->piece);
+      int recovered_pawn = (mover_color == WHITE) ? BLACK_PAWN : WHITE_PAWN;
+      move->captured_piece = recovered_pawn;
+      board_ptr->squares[move->from_row][move->to_col] = recovered_pawn;
     }
-    board_ptr->squares[move->from_row][move->to_col] = captured_pawn;
   }
 
   if ((move->piece & PIECE_TYPE_MASK) == KING &&
       abs(move->to_col - move->from_col) == 2) {
     if (move->to_col > move->from_col) {
       int rook_row = move->from_row;
-      board_ptr->squares[rook_row][BOARD_SIZE - 1] =
-          board_ptr->squares[rook_row][BOARD_SIZE - 3];
-      board_ptr->squares[rook_row][BOARD_SIZE - 3] = EMPTY;
+    board_ptr->squares[rook_row][KING_SIDE_ROOK_FROM_COL] =
+      board_ptr->squares[rook_row][KING_SIDE_ROOK_TO_COL];
+    board_ptr->squares[rook_row][KING_SIDE_ROOK_TO_COL] = EMPTY;
     } else {
       int rook_row = move->from_row;
-      board_ptr->squares[rook_row][0] =
-          board_ptr->squares[rook_row][BOARD_SIZE - 4];
-      board_ptr->squares[rook_row][BOARD_SIZE - 4] = EMPTY;
+    board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_FROM_COL] =
+      board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_TO_COL];
+    board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_TO_COL] = EMPTY;
     }
   }
 
