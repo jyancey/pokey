@@ -12,6 +12,7 @@
 
 #include "movegen.h"
 #include <stdlib.h>
+#include <string.h>
 
 /** Local constants */
 #define KNIGHT_MOVE_COUNT 8
@@ -68,7 +69,11 @@ static int ensure_capacity(MoveList *mlist) {
   if (mlist->moves == NULL) {
     /* initial capacity */
     mlist->capacity = INITIAL_MOVE_LIST_CAP;
-    mlist->moves = malloc(sizeof(Move) * mlist->capacity);
+    if (mlist->allocator && mlist->allocator->alloc) {
+      mlist->moves = mlist->allocator->alloc(sizeof(Move) * mlist->capacity);
+    } else {
+      mlist->moves = malloc(sizeof(Move) * mlist->capacity);
+    }
     if (!mlist->moves) {
       return 0;
     }
@@ -79,7 +84,30 @@ static int ensure_capacity(MoveList *mlist) {
   }
   /* grow */
   int newcap = mlist->capacity * 2;
-  Move *new_moves = realloc(mlist->moves, sizeof(Move) * newcap);
+  Move *new_moves = NULL;
+  if (mlist->allocator) {
+    if (mlist->allocator->realloc) {
+      new_moves =
+          mlist->allocator->realloc(mlist->moves, sizeof(Move) * newcap);
+    } else if (mlist->allocator->alloc) {
+      /* Alloc-only allocator (e.g., arena). Allocate a new block and copy. Do
+         not free old block unless a dealloc hook is provided. */
+      new_moves = mlist->allocator->alloc(sizeof(Move) * newcap);
+      if (new_moves && mlist->moves) {
+        memcpy(new_moves, mlist->moves, sizeof(Move) * mlist->capacity);
+        if (mlist->allocator->dealloc) {
+          mlist->allocator->dealloc(mlist->moves);
+        }
+      }
+    } else {
+      /* Fallback to system realloc when allocator provides no hooks */
+      Move *tmp = (Move *)realloc(mlist->moves, sizeof(Move) * newcap);
+      new_moves = tmp;
+    }
+  } else {
+    Move *tmp = (Move *)realloc(mlist->moves, sizeof(Move) * newcap);
+    new_moves = tmp;
+  }
   if (!new_moves) {
     return 0;
   }
@@ -115,6 +143,18 @@ void move_list_init(MoveList *mlist) {
   mlist->moves = NULL;
   mlist->count = 0;
   mlist->capacity = 0;
+  mlist->allocator = NULL;
+}
+
+void move_list_init_with_allocator(MoveList *mlist,
+                                   MoveListAllocator *allocator) {
+  if (!mlist) {
+    return;
+  }
+  mlist->moves = NULL;
+  mlist->count = 0;
+  mlist->capacity = 0;
+  mlist->allocator = allocator;
 }
 
 /**
@@ -126,10 +166,29 @@ void move_list_free(MoveList *mlist) {
   if (!mlist) {
     return;
   }
-  free(mlist->moves);
-  mlist->moves = NULL;
+  if (mlist->moves) {
+    if (mlist->allocator) {
+      /* If allocator provided a dealloc hook, use it. If allocator exists but
+         has no dealloc, assume backing storage is arena-managed and do not call
+         free. */
+      if (mlist->allocator->dealloc) {
+        mlist->allocator->dealloc(mlist->moves);
+      }
+    } else {
+      free(mlist->moves);
+    }
+    mlist->moves = NULL;
+  }
   mlist->count = 0;
   mlist->capacity = 0;
+}
+
+void move_list_reset(MoveList *mlist) {
+  if (!mlist) {
+    return;
+  }
+  /* Do not free storage; just reset count so list can be reused. */
+  mlist->count = 0;
 }
 
 /**
@@ -326,30 +385,30 @@ static int pawn_forward_moves(const Board *brd, int row, int col,
     /** Promotion on reaching last rank */
     if ((CURRENT_PLAYER_OF(brd) == WHITE && to_row == 0) ||
         (CURRENT_PLAYER_OF(brd) == BLACK && to_row == BOARD_SIZE - 1)) {
-  Move base = {row,
-       col,
-       to_row,
-       col,
-       BOARD_AT(brd, row, col),
-       EMPTY,
-       0,
-       0,
-       brd->castling_rights,
-       ep_sq};
+      Move base = {row,
+                   col,
+                   to_row,
+                   col,
+                   BOARD_AT(brd, row, col),
+                   EMPTY,
+                   0,
+                   0,
+                   brd->castling_rights,
+                   ep_sq};
       if (!push_promotion_moves_from_move(move_list, base)) {
         return 0;
       }
     } else {
-  Move move = {row,
-       col,
-       to_row,
-       col,
-       BOARD_AT(brd, row, col),
-       EMPTY,
-       0,
-       0,
-       brd->castling_rights,
-       ep_sq};
+      Move move = {row,
+                   col,
+                   to_row,
+                   col,
+                   BOARD_AT(brd, row, col),
+                   EMPTY,
+                   0,
+                   0,
+                   brd->castling_rights,
+                   ep_sq};
       if (!push_move(move_list, move)) {
         return 0;
       }
@@ -358,9 +417,9 @@ static int pawn_forward_moves(const Board *brd, int row, int col,
     /** Move forward two squares from starting position */
     if (row == start_row && is_valid_position(row + (2 * direction), col) &&
         BOARD_AT(brd, row + (2 * direction), col) == EMPTY) {
-    Move move2 = {
-      row,   col, row + (2 * direction), col,  BOARD_AT(brd, row, col),
-      EMPTY, 0,   0, brd->castling_rights,  ep_sq};
+      Move move2 = {
+          row, col, row + (2 * direction), col,  BOARD_AT(brd, row, col), EMPTY,
+          0,   0,   brd->castling_rights,  ep_sq};
       if (!push_move(move_list, move2)) {
         return 0;
       }
@@ -388,30 +447,30 @@ static int pawn_capture_moves(const Board *brd, int row, int col,
           is_white_piece(BOARD_AT(brd, new_row, new_col))))) {
       if ((CURRENT_PLAYER_OF(brd) == WHITE && new_row == 0) ||
           (CURRENT_PLAYER_OF(brd) == BLACK && new_row == BOARD_SIZE - 1)) {
-  Move base = {row,
-         col,
-         new_row,
-         new_col,
-         BOARD_AT(brd, row, col),
-         BOARD_AT(brd, new_row, new_col),
-         0,
-         0,
-         brd->castling_rights,
-         ep_sq};
+        Move base = {row,
+                     col,
+                     new_row,
+                     new_col,
+                     BOARD_AT(brd, row, col),
+                     BOARD_AT(brd, new_row, new_col),
+                     0,
+                     0,
+                     brd->castling_rights,
+                     ep_sq};
         if (!push_promotion_moves_from_move(move_list, base)) {
           return 0;
         }
       } else {
-  Move move = {row,
-         col,
-         new_row,
-         new_col,
-         BOARD_AT(brd, row, col),
-         BOARD_AT(brd, new_row, new_col),
-         0,
-         0,
-         brd->castling_rights,
-         ep_sq};
+        Move move = {row,
+                     col,
+                     new_row,
+                     new_col,
+                     BOARD_AT(brd, row, col),
+                     BOARD_AT(brd, new_row, new_col),
+                     0,
+                     0,
+                     brd->castling_rights,
+                     ep_sq};
         if (!push_move(move_list, move)) {
           return 0;
         }
@@ -439,16 +498,16 @@ static int pawn_enpassant_moves(const Board *brd, int row, int col,
     int captured_pawn = BOARD_AT(brd, cap_row, cap_col);
     if (get_piece_type(captured_pawn) == PAWN &&
         get_piece_color(captured_pawn) != CURRENT_PLAYER_OF(brd)) {
-  Move epmove = {row,
-         col,
-         ep_row,
-         ep_col,
-         BOARD_AT(brd, row, col),
-         captured_pawn,
-         0,
-         1,
-         brd->castling_rights,
-         ep_sq};
+      Move epmove = {row,
+                     col,
+                     ep_row,
+                     ep_col,
+                     BOARD_AT(brd, row, col),
+                     captured_pawn,
+                     0,
+                     1,
+                     brd->castling_rights,
+                     ep_sq};
       if (!push_move(move_list, epmove)) {
         return 0;
       }
@@ -476,16 +535,16 @@ static int knight_moves(const Board *brd, int row, int col,
                      is_black_piece(BOARD_AT(brd, new_row, new_col))) ||
                     (CURRENT_PLAYER_OF(brd) == BLACK &&
                      is_white_piece(BOARD_AT(brd, new_row, new_col))))) {
-  Move move = {row,
-         col,
-         new_row,
-         new_col,
-         BOARD_AT(brd, row, col),
-         empty ? EMPTY : BOARD_AT(brd, new_row, new_col),
-         0,
-         0,
-         brd->castling_rights,
-         brd->en_passant_sq};
+        Move move = {row,
+                     col,
+                     new_row,
+                     new_col,
+                     BOARD_AT(brd, row, col),
+                     empty ? EMPTY : BOARD_AT(brd, new_row, new_col),
+                     0,
+                     0,
+                     brd->castling_rights,
+                     brd->en_passant_sq};
         if (!push_move(move_list, move)) {
           return 0;
         }
@@ -513,16 +572,16 @@ static int push_board_move_if_valid(const Board *brd, int from_row,
                                     MoveList *move_list, int *out_kind) {
   int target = BOARD_AT(brd, to_row, to_col);
   if (target == EMPTY) {
-  Move move = {from_row,
-         from_col,
-         to_row,
-         to_col,
-         BOARD_AT(brd, from_row, from_col),
-         EMPTY,
-         0,
-         0,
-         brd->castling_rights,
-         brd->en_passant_sq};
+    Move move = {from_row,
+                 from_col,
+                 to_row,
+                 to_col,
+                 BOARD_AT(brd, from_row, from_col),
+                 EMPTY,
+                 0,
+                 0,
+                 brd->castling_rights,
+                 brd->en_passant_sq};
     if (!push_move(move_list, move)) {
       return -1;
     }
@@ -534,16 +593,16 @@ static int push_board_move_if_valid(const Board *brd, int from_row,
 
   if ((CURRENT_PLAYER_OF(brd) == WHITE && is_black_piece(target)) ||
       (CURRENT_PLAYER_OF(brd) == BLACK && is_white_piece(target))) {
-  Move move = {from_row,
-         from_col,
-         to_row,
-         to_col,
-         BOARD_AT(brd, from_row, from_col),
-         target,
-         0,
-         0,
-         brd->castling_rights,
-         brd->en_passant_sq};
+    Move move = {from_row,
+                 from_col,
+                 to_row,
+                 to_col,
+                 BOARD_AT(brd, from_row, from_col),
+                 target,
+                 0,
+                 0,
+                 brd->castling_rights,
+                 brd->en_passant_sq};
     if (!push_move(move_list, move)) {
       return -1;
     }
@@ -647,16 +706,16 @@ static int king_moves(const Board *brd, int row, int col, MoveList *move_list) {
                      is_black_piece(BOARD_AT(brd, new_row, new_col))) ||
                     (CURRENT_PLAYER_OF(brd) == BLACK &&
                      is_white_piece(BOARD_AT(brd, new_row, new_col))))) {
-  Move move = {row,
-         col,
-         new_row,
-         new_col,
-         BOARD_AT(brd, row, col),
-         empty ? EMPTY : BOARD_AT(brd, new_row, new_col),
-         0,
-         0,
-         brd->castling_rights,
-         brd->en_passant_sq};
+        Move move = {row,
+                     col,
+                     new_row,
+                     new_col,
+                     BOARD_AT(brd, row, col),
+                     empty ? EMPTY : BOARD_AT(brd, new_row, new_col),
+                     0,
+                     0,
+                     brd->castling_rights,
+                     brd->en_passant_sq};
         if (!push_move(move_list, move)) {
           return 0;
         }
@@ -694,16 +753,16 @@ static int castling_moves_white(const Board *brd, int row, int col,
                                   BLACK) &&
         !is_square_attacked_board(brd, white_back, CASTLE_KING_SIDE_SQ2,
                                   BLACK)) {
-  Move kside = {white_back,
-        KING_FILE,
-        white_back,
-        CASTLE_KING_SIDE_SQ2,
-        BOARD_AT(brd, white_back, KING_FILE),
-        EMPTY,
-        0,
-        0,
-        brd->castling_rights,
-        brd->en_passant_sq};
+      Move kside = {white_back,
+                    KING_FILE,
+                    white_back,
+                    CASTLE_KING_SIDE_SQ2,
+                    BOARD_AT(brd, white_back, KING_FILE),
+                    EMPTY,
+                    0,
+                    0,
+                    brd->castling_rights,
+                    brd->en_passant_sq};
       if (!push_move(move_list, kside)) {
         return 0;
       }
@@ -718,16 +777,16 @@ static int castling_moves_white(const Board *brd, int row, int col,
                                   BLACK) &&
         !is_square_attacked_board(brd, white_back, CASTLE_QUEEN_SIDE_SQ2,
                                   BLACK)) {
-  Move qside = {white_back,
-        KING_FILE,
-        white_back,
-        CASTLE_QUEEN_SIDE_SQ2,
-        BOARD_AT(brd, white_back, KING_FILE),
-        EMPTY,
-        0,
-        0,
-        brd->castling_rights,
-        brd->en_passant_sq};
+      Move qside = {white_back,
+                    KING_FILE,
+                    white_back,
+                    CASTLE_QUEEN_SIDE_SQ2,
+                    BOARD_AT(brd, white_back, KING_FILE),
+                    EMPTY,
+                    0,
+                    0,
+                    brd->castling_rights,
+                    brd->en_passant_sq};
       if (!push_move(move_list, qside)) {
         return 0;
       }
@@ -757,16 +816,16 @@ static int castling_moves_black(const Board *brd, int row, int col,
                                   WHITE) &&
         !is_square_attacked_board(brd, black_back, CASTLE_KING_SIDE_SQ2,
                                   WHITE)) {
-  Move kside = {black_back,
-        KING_FILE,
-        black_back,
-        CASTLE_KING_SIDE_SQ2,
-        BOARD_AT(brd, black_back, KING_FILE),
-        EMPTY,
-        0,
-        0,
-        brd->castling_rights,
-        brd->en_passant_sq};
+      Move kside = {black_back,
+                    KING_FILE,
+                    black_back,
+                    CASTLE_KING_SIDE_SQ2,
+                    BOARD_AT(brd, black_back, KING_FILE),
+                    EMPTY,
+                    0,
+                    0,
+                    brd->castling_rights,
+                    brd->en_passant_sq};
       if (!push_move(move_list, kside)) {
         return 0;
       }
@@ -781,16 +840,16 @@ static int castling_moves_black(const Board *brd, int row, int col,
                                   WHITE) &&
         !is_square_attacked_board(brd, black_back, CASTLE_QUEEN_SIDE_SQ2,
                                   WHITE)) {
-  Move qside = {black_back,
-        KING_FILE,
-        black_back,
-        CASTLE_QUEEN_SIDE_SQ2,
-        BOARD_AT(brd, black_back, KING_FILE),
-        EMPTY,
-        0,
-        0,
-        brd->castling_rights,
-        brd->en_passant_sq};
+      Move qside = {black_back,
+                    KING_FILE,
+                    black_back,
+                    CASTLE_QUEEN_SIDE_SQ2,
+                    BOARD_AT(brd, black_back, KING_FILE),
+                    EMPTY,
+                    0,
+                    0,
+                    brd->castling_rights,
+                    brd->en_passant_sq};
       if (!push_move(move_list, qside)) {
         return 0;
       }

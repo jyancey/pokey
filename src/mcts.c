@@ -1,14 +1,15 @@
 /* @(#)mcts.c - Lightweight MCTS-based move ordering (UCT + shallow rollouts)
  *
- * Minimal, inexpensive MCTS scoring for move ordering only. Provides a
- * tiny UCT loop per node that runs a small number of shallow rollouts
- * to estimate per-child Q values. Returned scores are blended with
- * heuristic ordering in search.c when enabled.
+ * Minimal, inexpensive Monte Carlo Tree Search (MCTS) scoring for move
+ * ordering only. Provides a tiny UCT loop per node that runs a small
+ * number of shallow rollouts to estimate per-child Q values. Returned
+ * scores are blended with heuristic ordering in search.c when enabled.
  */
 #include "mcts.h"
 #include "board.h"
 #include "movegen.h"
 #include <math.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,14 +17,79 @@
 #define REWARD_SCALE 1200.0F
 #define DELTA_SCALE 800.0F
 #define HALF 0.5F
+/* --- Tiny deterministic PRNG (xorshift32) for rollouts --- */
+#define XSFT_A 13
+#define XSFT_B 17
+#define XSFT_C 5
+#define NONZERO_SEED ((unsigned)0x9E3779B9U)
+/* Arena params */
+#define MCTS_ARENA_SIZE (64 * 1024)
+#define MCTS_ARENA_MAX_FALLBACKS 16
+/* FNV-1a style mix (not cryptographic) */
+#define FNV_OFFSET_BASIS 2166136261U
+#define FNV_PRIME 16777619U
+#define BYTE_MASK 0xFFU
+#define ROOT_TAG 0xA5U
+#define NODE_TAG 0x5AU
+#define MIX_A 37
+#define MIX_B 23
+#define MIX_C 19
+#define MIX_D 11
+#define ROLL_CAPTURE_BASE 1000
+#define ROLL_VICTIM_MULT 10
+#define ROLL_PROMO_BASE 600
+#define INT_MIN_PLUS_ONE (-2147483647)
+#define MAX_TIE_INDICES 128
+#define UCT_EXPLORATION 1.0F
+#define FALLBACK_SEED 0xBEEF1234U
+#define PRIOR_WEIGHT 0.7F
+#define NEG_INF_APPROX (-1.0e9F)
 
 /* Global config (single search thread, so simple statics are fine) */
 static int g_enabled = MCTS_DEFAULT_ENABLED;
 static int g_root_budget = MCTS_DEFAULT_ROOT_BUDGET;
 static int g_node_budget = MCTS_DEFAULT_NODE_BUDGET;
 static int g_playout_depth = MCTS_DEFAULT_PLAYOUT_DEPTH;
+static _Thread_local unsigned char mcts_arena_buf[MCTS_ARENA_SIZE];
+static _Thread_local size_t mcts_arena_off = 0;
+static _Thread_local void *mcts_arena_fallbacks[MCTS_ARENA_MAX_FALLBACKS];
+static _Thread_local int mcts_arena_fallback_count = 0;
+
+void *mcts_arena_alloc(size_t size) {
+  if (size == 0) {
+    return NULL;
+  }
+  /* Align to sizeof(void*) */
+  size_t align = sizeof(void *);
+  size_t off = (mcts_arena_off + (align - 1)) & ~(align - 1);
+  if (off + size > MCTS_ARENA_SIZE) {
+    /* Not enough space in arena; fall back to malloc and record it so we
+     * can free it on reset to avoid leaks. */
+    void *ptr = malloc(size);
+    if (ptr && mcts_arena_fallback_count < MCTS_ARENA_MAX_FALLBACKS) {
+      mcts_arena_fallbacks[mcts_arena_fallback_count++] = ptr;
+    }
+    return ptr;
+  }
+  void *ptr = &mcts_arena_buf[off];
+  mcts_arena_off = off + size;
+  return ptr;
+}
+
+void mcts_arena_reset(void) {
+  /* Free any malloc fallbacks recorded during allocations */
+  for (int i = 0; i < mcts_arena_fallback_count; ++i) {
+    if (mcts_arena_fallbacks[i]) {
+      free(mcts_arena_fallbacks[i]);
+      mcts_arena_fallbacks[i] = NULL;
+    }
+  }
+  mcts_arena_fallback_count = 0;
+  mcts_arena_off = 0;
+}
 
 void mcts_set_enabled(int enabled) { g_enabled = enabled ? 1 : 0; }
+
 void mcts_set_root_budget(int budget) {
   if (budget >= 0) {
     g_root_budget = budget;
@@ -45,11 +111,6 @@ void mcts_reset_iteration(void) {
   /* For now no persistent per-iteration cache; placeholder for future. */
 }
 
-/* --- Tiny deterministic PRNG (xorshift32) for rollouts --- */
-#define XSFT_A 13
-#define XSFT_B 17
-#define XSFT_C 5
-#define NONZERO_SEED ((unsigned)0x9E3779B9U)
 static inline unsigned xorshift32(unsigned *state_ptr) {
   unsigned state_val = *state_ptr;
   state_val ^= state_val << XSFT_A;
@@ -62,12 +123,7 @@ static inline unsigned xorshift32(unsigned *state_ptr) {
 /* Build a deterministic seed from a board snapshot and child list. */
 static unsigned make_seed(const Board *board_ptr, const MoveList *children,
                           int is_root) {
-/* FNV-1a style mix (not cryptographic) */
-#define FNV_OFFSET_BASIS 2166136261U
-#define FNV_PRIME 16777619U
-#define BYTE_MASK 0xFFU
-#define ROOT_TAG 0xA5U
-#define NODE_TAG 0x5AU
+
   unsigned hash_val = FNV_OFFSET_BASIS;
   for (int row = 0; row < BOARD_SIZE; ++row) {
     for (int col = 0; col < BOARD_SIZE; ++col) {
@@ -83,13 +139,11 @@ static unsigned make_seed(const Board *board_ptr, const MoveList *children,
   hash_val *= FNV_PRIME;
   hash_val ^= (is_root ? ROOT_TAG : NODE_TAG);
   hash_val *= FNV_PRIME;
+
   if (children) {
     for (int i = 0; i < children->count; ++i) {
       const Move *mv_ptr = &children->moves[i];
-#define MIX_A 37
-#define MIX_B 23
-#define MIX_C 19
-#define MIX_D 11
+
       hash_val ^=
           (unsigned)((mv_ptr->from_row * MIX_A) + (mv_ptr->from_col * MIX_B) +
                      (mv_ptr->to_row * MIX_C) + (mv_ptr->to_col * MIX_D) +
@@ -97,7 +151,7 @@ static unsigned make_seed(const Board *board_ptr, const MoveList *children,
       hash_val *= FNV_PRIME;
     }
   }
-#define FALLBACK_SEED 0xBEEF1234U
+
   return hash_val ? hash_val : FALLBACK_SEED;
 }
 
@@ -126,9 +180,7 @@ static inline int is_capture_local(const Move *mv_ptr) {
 }
 
 static int rollout_move_score(const Move *mv_ptr) {
-#define ROLL_CAPTURE_BASE 1000
-#define ROLL_VICTIM_MULT 10
-#define ROLL_PROMO_BASE 600
+
   int score = 0;
   if (is_capture_local(mv_ptr)) {
     int victim = piece_type_value_local(get_piece_type(mv_ptr->captured_piece));
@@ -144,10 +196,10 @@ static int rollout_move_score(const Move *mv_ptr) {
 /* Select one move index with greedy-by-score and random tie-break */
 static int select_rollout_move(const MoveList *mlist_ptr, unsigned *rng) {
   int best_idx = -1;
-#define INT_MIN_PLUS_ONE (-2147483647)
+
   int best_score = INT_MIN_PLUS_ONE;
   int tie_count = 0;
-#define MAX_TIE_INDICES 128
+
   int tie_indices[MAX_TIE_INDICES]; /* shallow rollouts typically small
                                        branching */
   for (int i = 0; i < mlist_ptr->count; ++i) {
@@ -177,17 +229,20 @@ static float rollout_value(Board *board_ptr, int plies, int parent_color,
                            int baseline_cp, unsigned *rng) {
   Board work;
   board_copy(&work, board_ptr);
+  MoveListAllocator mlist_alloc = {
+      .alloc = mcts_arena_alloc, .realloc = NULL, .dealloc = NULL};
   MoveList mlist;
+  move_list_init_with_allocator(&mlist, &mlist_alloc);
   for (int depth_iter = 0; depth_iter < plies; ++depth_iter) {
-    move_list_init(&mlist);
+    move_list_reset(&mlist);
     if (!moves(&work, &mlist) || mlist.count == 0) {
-      move_list_free(&mlist);
+      /* nothing to do; break while freeing storage once below */
       break;
     }
     int idx = select_rollout_move(&mlist, rng);
     board_make_move(&work, &mlist.moves[idx]);
-    move_list_free(&mlist);
   }
+  move_list_free(&mlist);
   /* Evaluate and remap to parent perspective */
   int eval = evaluate_board(&work); /* from side-to-move's perspective */
   int reward_cp = (work.current_player == parent_color) ? eval : -eval;
@@ -230,25 +285,35 @@ void mcts_score_children(const Board *node, const MoveList *children,
     memset(out_scores, 0, sizeof(float) * (size_t)child_count);
     return;
   }
-#define UCT_EXPLORATION 1.0F
+
   const float exploration = UCT_EXPLORATION; /* UCT exploration constant */
   const int plies = g_playout_depth > 0 ? g_playout_depth : 8;
   const int parent_color = node->current_player;
   unsigned rng = make_seed(node, children, is_root);
 
   /* Stats */
-  int *visits = (int *)calloc((size_t)child_count, sizeof(int));
-  float *totals = (float *)calloc((size_t)child_count, sizeof(float));
+  /* Allocate transient arrays from the per-thread arena (or malloc fallback).
+   * Use arena_reset between nodes to reclaim. */
+  int *visits = (int *)mcts_arena_alloc(sizeof(int) * (size_t)child_count);
+  float *totals =
+      (float *)mcts_arena_alloc(sizeof(float) * (size_t)child_count);
   if (!visits || !totals) {
-    if (visits) {
+    /* If arena allocation failed for either, free any malloc'd fallback and
+     * abort gracefully. mcts_arena_alloc returns malloc fallback for large
+     * requests, so only check NULL here. */
+    if (visits && visits != NULL) {
+      /* visits likely from malloc fallback */
       free(visits);
     }
-    if (totals) {
+    if (totals && totals != NULL) {
       free(totals);
     }
     memset(out_scores, 0, sizeof(float) * (size_t)child_count);
     return;
   }
+  /* Zero-initialize transient arrays */
+  memset(visits, 0, sizeof(int) * (size_t)child_count);
+  memset(totals, 0, sizeof(float) * (size_t)child_count);
 
   /* Baseline evaluation from parent perspective (to remove large constants) */
   int baseline_cp =
@@ -260,9 +325,9 @@ void mcts_score_children(const Board *node, const MoveList *children,
     board_copy(&tmp, node);
     Move mv_local = children->moves[i];
     board_make_move(&tmp, &mv_local);
-/* Mix a small immediate static prior with rollout reward to break ties.
- * This biases obvious captures/promotions even with tiny budgets. */
-#define PRIOR_WEIGHT 0.7F
+    /* Mix a small immediate static prior with rollout reward to break ties.
+     * This biases obvious captures/promotions even with tiny budgets. */
+
     float prior = eval_reward_for_board(&tmp, parent_color, baseline_cp);
     float rollout_reward =
         rollout_value(&tmp, plies, parent_color, baseline_cp, &rng);
@@ -279,7 +344,7 @@ void mcts_score_children(const Board *node, const MoveList *children,
   while (remaining-- > 0) {
     /* Select child with highest UCT */
     int best_i = 0;
-#define NEG_INF_APPROX (-1.0e9F)
+
     float best_uct = NEG_INF_APPROX;
     float lnN = logf((float)total_visits);
     for (int i = 0; i < child_count; ++i) {
@@ -315,6 +380,9 @@ void mcts_score_children(const Board *node, const MoveList *children,
     out_scores[i] = mean;
   }
 
-  free(visits);
-  free(totals);
+  /* Reset arena so future calls reuse buffers. If visits/totals came from
+   * malloc fallback, they will be freed above on NULL returns; here we
+   * simply reset the arena and leave fallback frees to their owners if any.
+   */
+  mcts_arena_reset();
 }

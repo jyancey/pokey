@@ -50,8 +50,10 @@ int run_mcts_tests(void) {
     return 1;
   }
 
-  /* Allocate score buffer */
-  float *scores = (float *)malloc(sizeof(float) * (size_t)mlist.count);
+  /* Allocate score buffer from MCTS arena (transient) */
+
+  float *scores =
+      (float *)mcts_arena_alloc(sizeof(float) * (size_t)mlist.count);
   if (!scores) {
     printf("FAIL: mcts_tests alloc\n");
     move_list_free(&mlist);
@@ -130,7 +132,8 @@ int run_mcts_tests(void) {
            "preference check\n");
   }
 
-  free(scores);
+  /* Reset arena to free any fallbacks and reclaim buffer */
+  mcts_arena_reset();
   move_list_free(&mlist);
 
   return failures;

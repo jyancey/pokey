@@ -42,4 +42,11 @@ void mcts_reset_iteration(
 void mcts_score_children(const Board *node, const MoveList *children,
                          int is_root, float *out_scores);
 
+/* Lightweight per-thread scratch arena for short-lived MCTS allocations.
+ * Callers may use mcts_arena_alloc() during a single node scoring call and
+ * then call mcts_arena_reset() to reuse memory for the next node. The arena
+ * is thread-local and lock-free. */
+void *mcts_arena_alloc(size_t size);
+void mcts_arena_reset(void);
+
 #endif /* POKEY_MCTS_H */

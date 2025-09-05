@@ -1,14 +1,11 @@
-/**
- * @file movegen.h
- * @brief Move generation public API
+/* @(#)movegen.h - Move generation public API
  *
  * Public headers for move generation. This file defines the MoveList type
  * and declares the board-aware per-piece generators and the top-level
  * `moves` function. Generators append pseudo-legal moves into a MoveList
  * which callers can filter to create a final legal-move list.
  *
- * @author John
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #ifndef MOVEGEN_H
 #define MOVEGEN_H
@@ -23,12 +20,30 @@
  * - moves: pointer to allocated Move array (may be NULL until first use)
  * - count: number of valid entries in `moves`
  * - capacity: allocated capacity of `moves`
+ * - allocator: optional pointer to MoveListAllocator hooks (may be NULL)
+ * If allocator is NULL, the default malloc/realloc/free are used.
  */
 typedef struct {
-  Move *moves;  /**< pointer to allocated Move array (may be NULL) */
-  int count;    /**< number of valid entries in `moves` */
-  int capacity; /**< allocated capacity of `moves` */
+  Move *moves;
+  int count;
+  int capacity;
+  struct MoveListAllocator *allocator;
 } MoveList;
+
+/**
+ * @struct MoveListAllocator
+ * @brief Allocator hooks structure for MoveList transient allocations.
+ * Members:
+ * - alloc: function pointer to allocate memory
+ * - realloc: function pointer to resize allocation (may be NULL)
+ * - dealloc: function pointer to free memory (may be NULL)
+ * If all hooks are NULL, the default malloc/realloc/free are used.
+ */
+typedef struct MoveListAllocator {
+  void *(*alloc)(size_t size);
+  void *(*realloc)(void *ptr, size_t size);
+  void (*dealloc)(void *ptr);
+} MoveListAllocator;
 
 /**
  * @brief Initialize an existing MoveList to an empty state.
@@ -36,6 +51,9 @@ typedef struct {
  * @param mlist pointer to MoveList to initialize (NULL accepted as no-op)
  */
 void move_list_init(MoveList *mlist);
+/** Initialize with custom allocator hooks (allocator may be NULL). */
+void move_list_init_with_allocator(MoveList *mlist,
+                                   MoveListAllocator *allocator);
 
 /**
  * @brief Free any internal storage of a MoveList and reset to empty.
@@ -43,6 +61,14 @@ void move_list_init(MoveList *mlist);
  * @param mlist pointer to MoveList to free (NULL accepted as no-op)
  */
 void move_list_free(MoveList *mlist);
+
+/**
+ * @brief Reset a MoveList for reuse without freeing its backing storage.
+ *
+ * Useful when the MoveList is backed by an arena allocator; callers can
+ * clear the count and reuse storage without triggering deallocation.
+ */
+void move_list_reset(MoveList *mlist);
 
 /**
  * @brief Generate all legal moves for the side to move in @c brd and append

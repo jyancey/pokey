@@ -155,19 +155,23 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   /* Optional: get MCTS priors (tiny budget, used only for ordering) */
   float *mcts_scores = NULL;
   if (mcts_is_enabled()) {
-    mcts_scores = (float *)malloc(sizeof(float) * (size_t)move_list_ptr->count);
+    /* Use per-thread arena to avoid malloc/free churn for small transient
+     * arrays. Reset will be called by mcts implementation after scoring. */
+
+    mcts_scores =
+        (float *)mcts_arena_alloc(sizeof(float) * (size_t)move_list_ptr->count);
     if (mcts_scores) {
       mcts_score_children(brd, move_list_ptr, 0 /* not root here */,
                           mcts_scores);
+      /* mcts_score_children resets the arena after use */
     }
   }
 
   /* Precompute heuristic scores and track min/max for normalization */
-  int *heur_scores = (int *)malloc(sizeof(int) * (size_t)move_list_ptr->count);
+
+  int *heur_scores =
+      (int *)mcts_arena_alloc(sizeof(int) * (size_t)move_list_ptr->count);
   if (!heur_scores) {
-    if (mcts_scores) {
-      free(mcts_scores);
-    }
     return;
   }
   int max_h = INT_MIN;
@@ -185,12 +189,8 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
 
   /* Combined scores array (double precision for stable sorting) */
   double *combined =
-      (double *)malloc(sizeof(double) * (size_t)move_list_ptr->count);
+      (double *)mcts_arena_alloc(sizeof(double) * (size_t)move_list_ptr->count);
   if (!combined) {
-    free(heur_scores);
-    if (mcts_scores) {
-      free(mcts_scores);
-    }
     return;
   }
   /* Normalize helper */
@@ -231,11 +231,8 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
     combined[insert_index + 1] = key_score;
   }
 
-  free(heur_scores);
-  if (mcts_scores) {
-    free(mcts_scores);
-  }
-  free(combined);
+  /* Arrays allocated from thread-local arena; reset will be done by caller
+   * or by mcts implementations between nodes. No explicit free required. */
 }
 
 static inline void update_killers_and_history(int depth, const Move *move) {
@@ -289,7 +286,8 @@ static int handle_pre_search_checks(Board *board_ptr, int depth_val,
   result_ptr->depth = depth_val;
   result_ptr->pv_length = 0;
   result_ptr->score = INT_MIN;
-  result_ptr->best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, 0, EP_NONE};
+  result_ptr->best_move =
+      (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, 0, EP_NONE};
   if (!board_ptr) {
     result_ptr->score = 0;
     return 1;
@@ -419,8 +417,8 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
     /* Call alpha-beta */
     sub = negascout(working, 0, INT_MIN, INT_MAX);
 
-  /* Negate for root perspective (guard INT_MIN) */
-  int eval = safe_negate_int(sub.score);
+    /* Negate for root perspective (guard INT_MIN) */
+    int eval = safe_negate_int(sub.score);
 
     /* Unmake move */
     board_unmake_move(working, &out_ml->moves[root_index]);
@@ -533,7 +531,7 @@ Move find_best_move(const Board *root_board, int depth,
       uci_emit("info depth %d nodes %ld score cp %d", depth_iter,
                nodes_searched, res.score);
     }
-  if (atomic_load(&stop_search) != 0) {
+    if (atomic_load(&stop_search) != 0) {
       break;
     }
   }
@@ -588,17 +586,17 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
     int score;
     if (first) {
       /* Full window for first move */
-  child = negascout(brd, depth - 1, -beta, -alpha);
-  score = safe_negate_int(child.score);
+      child = negascout(brd, depth - 1, -beta, -alpha);
+      score = safe_negate_int(child.score);
       first = 0;
     } else {
       /* Zero window for subsequent moves */
-  child = negascout(brd, depth - 1, -alpha - 1, -alpha);
-  score = safe_negate_int(child.score);
+      child = negascout(brd, depth - 1, -alpha - 1, -alpha);
+      score = safe_negate_int(child.score);
       if (score > alpha && score < beta) {
         /* Re-search with full window on fail-high */
-  child = negascout(brd, depth - 1, -beta, -score);
-  score = safe_negate_int(child.score);
+        child = negascout(brd, depth - 1, -beta, -score);
+        score = safe_negate_int(child.score);
       }
     }
     board_unmake_move(brd, &move);
