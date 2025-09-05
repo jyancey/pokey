@@ -157,6 +157,14 @@ void theft_report_failing_case(const Board *board, const Move *move, unsigned lo
 
   unsigned long long used = seed ? seed : theft_initial_seed;
   fprintf(stdout, "REPRO: FEN=\"%s\" MOVE=%s SEED=%llu\n", fen, move ? movebuf : "-", used);
+
+  /* Also write the same line to tests/last_repro.txt so CI can collect it as
+   * an artifact. Overwrite previous contents. */
+  FILE *f = fopen("tests/last_repro.txt", "w");
+  if (f) {
+    fprintf(f, "REPRO: FEN=\"%s\" MOVE=%s SEED=%llu\n", fen, move ? movebuf : "-", used);
+    fclose(f);
+  }
 }
 
 int theft_run_trials(theft_property prop, void *arg, size_t trials) {
