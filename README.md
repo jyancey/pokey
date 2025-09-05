@@ -16,6 +16,7 @@ This repository contains the engine sources (`src/`), public headers
 - UCI protocol support
 - Fast board evaluation
 - Simple, readable C codebase
+- Optional MCTS-based move ordering prior (disabled by default). See docs/How_It_Works.md for details on the delta-based reward mapping used to avoid saturation.
 
 ## Requirements
 
@@ -108,3 +109,29 @@ Pawn Appetit (GUI) setup
   - Ponder: off unless you want background pondering
 
 If Pawn Appetit sends `ucinewgame`, the engine will now reset internal state.
+
+### MCTS move ordering via UCI (optional)
+
+You can enable a lightweight MCTS-based prior for move ordering (it only affects ordering, not evaluation):
+
+- `MCTSOrdering` (check): enable/disable the prior
+- `MCTSRootBudget` (spin): rollouts at the root node
+- `MCTSNodeBudget` (spin): rollouts at non-root nodes
+- `MCTSPlayoutDepth` (spin): shallow rollout plies
+
+Example UCI interaction (minimal):
+
+```text
+uci
+setoption name MCTSOrdering value true
+setoption name MCTSRootBudget value 128
+setoption name MCTSNodeBudget value 32
+setoption name MCTSPlayoutDepth value 8
+isready
+position startpos
+go depth 6
+```
+
+Notes
+
+- The prior uses a delta-based mapping (child_eval − parent_eval) squashed with tanh to avoid saturation; details in `docs/How_It_Works.md`.
