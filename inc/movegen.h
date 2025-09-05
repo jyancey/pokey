@@ -70,12 +70,6 @@ void move_list_free(MoveList *mlist);
  */
 void move_list_reset(MoveList *mlist);
 
-/* Test helper: trigger internal growth logic for a MoveList. Returns 1 on
-  success, 0 on allocation failure. Exposed for unit tests. */
-/* move_list_grow_for_test is a test-only helper implemented in src/movegen.c
-  and intentionally not exposed in the public header. Tests should declare
-  it locally if they need to call it. */
-
 /**
  * @brief Generate all legal moves for the side to move in @c brd and append
  * them to @c move_list.
