@@ -12,6 +12,7 @@
 
 #include "board.h"
 #include "movegen.h"
+#include "test_decls.h"
 
 /* This test no longer relies on the internal test-only helper. We trigger
   growth using the public API `moves()` so the test exercises only
@@ -58,15 +59,15 @@ int run_move_list_allocator_test(void) {
    * moves */
   enum { TEST_INITIAL_CAP = 4 };
   int initial_cap = TEST_INITIAL_CAP;
-  mlist.capacity = initial_cap;
-  mlist.moves = allocator.alloc(sizeof(Move) * (size_t)mlist.capacity);
+  mlist.capacity = (size_t)initial_cap;
+  mlist.moves = allocator.alloc(sizeof(Move) * mlist.capacity);
   if (!mlist.moves) {
     printf("FAIL: allocator test allocation failed\n");
     return 1;
   }
 
   /* Fill sentinel content so we can verify it was copied on grow */
-  for (int i = 0; i < initial_cap; ++i) {
+  for (size_t i = 0; i < (size_t)initial_cap; ++i) {
     Move sentinel_move = {0};
     sentinel_move.from_row = 100 + i;
     sentinel_move.from_col = 200 + i;
@@ -88,12 +89,12 @@ int run_move_list_allocator_test(void) {
   /* After growth, capacity should have increased and sentinel values must
    * remain */
   /* Expect the implementation to double capacity on grow */
-  if (mlist.capacity != initial_cap * 2) {
-    printf("FAIL: allocator grow capacity unexpected (was %d now %d)\n",
+  if (mlist.capacity != (size_t)initial_cap * 2) {
+    printf("FAIL: allocator grow capacity unexpected (was %d now %zu)\n",
            initial_cap, mlist.capacity);
     failures++;
   } else {
-    printf("PASS: allocator capacity doubled from %d to %d\n", initial_cap,
+    printf("PASS: allocator capacity doubled from %d to %zu\n", initial_cap,
            mlist.capacity);
   }
 

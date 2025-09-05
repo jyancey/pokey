@@ -4,6 +4,7 @@
  * These are lightweight checks following existing test conventions.
  */
 #include "board.h"
+#include "test_decls.h"
 #include "uci.h"
 #include "uci_position.h"
 #include <stdio.h>

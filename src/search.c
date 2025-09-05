@@ -80,11 +80,11 @@ static inline int is_capture_move(const Move *move) {
 }
 
 /* Safely negate a signed int avoiding undefined behavior on INT_MIN */
-static inline int safe_negate_int(int v) {
-  if (v == INT_MIN) {
+static inline int safe_negate_int(int value) {
+  if (value == INT_MIN) {
     return INT_MIN;
   }
-  return -v;
+  return -value;
 }
 
 /* MVV-LVA scoring (Most Valuable Victim - Least Valuable Attacker) */
@@ -148,6 +148,10 @@ static int score_move(const Move *move, int depth) {
   return score;
 }
 
+/*
+ * NOTE: This function is complex due to move ordering heuristics and MCTS
+ * blending. Refactor if maintainability becomes an issue.
+ */
 static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   if (!move_list_ptr || move_list_ptr->count <= 1) {
     return;
@@ -158,8 +162,7 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
     /* Use per-thread arena to avoid malloc/free churn for small transient
      * arrays. Reset will be called by mcts implementation after scoring. */
 
-    mcts_scores =
-        (float *)mcts_arena_alloc(sizeof(float) * (size_t)move_list_ptr->count);
+    mcts_scores = mcts_arena_alloc(sizeof(float) * move_list_ptr->count);
     if (mcts_scores) {
       mcts_score_children(brd, move_list_ptr, 0 /* not root here */,
                           mcts_scores);
@@ -169,14 +172,13 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
 
   /* Precompute heuristic scores and track min/max for normalization */
 
-  int *heur_scores =
-      (int *)mcts_arena_alloc(sizeof(int) * (size_t)move_list_ptr->count);
+  int *heur_scores = mcts_arena_alloc(sizeof(int) * move_list_ptr->count);
   if (!heur_scores) {
     return;
   }
   int max_h = INT_MIN;
   int min_h = INT_MAX;
-  for (int i = 0; i < move_list_ptr->count; ++i) {
+  for (size_t i = 0; i < move_list_ptr->count; ++i) {
     int score_val = score_move(&move_list_ptr->moves[i], depth);
     heur_scores[i] = score_val;
     if (score_val > max_h) {
@@ -188,8 +190,7 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   }
 
   /* Combined scores array (double precision for stable sorting) */
-  double *combined =
-      (double *)mcts_arena_alloc(sizeof(double) * (size_t)move_list_ptr->count);
+  double *combined = mcts_arena_alloc(sizeof(double) * move_list_ptr->count);
   if (!combined) {
     return;
   }
@@ -200,7 +201,7 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   if (range <= 0.0) {
     range = 1.0;
   }
-  for (int i = 0; i < move_list_ptr->count; ++i) {
+  for (size_t i = 0; i < move_list_ptr->count; ++i) {
     double hnorm = ((double)(heur_scores[i] - min_h)) / range;
     if (hnorm < 0.0) {
       hnorm = 0.0;
@@ -213,10 +214,10 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   }
 
   /* Stable insertion sort by combined score descending */
-  for (int i = 1; i < move_list_ptr->count; ++i) {
+  for (size_t i = 1; i < move_list_ptr->count; ++i) {
     Move key = move_list_ptr->moves[i];
     double key_score = combined[i];
-    int insert_index = i - 1;
+    size_t insert_index = i - 1;
     while (insert_index >= 0) {
       double j_score = combined[insert_index];
       if (j_score >= key_score) {
@@ -298,7 +299,7 @@ static int handle_pre_search_checks(Board *board_ptr, int depth_val,
     result_ptr->score = evaluate_board(board_ptr);
     return 1;
   }
-  if (atomic_load(&stop_search) != 0) {
+  if (stop_search != 0) {
     result_ptr->score = evaluate_board(board_ptr);
     return 1;
   }
@@ -403,7 +404,7 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
   Move best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, 0, EP_NONE};
 
   /* Iterate candidate moves and choose best via shallow search */
-  for (int root_index = 0; root_index < out_ml->count; root_index++) {
+  for (size_t root_index = 0; root_index < out_ml->count; root_index++) {
 
     /* Make move */
     board_make_move(working, &out_ml->moves[root_index]);
@@ -531,7 +532,7 @@ Move find_best_move(const Board *root_board, int depth,
       uci_emit("info depth %d nodes %ld score cp %d", depth_iter,
                nodes_searched, res.score);
     }
-    if (atomic_load(&stop_search) != 0) {
+    if (stop_search != 0) {
       break;
     }
   }
@@ -579,7 +580,7 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
   best_child.pv_length = 0;
 
   int first = 1;
-  for (int i = 0; i < move_list.count; ++i) {
+  for (size_t i = 0; i < move_list.count; ++i) {
     Move move = move_list.moves[i];
     board_make_move(brd, &move);
     SearchResult child = {0};
@@ -614,7 +615,7 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
       update_killers_and_history(depth, &move);
       break; /* cutoff */
     }
-    if (atomic_load(&stop_search) != 0) {
+    if (stop_search != 0) {
       break;
     }
   }

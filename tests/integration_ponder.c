@@ -7,6 +7,7 @@
  */
 
 #include "board.h"
+#include "test_decls.h"
 #include "uci.h"
 #include <pthread.h>
 #include <stdio.h>

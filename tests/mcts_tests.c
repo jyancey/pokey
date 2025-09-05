@@ -11,6 +11,7 @@
 #include "board.h"
 #include "mcts.h"
 #include "movegen.h"
+#include "test_decls.h"
 
 static int approx_gt(float lhs, float rhs, float eps) {
   return (lhs - rhs) > eps;
@@ -19,10 +20,10 @@ static int approx_gt(float lhs, float rhs, float eps) {
 /* Helper to find a move by from/to coords */
 static int find_move_index(const MoveList *mlist, int from_r, int from_c,
                            int to_r, int to_c) {
-  for (int i = 0; i < mlist->count; ++i) {
-    const Move *mv = &mlist->moves[i];
-    if (mv->from_row == from_r && mv->from_col == from_c &&
-        mv->to_row == to_r && mv->to_col == to_c) {
+  for (size_t i = 0; i < mlist->count; ++i) {
+    const Move *move_ptr = &mlist->moves[i];
+    if (move_ptr->from_row == from_r && move_ptr->from_col == from_c &&
+        move_ptr->to_row == to_r && move_ptr->to_col == to_c) {
       return i;
     }
   }
@@ -52,8 +53,7 @@ int run_mcts_tests(void) {
 
   /* Allocate score buffer from MCTS arena (transient) */
 
-  float *scores =
-      (float *)mcts_arena_alloc(sizeof(float) * (size_t)mlist.count);
+  float *scores = (float *)mcts_arena_alloc(sizeof(float) * mlist.count);
   if (!scores) {
     printf("FAIL: mcts_tests alloc\n");
     move_list_free(&mlist);
@@ -64,7 +64,7 @@ int run_mcts_tests(void) {
   mcts_set_enabled(0);
   mcts_score_children(&brd, &mlist, 1, scores);
   int any_nonzero = 0;
-  for (int i = 0; i < mlist.count; ++i) {
+  for (size_t i = 0; i < mlist.count; ++i) {
     if (scores[i] != 0.0F) {
       any_nonzero = 1;
       break;
@@ -86,11 +86,11 @@ int run_mcts_tests(void) {
   mcts_set_node_budget(TEST_NODE_BUDGET);
   mcts_set_playout_depth(TEST_PLAYOUT_DEPTH);
   mcts_reset_iteration();
-  memset(scores, 0, sizeof(float) * (size_t)mlist.count);
+  memset(scores, 0, sizeof(float) * mlist.count);
   mcts_score_children(&brd, &mlist, 1, scores);
 
   int any_diff = 0;
-  for (int i = 1; i < mlist.count; ++i) {
+  for (size_t i = 1; i < mlist.count; ++i) {
     if (scores[i] != scores[0]) {
       any_diff = 1;
       break;
@@ -120,12 +120,12 @@ int run_mcts_tests(void) {
     float sc_cap = scores[idx_cap];
     float sc_quiet = scores[idx_quiet];
     if (!approx_gt(sc_cap, sc_quiet, 0.02F)) {
-      printf("FAIL: capture score %.3f should exceed quiet %.3f\n", sc_cap,
-             sc_quiet);
+      printf("FAIL: capture score %.3f should exceed quiet %.3f\n",
+             (double)sc_cap, (double)sc_quiet);
       failures++;
     } else {
-      printf("PASS: capture score higher than quiet (%.3f > %.3f)\n", sc_cap,
-             sc_quiet);
+      printf("PASS: capture score higher than quiet (%.3f > %.3f)\n",
+             (double)sc_cap, (double)sc_quiet);
     }
   } else {
     printf("INFO: could not locate both capture and quiet pawn push; skipping "

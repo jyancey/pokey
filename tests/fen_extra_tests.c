@@ -1,6 +1,7 @@
 /* Additional FEN tests for edge cases requested by the maintainer */
 #include "board.h"
 #include "board_fen.h"
+#include "test_decls.h"
 #include "test_stubs.c"
 #include <stdio.h>
 

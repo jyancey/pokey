@@ -6,6 +6,7 @@
  */
 
 #include "board.h"
+#include "test_decls.h"
 #include <stdio.h>
 #include <string.h>
 

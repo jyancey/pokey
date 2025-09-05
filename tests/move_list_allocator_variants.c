@@ -11,6 +11,7 @@
 
 #include "board.h"
 #include "movegen.h"
+#include "test_decls.h"
 
 /* Use the public API `moves()` to trigger internal growth via push_move(). */
 
@@ -49,12 +50,12 @@ int run_move_list_realloc_test(void) {
 
   /* Pre-allocate initial buffer and fill sentinels */
   mlist.capacity = VAR_TEST_INITIAL_CAP;
-  mlist.moves = alloc.alloc(sizeof(Move) * (size_t)mlist.capacity);
+  mlist.moves = alloc.alloc(sizeof(Move) * mlist.capacity);
   if (!mlist.moves) {
     printf("FAIL: realloc test initial alloc failed\n");
     return 1;
   }
-  for (int idx = 0; idx < mlist.capacity; ++idx) {
+  for (size_t idx = 0; idx < mlist.capacity; ++idx) {
     Move sentinel = {0};
     sentinel.from_row = SENT_FROM_BASE + idx;
     sentinel.from_col = SENT_COL_BASE + idx;
@@ -80,10 +81,10 @@ int run_move_list_realloc_test(void) {
     printf("PASS: realloc hook invoked during grow\n");
   }
   if (mlist.capacity != VAR_TEST_INITIAL_CAP * 2) {
-    printf("FAIL: realloc test unexpected capacity %d\n", mlist.capacity);
+    printf("FAIL: realloc test unexpected capacity %zu\n", mlist.capacity);
     failures++;
   } else {
-    printf("PASS: realloc capacity doubled to %d\n", mlist.capacity);
+    printf("PASS: realloc capacity doubled to %zu\n", mlist.capacity);
   }
   /* We cannot rely on sentinel contents after exercising growth via the
      public API because subsequent writes may overwrite entries; instead
@@ -129,14 +130,14 @@ int run_move_list_dealloc_test(void) {
   move_list_init_with_allocator(&mlist, &alloc);
 
   mlist.capacity = VAR_TEST_INITIAL_CAP;
-  mlist.moves = alloc.alloc(sizeof(Move) * (size_t)mlist.capacity);
+  mlist.moves = alloc.alloc(sizeof(Move) * mlist.capacity);
   if (!mlist.moves) {
     printf("FAIL: dealloc test initial alloc failed\n");
     return 1;
   }
   void *orig_buf = mlist.moves;
 
-  for (int idx = 0; idx < mlist.capacity; ++idx) {
+  for (size_t idx = 0; idx < mlist.capacity; ++idx) {
     Move sentinel = {0};
     sentinel.from_row = SENT_FROM_BASE + idx;
     sentinel.to_row = SENT_TO_BASE + idx;
@@ -160,10 +161,10 @@ int run_move_list_dealloc_test(void) {
     printf("PASS: dealloc hook called and original buffer freed\n");
   }
   if (mlist.capacity != VAR_TEST_INITIAL_CAP * 2) {
-    printf("FAIL: dealloc test unexpected capacity %d\n", mlist.capacity);
+    printf("FAIL: dealloc test unexpected capacity %zu\n", mlist.capacity);
     failures++;
   } else {
-    printf("PASS: dealloc capacity doubled to %d\n", mlist.capacity);
+    printf("PASS: dealloc capacity doubled to %zu\n", mlist.capacity);
   }
   /* As above, skip sentinel preservation check and rely on public outcomes. */
   if (failures == 0) {

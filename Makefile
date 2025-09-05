@@ -7,25 +7,59 @@
 # Copyright (C) 2025 John Yancey
 #
 
+# Chess Engine's name
+TARGET := pokey
+
 # Compiler and flags
 CC := clang
-CFLAGS := \
+# Warning flags grouped for readability and reuse. Remove overly noisy flags
+# (e.g. -Wfloat-equal) from the default developer build if they cause churn.
+WARN_FLAGS := \
 	-Wall \
 	-Wextra \
 	-Wpedantic \
+	-Werror \
+	-Wunused-function \
+	-Wunused-variable \
+	-Wunused-parameter \
+	-Wsign-conversion \
+	-Wnull-dereference \
+	-Wdouble-promotion \
+	-Wformat=2 \
+	-Wmissing-prototypes \
+	-Wstrict-overflow=2 \
+	-Wcast-qual \
+	-Wwrite-strings \
+	-Wpointer-arith \
+	-Wbad-function-cast \
+	-Wstrict-aliasing=2 \
+	-Wundef \
+	-Wredundant-decls \
 	-Wshadow \
 	-Wcast-align \
-	-Wstrict-prototypes \
+	-Wstrict-prototypes
+
+# Default CFLAGS use the grouped warning flags.
+CFLAGS := $(WARN_FLAGS) \
 	-std=c23 \
-	-O2 \
-	-fno-common \
+	-O2 -fno-common \
 	-fstack-protector-strong
+
+# Debug/sanitizer flags for local development; use via a dedicated target
+# or by running `make unit_tests_asan` which already exists. Kept here for
+# convenience.
+DEBUG_CFLAGS := $(WARN_FLAGS) \
+	-std=c23 \
+	-g \
+	-O0\
+	-DDEBUG \
+	-fsanitize=address,undefined \
+	-fno-omit-frame-pointer
 
 # Enable verbose UCI echoing when building with VERBOSE_UCI=1
 ifneq ($(VERBOSE_UCI),)
 CFLAGS += -DVERBOSE_UCI
 endif
-
 LDFLAGS := -pthread
 
 # Engine sources
@@ -46,7 +80,6 @@ ENGINE_SRCS := \
 	src/uci_position.c
 
 ENGINE_OBJS := $(ENGINE_SRCS:.c=.o)
-TARGET := pokey
 
 # Unit test sources (explicit list to keep stable ordering)
 UNIT_TEST_SRCS := \

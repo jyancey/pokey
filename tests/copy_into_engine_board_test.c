@@ -6,6 +6,7 @@
  * Copyright (C) 2025 John Yancey
  */
 #include "board.h"
+#include "test_decls.h"
 #include <stdio.h>
 
 int run_copy_into_engine_board_test(void) {
