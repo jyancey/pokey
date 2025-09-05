@@ -152,7 +152,7 @@ option name Style type combo default Normal var Solid var Normal var Risky
   - `hashfull <x>`, `tbhits <x>`, `sbhits <x>`, `cpuload <x>`, `currmove <m>`, `currmovenumber <n>`
   - `string <text>` — arbitrary textual info; rest of line is the string
   - `refutation <m1> <m2> ...` — refutation line
-  - `currline <cpunr> <moves...>` — current line per CPU (for multi-threaded engines)
+  - `currline <cpunr> <moves...>` — current line per CPU (for multithreaded engines)
 
 - `info` lines should be sent periodically and before `bestmove` as a final summary.
 

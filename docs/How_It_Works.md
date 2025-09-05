@@ -6,7 +6,7 @@ This document summarizes how Pokey searches and selects the principal variation 
 
 - `find_best_move()` — iterative deepening driver (`src/search.c`)
 
-  - Calls `search_at_depth()` for depths 1..N.
+  - Calls `search_at_depth()` for depths 1...N.
 
   - Collects `SearchResult` for the root and emits the PV via UCI.
 

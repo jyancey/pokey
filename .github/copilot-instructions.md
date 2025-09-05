@@ -32,7 +32,7 @@ Pokey is a single-binary chess engine written in C, designed both for learning h
 
 ## Key Architectural Patterns
 - **Headers as API contracts:** All public interfaces are defined in `inc/*.h`. Doxygen uses these for documentation. Implementation files in `src/` should avoid duplicating header comments.
-- **Single-threaded search:** The engine defaults to one search thread. Threading options are exposed via UCI but not yet multi-threaded internally.
+- **Single-threaded search:** The engine defaults to one search thread. Threading options are exposed via UCI but not yet multithreaded internally.
 - **UCI Protocol:** The engine communicates with GUIs (e.g., Pawn Appetit) using the UCI protocol. See `src/uci.c` and related headers for command handling.
 - **Test runner:** All unit tests are run via `tests/test_runner.c`. Individual test files are included in the runner via the Makefile.
 

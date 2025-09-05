@@ -72,11 +72,20 @@ UNIT_RUNNER := tests/test_runner.c
 
 .PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke docs docs-clean
 
-.all: $(TARGET)
+all: $(TARGET)
 
-# Build the main engine
+%.o: %.c
+	$(CC) $(CFLAGS) -Iinc -c $< -o $@
+
+# Build the pokey chess engine
 $(TARGET): $(ENGINE_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
+
+# Convenience: build+run tests
+test: $(TARGET) unit_tests uci_smoke
+	sh tests/test_uci_extended.sh
+	sh tests/test_perft.sh
+	./unit_tests
 
 # Build a single test runner binary that uses the real UCI implementation
 # (do NOT include src/main.c here; tests/test_runner.c provides test `main`).
@@ -88,30 +97,9 @@ unit_tests_asan: CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-p
 unit_tests_asan: clean
 	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
-# Convenience: build+run tests
+
 uci_smoke: $(TARGET)
 	sh tests/test_uci.sh
-
-test: $(TARGET) unit_tests uci_smoke
-	sh tests/test_uci_extended.sh
-	sh tests/test_perft.sh
-	./unit_tests
-
-# Simple implicit rule (adjust to compile from src/)
-%.o: %.c
-	$(CC) $(CFLAGS) -Iinc -c $< -o $@
-
-clean:
-	rm -rf $(ENGINE_OBJS) unit_tests unit_tests_asan unit_tests_asan.dSYM
-
-real-clean: clean
-	rm -f $(TARGET)
-
-lint:
-			@command -v clang-tidy >/dev/null 2>&1 && \
-				(clang-tidy --header-filter='.*' $(ENGINE_SRCS) -- -Iinc || true) || \
-			(echo "clang-tidy not found; running clang -fsyntax-only" && \
-			 $(CC) $(CFLAGS) -Iinc -fsyntax-only $(ENGINE_SRCS) || true)
 
 docs:
 	@command -v doxygen >/dev/null 2>&1 || (echo "doxygen not found; please install doxygen" && exit 1)
@@ -119,3 +107,15 @@ docs:
 
 docs-clean:
 	rm -rf docs/doxygen
+
+lint:
+	@command -v clang-tidy >/dev/null 2>&1 && \
+	(clang-tidy --header-filter='.*' $(ENGINE_SRCS) -- -Iinc || true) || \
+	(echo "clang-tidy not found; running clang -fsyntax-only" && \
+	$(CC) $(CFLAGS) -Iinc -fsyntax-only $(ENGINE_SRCS) || true)
+
+clean:
+	rm -rf $(ENGINE_OBJS) unit_tests unit_tests_asan unit_tests_asan.dSYM
+
+realclean: clean docs-clean
+	rm -rf $(TARGET) pokey_engine.log

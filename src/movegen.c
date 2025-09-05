@@ -7,7 +7,7 @@
  * and a top-level `moves` function that returns all legal moves for a
  * given Board instance.
  *
- * Copyright (C) 2025 John
+ * Copyright (C) 2025 John Yancey
  */
 
 #include "movegen.h"

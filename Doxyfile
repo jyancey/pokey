@@ -23,7 +23,7 @@ EXTRACT_PRIVATE        = YES
 EXTRACT_LOCAL_CLASSES  = YES
 OPTIMIZE_OUTPUT_FOR_C  = YES
 
-# Use the provided markdown file as the mainpage
+# Use the provided markdown file as the main page
 USE_MDFILE_AS_MAINPAGE = docs/DoxygenMainpage.md
 
 # Output control
