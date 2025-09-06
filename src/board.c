@@ -14,6 +14,7 @@
 #include "board_move.h"
 #include "log.h"
 #include <ctype.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -313,10 +314,13 @@ static int sprint_write_cell(char **ptr, const char *end, int piece) {
   if (*ptr >= end) {
     return 0;
   }
-  size_t left = (size_t)(end - *ptr);
-  if (left == 0) {
+  /* Compute remaining space with a signed difference first to avoid
+   * casting negative values to large size_t when end < *ptr. */
+  ptrdiff_t left_diff = end - *ptr;
+  if (left_diff <= 0) {
     return 0;
   }
+  size_t left = (size_t)left_diff;
   if (piece == EMPTY) {
     int written = snprintf(*ptr, left, ". ");
     if (written < 0) {
@@ -359,10 +363,12 @@ void sprint_board(const Board *brd, char *buffer, size_t buffer_size) {
   if (ptr >= end) {
     return;
   }
-  size_t left = (size_t)(end - ptr);
-  if (left == 0) {
+  /* Compute remaining space safely via signed difference */
+  ptrdiff_t left_diff = end - ptr;
+  if (left_diff <= 0) {
     return;
   }
+  size_t left = (size_t)left_diff;
   int written = snprintf(ptr, left, "  a b c d e f g h\n");
   if (written < 0) {
     return;
@@ -375,10 +381,11 @@ void sprint_board(const Board *brd, char *buffer, size_t buffer_size) {
     if (ptr >= end) {
       break;
     }
-    left = (size_t)(end - ptr);
-    if (left == 0) {
+    left_diff = end - ptr;
+    if (left_diff <= 0) {
       break;
     }
+    left = (size_t)left_diff;
     written = snprintf(ptr, left, "%d ", BOARD_SIZE - i);
     if (written < 0) {
       break;
@@ -396,10 +403,11 @@ void sprint_board(const Board *brd, char *buffer, size_t buffer_size) {
     if (ptr >= end) {
       break;
     }
-    left = (size_t)(end - ptr);
-    if (left == 0) {
+    left_diff = end - ptr;
+    if (left_diff <= 0) {
       break;
     }
+    left = (size_t)left_diff;
     written = snprintf(ptr, left, "%d\n", BOARD_SIZE - i);
     if (written < 0) {
       break;
@@ -410,10 +418,11 @@ void sprint_board(const Board *brd, char *buffer, size_t buffer_size) {
     ptr += written;
   }
   if (ptr < end) {
-    left = (size_t)(end - ptr);
-    if (left > 0) {
-      int w = snprintf(ptr, left, "  a b c d e f g h");
-      (void)w;
+    left_diff = end - ptr;
+    if (left_diff > 0) {
+      left = (size_t)left_diff;
+      int wrt = snprintf(ptr, left, "  a b c d e f g h");
+      (void)wrt;
     }
   }
 }
