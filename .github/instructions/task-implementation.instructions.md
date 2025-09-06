@@ -1,5 +1,5 @@
 ---
-applyTo: '**/.copilot-tracking/changes/*.md'
+applyTo: '**/.copilot-tracking/changes/*.md, **/.copilot-tracking/plans/*.md, **/.copilot-tracking/details/*.md'
 description: 'Instructions for implementing task plans with progressive tracking and change record - Brought to you by microsoft/edge-ai'
 ---
 
@@ -10,6 +10,13 @@ You will implement your specific task plan located in `.copilot-tracking/plans/*
 Implementation progress MUST be tracked in a corresponding changes files located in `.copilot-tracking/changes/**`.
 
 ## Core Implementation Process
+
+### Golden Rules (Fast Reference)
+1. Read full plan & matching changes file before touching code.
+2. One task at a time—never partially implement multiple tasks concurrently.
+3. After every completed task: mark `[x]` in plan AND append Added/Modified/Removed entry.
+4. Declare any deviation immediately under a new "Divergences" subheading in changes file.
+5. Stop to gather context instead of guessing when uncertainty would risk rework.
 
 ### 1. Plan Analysis and Preparation
 
@@ -184,6 +191,10 @@ Replace `{{ }}` with appropriate values. Create this file in `./.copilot-trackin
 - **Configuration Updates**: {{configuration-changes}}
 
 ### Deployment Notes
+
+### Divergences
+
+List any deviations from the original plan or details here with reason and impact assessment.
 
 {{Any specific deployment considerations or steps}}
 ```

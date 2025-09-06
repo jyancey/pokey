@@ -1,4 +1,11 @@
-The following instructions are only to be applied when performing a code review.
+---
+description: 'Checklist for reviewing prompts, instruction files, chat modes, and ensuring repo docs are updated.'
+applyTo: '**'
+---
+
+# Code Review Checklist
+
+The following instructions are only to be applied when performing a code review (only activate when user explicitly requests a review or context implies review).
 
 ## README updates
 
@@ -26,7 +33,9 @@ The following instructions are only to be applied when performing a code review.
 * [ ] The `description` field is not empty.
 * [ ] The `description` field value is wrapped in single quotes.
 * [ ] The file name is lower case, with words separated by hyphens.
-* [ ] The instruction has an `applyTo` field that specifies the file or files to which the instructions apply. If they wish to specify multiple file paths they should formated like `'**.js, **.ts'`.
+* [ ] The instruction has an `applyTo` field that specifies the file or files to which the instructions apply. For multiple globs use a comma-separated list inside a single quoted string (e.g. `'**/*.js, **/*.ts'`). If processor supports arrays, prefer that; otherwise document chosen convention.
+* [ ] No duplication of semantics with existing instruction files (ensure scopes are complementary).
+* [ ] No secrets, tokens, internal-only URLs, or credentials.
 
 ## Chat Mode file guide
 
