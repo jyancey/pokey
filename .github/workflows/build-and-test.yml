@@ -31,24 +31,14 @@ jobs:
       - name: Lint (non-fatal fallback)
         run: |
           set +e
-          make lint
+          make CI_STRICT=1 lint
           echo "Lint completed (non-fatal)."
 
       - name: Build
-        run: make -j
+        run: make CI_STRICT=1 -j
 
       - name: Build unit tests
-        run: make unit_tests -j
+        run: make CI_STRICT=1 unit_tests -j
 
       - name: Run unit tests
         run: ./unit_tests
-
-      - name: Upload test results & logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-artifacts
-          path: |
-            tests/results.tap
-            pokey_engine.log
-            **/*.dSYM/Contents/Resources/DWARF/*

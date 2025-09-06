@@ -40,10 +40,20 @@ WARN_FLAGS := \
 	-Wcast-align \
 	-Wstrict-prototypes
 
+# Extra strict warnings that are useful in CI but can be noisy locally.
+# Enable by calling `make CI_STRICT=1 unit_tests` (or set CI_STRICT=1 in CI).
+STRICT_WARN_FLAGS := \
+	-Wsign-compare \
+	-Wconversion
+
 # Default CFLAGS use the grouped warning flags.
 CFLAGS := $(WARN_FLAGS) \
 	-std=c23 -O2 -fno-common \
 	-fstack-protector-strong
+
+ifeq ($(CI_STRICT),1)
+CFLAGS += $(STRICT_WARN_FLAGS)
+endif
 
 # Debug/sanitizer flags for local development; use via a dedicated target
 # or by running `make unit_tests_asan` which already exists. Kept here for
