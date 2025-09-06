@@ -41,18 +41,14 @@ WARN_FLAGS := \
 
 # Default CFLAGS use the grouped warning flags.
 CFLAGS := $(WARN_FLAGS) \
-	-std=c23 \
-	-O2 -fno-common \
+	-std=c23 -O2 -fno-common \
 	-fstack-protector-strong
 
 # Debug/sanitizer flags for local development; use via a dedicated target
 # or by running `make unit_tests_asan` which already exists. Kept here for
 # convenience.
 DEBUG_CFLAGS := $(WARN_FLAGS) \
-	-std=c23 \
-	-g \
-	-O0\
-	-DDEBUG \
+	-std=c23 -g -O0 -DDEBUG \
 	-fsanitize=address,undefined \
 	-fno-omit-frame-pointer
 
@@ -83,18 +79,18 @@ ENGINE_OBJS := $(ENGINE_SRCS:.c=.o)
 
 # Unit test sources (explicit list to keep stable ordering)
 UNIT_TEST_SRCS := \
-	tests/legal_tests.c \
-	tests/extended_tests.c \
-	tests/precise_tests.c \
-	tests/extra_precise_tests.c \
-	tests/board_tests.c \
-	tests/make_unmake_tests.c \
-	tests/castling_rights_tests.c \
-	tests/fen_malformed_tests.c \
-	tests/fen_extra_tests.c \
+	tests/legal_test.c \
+	tests/extended_test.c \
+	tests/precise_test.c \
+	tests/extra_precise_test.c \
+	tests/board_test.c \
+	tests/make_unmake_test.c \
+	tests/castling_rights_test.c \
+	tests/fen_malformed_test.c \
+	tests/fen_extra_test.c \
 	tests/copy_into_engine_board_test.c \
 	tests/uci_move_roundtrip.c \
-	tests/attack_tests.c \
+	tests/attack_test.c \
 	tests/ponder_tests.c \
 	tests/integration_ponder.c \
 	tests/search_helpers_tests.c \

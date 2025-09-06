@@ -15,35 +15,35 @@ int main(void) {
   int r;
 
   printf("=== Running legal tests ===\n");
-  r = run_legal_tests();
+  r = run_legal_test();
   failures += r;
   if (r) {
     printf("FAILED: legal tests (%d)\n", r);
   }
 
   printf("=== Running extended tests ===\n");
-  r = run_extended_tests();
+  r = run_extended_test();
   failures += r;
   if (r) {
     printf("FAILED: extended tests (%d)\n", r);
   }
 
   printf("=== Running precise tests ===\n");
-  r = run_precise_tests();
+  r = run_precise_test();
   failures += r;
   if (r) {
     printf("FAILED: precise tests (%d)\n", r);
   }
 
   printf("=== Running extra precise tests ===\n");
-  r = run_extra_precise_tests();
+  r = run_extra_precise_test();
   failures += r;
   if (r) {
     printf("FAILED: extra precise tests (%d)\n", r);
   }
 
   printf("=== Running board tests ===\n");
-  r = run_board_tests();
+  r = run_board_test();
   failures += r;
   if (r) {
     printf("FAILED: board tests (%d)\n", r);
@@ -57,21 +57,21 @@ int main(void) {
   }
 
   printf("=== Running castling-rights tests ===\n");
-  r = run_castling_rights_tests();
+  r = run_castling_rights_test();
   failures += r;
   if (r) {
     printf("FAILED: castling-rights (%d)\n", r);
   }
 
   printf("=== Running FEN malformed tests ===\n");
-  r = run_fen_malformed_tests();
+  r = run_fen_malformed_test();
   failures += r;
   if (r) {
     printf("FAILED: FEN malformed (%d)\n", r);
   }
 
   printf("=== Running make/unmake tests ===\n");
-  r = run_make_unmake_tests();
+  r = run_make_unmake_test();
   failures += r;
   if (r) {
     printf("FAILED: make/unmake (%d)\n", r);
