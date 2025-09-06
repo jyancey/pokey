@@ -1,0 +1,67 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  # Optional future: schedule:
+  #   - cron: '0 3 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-arm64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Show toolchain versions
+        run: |
+          clang --version || true
+          make --version || true
+
+      - name: Lint (non-fatal fallback)
+        run: |
+          set +e
+          make lint
+          echo "Lint completed (non-fatal)."
+
+      - name: Build
+        run: make -j
+
+      - name: Build unit tests
+        run: make unit_tests -j
+
+      - name: Run unit tests
+        run: ./unit_tests
+
+  asan-tests:
+    name: ASAN / UBSAN (macOS arm64)
+    runs-on: macos-arm64
+    if: github.event_name == 'push'
+    needs: build-and-test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Build ASAN tests
+        run: make unit_tests_asan -j
+
+      - name: Run ASAN tests
+        run: ./unit_tests_asan

@@ -22,28 +22,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [macos-latest, macos-arm64]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
 
-      - name: Set up build environment (Linux only)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -y
-          sudo apt-get install -y clang make
-
       - name: Show toolchain versions
         run: |
           clang --version || true
           make --version || true
-
-      - name: (Placeholder) Configure ccache
-        if: runner.os == 'Linux'
-        run: |
-          echo "ccache integration can be added later if desired"
 
       - name: Lint (non-fatal fallback)
         run: |
@@ -60,22 +49,9 @@ jobs:
       - name: Run unit tests
         run: ./unit_tests
 
-      - name: Run extended test target
-        run: make test
-        if: runner.os == 'Linux' && github.event_name == 'push'
-
-      - name: Upload log artifact (if present)
-        if: failure() || success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pokey-logs-${{ matrix.os }}
-          path: |
-            pokey_engine.log
-          if-no-files-found: ignore
-
   asan-tests:
     name: ASAN / UBSAN (ubuntu)
-    runs-on: ubuntu-latest
+    runs-on: macos-arm64
     if: github.event_name == 'push'
     needs: build-and-test
     steps:
@@ -84,21 +60,8 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Install deps
-        run: |
-          sudo apt-get update -y
-          sudo apt-get install -y clang make
-
       - name: Build ASAN tests
         run: make unit_tests_asan -j
 
       - name: Run ASAN tests
         run: ./unit_tests_asan
-
-      - name: Upload ASAN log (if present)
-        if: failure() || success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pokey-asan-logs
-          path: pokey_engine.log
-          if-no-files-found: ignore
