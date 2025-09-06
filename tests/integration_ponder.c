@@ -8,14 +8,19 @@
 
 #include "board.h"
 #include "test_decls.h"
+#include "theft.h"
 #include "uci.h"
 #include <pthread.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-int run_integration_ponder(void) {
+static enum theft_trial_res integration_ponder_property(struct theft *ctx,
+                                                        void *env) {
+  (void)ctx;
+  (void)env;
   /* Prepare a simple position (startpos) in the engine_board and then call
    * handle_go with 'ponder' so it creates a real search thread. We'll wait a
    * short time and then call handle_ponderhit to resume the search. */
@@ -41,9 +46,24 @@ int run_integration_ponder(void) {
 
   if (uci_is_search_active()) {
     printf("FAIL: search still active after wait\n");
-    return 1;
+    return THEFT_TRIAL_FAIL;
   }
 
   printf("PASS: integration ponder flow completed\n");
-  return 0;
+  return THEFT_TRIAL_PASS;
+}
+
+int run_integration_ponder(void) {
+  struct theft_run_config cfg = {0};
+  cfg.name = "integration_ponder_property";
+  cfg.prop1 = integration_ponder_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = false;
+  cfg.trials = 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }

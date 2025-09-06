@@ -3,6 +3,7 @@
  */
 #include "theft_gen.h"
 #include "theft.h"
+#include "theft_adapter.h"
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -15,8 +16,9 @@ int theft_gen_random_move(Board *board_ptr, Move *out_move) {
     move_list_free(&ml);
     return 0;
   }
-  /* Use theft's RNG so tests can be seeded for reproducible runs. */
-  unsigned int sel = theft_rand_uniform((unsigned int)ml.count);
+  /* Use theft's RNG via adapter so tests can be seeded for reproducible runs.
+   */
+  unsigned int sel = pokey_theft_rand_uniform((unsigned int)ml.count);
   size_t idx = (size_t)sel;
   *out_move = ml.moves[idx];
   move_list_free(&ml);

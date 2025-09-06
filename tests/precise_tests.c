@@ -5,6 +5,7 @@
 #include "board.h"
 #include "movegen.h"
 #include "test_decls.h"
+#include "theft.h"
 #include <stdio.h>
 
 static int has_move_with_promo(MoveList *move_list, int from_row, int from_col,
@@ -32,15 +33,12 @@ static int has_move(MoveList *move_list, int from_row, int from_col, int to_row,
   return 0;
 }
 
-int run_precise_tests(void) {
+static enum theft_trial_res precise_property(struct theft *t, void *env) {
+  (void)t;
+  (void)env;
   int failures = 0;
   MoveList move_list;
   move_list_init(&move_list);
-
-  /* Precise en-passant allowed case: white pawn e5 captures d5 en-passant
-   * to d6. King positioned on d1; no rook on d-file to create a discovered
-   * check.
-   */
   load_fen("4k3/8/8/3pP3/8/8/3K4 w - d6 0 1");
   {
     Board tmp_board;
@@ -56,8 +54,6 @@ int run_precise_tests(void) {
     printf("FAIL: en-passant allowed (e5xd6)\n");
     failures++;
   }
-
-  /* Precise promotion: white pawn on a7 -> a8 promotions (Q,R,B,N) */
   load_fen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
   {
     Board tmp_board;
@@ -78,10 +74,6 @@ int run_precise_tests(void) {
            got_r, got_b, got_n);
     failures++;
   }
-
-  /* Precise promotion capture: pawn on b7 (1,1) captures a8 (0,0) and
-   * promotes
-   */
   load_fen("r7/1P6/8/8/8/8/8/4K3 w - - 0 1");
   {
     Board tmp_board;
@@ -97,9 +89,6 @@ int run_precise_tests(void) {
     printf("FAIL: promotion-capture to queen not generated\n");
     failures++;
   }
-
-  /* Pinned rook exact move absence: rook on e2 (6,4) should not be allowed
-   * to move off-file to d2 (6,3) if pinned. */
   load_fen("4r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
   {
     Board tmp_board;
@@ -117,12 +106,24 @@ int run_precise_tests(void) {
         printf("FAIL: pinned rook move present when it should be illegal\n");
         failures++;
       }
-
-      return failures;
+      return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
     }
   }
-
   move_list_free(&move_list);
+  return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
+}
 
-  return failures;
+int run_precise_tests(void) {
+  struct theft_run_config cfg = {0};
+  cfg.name = "precise_property";
+  cfg.prop1 = precise_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = 0;
+  cfg.trials = 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }

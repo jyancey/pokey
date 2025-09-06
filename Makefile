@@ -105,6 +105,14 @@ UNIT_TEST_SRCS := \
 
 UNIT_RUNNER := tests/test_runner.c
 
+# Vendored upstream Theft implementation sources
+THEFT_UPSTREAM_SRCS := $(wildcard tests/vendor/theft_upstream/src/*.c)
+THEFT_UPSTREAM_OBJS := $(THEFT_UPSTREAM_SRCS:.c=.o)
+
+# Compile upstream Theft sources with warnings suppressed to avoid -Werror failures
+tests/vendor/theft_upstream/src/%.o: tests/vendor/theft_upstream/src/%.c
+	$(CC) $(CFLAGS) -w -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src -c $< -o $@
+
 .PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke docs docs-clean
 
 all: $(TARGET)
@@ -124,13 +132,13 @@ test: $(TARGET) unit_tests uci_smoke
 
 # Build a single test runner binary that uses the real UCI implementation
 # (do NOT include src/main.c here; tests/test_runner.c provides test `main`).
-unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
-	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o $@ src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft.c tests/vendor/theft_gen.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER) $(THEFT_UPSTREAM_OBJS)
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src -o $@ src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft_adapter.c tests/vendor/theft_gen.c $(THEFT_UPSTREAM_OBJS) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # ASAN-enabled test build
 unit_tests_asan: CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
-unit_tests_asan: clean
-	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft.c tests/vendor/theft_gen.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+unit_tests_asan: clean $(THEFT_UPSTREAM_OBJS)
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft_adapter.c tests/vendor/theft_gen.c $(THEFT_UPSTREAM_OBJS) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 uci_smoke: $(TARGET)
 	sh tests/test_uci.sh

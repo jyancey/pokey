@@ -10,12 +10,107 @@
 #include "board.h"
 #include "movegen.h"
 #include "test_decls.h"
+#include "theft.h"
+#include "theft_adapter.h"
+#include "vendor/theft_gen.h"
 #include <stdio.h>
+#include <string.h>
+
+/* Property: for a random legal position, pick a legal move, make and
+ * unmake it and ensure the board equals the original copy. */
+static enum theft_trial_res make_unmake_property(struct theft *t, void *arg) {
+  (void)t;
+  (void)arg;
+  Board b;
+  if (!theft_gen_random_position(&b, 8)) {
+    return THEFT_TRIAL_PASS;
+  }
+  Board copy;
+  board_copy(&copy, &b);
+  Move mv;
+  if (!theft_gen_random_move(&b, &mv)) {
+    return THEFT_TRIAL_PASS;
+  }
+  board_make_move(&b, &mv);
+  board_unmake_move(&b, &mv);
+  for (int r = 0; r < BOARD_SIZE; ++r) {
+    for (int c = 0; c < BOARD_SIZE; ++c) {
+      if (b.squares[r][c] != copy.squares[r][c]) {
+        /* Print board and write a small repro file for CI */
+        char buf[1024] = {0};
+        sprint_board(&copy, buf, sizeof(buf));
+        printf("make_unmake_property: mismatch at %d,%d expected %d got %d\n",
+               r, c, copy.squares[r][c], b.squares[r][c]);
+        printf("make_unmake_property: BOARD:\n%s\n", buf);
+        unsigned long long s = theft_used_seed();
+        FILE *f = fopen("tests/last_repro.txt", "w");
+        if (f) {
+          fprintf(f, "REPRO: mismatch at %d,%d seed=%llu\nBOARD:\n%s\n", r, c,
+                  s, buf);
+          fclose(f);
+        }
+        return THEFT_TRIAL_FAIL;
+      }
+    }
+  }
+  if (b.current_player != copy.current_player) {
+    char buf[1024] = {0};
+    sprint_board(&copy, buf, sizeof(buf));
+    printf("make_unmake_property: current_player mismatch expected %d got %d\n",
+           copy.current_player, b.current_player);
+    printf("make_unmake_property: BOARD:\n%s\n", buf);
+    unsigned long long s = theft_used_seed();
+    FILE *f = fopen("tests/last_repro.txt", "w");
+    if (f) {
+      fprintf(f, "REPRO: current_player mismatch seed=%llu\nBOARD:\n%s\n", s,
+              buf);
+      fclose(f);
+    }
+    return THEFT_TRIAL_FAIL;
+  }
+  return THEFT_TRIAL_PASS;
+}
 
 int run_make_unmake_tests(void) {
   int failures = 0;
 
-  /* 1) Castling (white kingside) */
+  /* Debug shortcut: if DEBUG_PROP env matches this property name, run it
+   * directly once (in-process) to surface diagnostics and write a repro file.
+   */
+  const char *dbg = getenv("DEBUG_PROP");
+  if (dbg && strcmp(dbg, "make_unmake_property") == 0) {
+    /* Ensure deterministic seed if provided via THEFT_SEED */
+    unsigned long long seed = theft_seed_from_env();
+    if (seed == 0)
+      pokey_theft_seed((uint64_t)314159);
+    enum theft_trial_res tret = make_unmake_property(NULL, NULL);
+    printf("DEBUG_DIRECT: make_unmake_property -> %s\n",
+           tret == THEFT_TRIAL_PASS ? "PASS" : "FAIL");
+    return (tret == THEFT_TRIAL_PASS) ? 0 : 1;
+  }
+
+  /* Debug search: run the property across a small range of seeds to find
+   * a reproducible failing seed. Trigger with DEBUG_PROP=make_unmake_search
+   * (keeps run time bounded). */
+  if (dbg && strcmp(dbg, "make_unmake_search") == 0) {
+    for (unsigned long long s = 1; s <= 5000; ++s) {
+      pokey_theft_seed((uint64_t)s);
+      enum theft_trial_res tret = make_unmake_property(NULL, NULL);
+      if (tret != THEFT_TRIAL_PASS) {
+        printf("FOUND FAILING SEED: %llu\n", s);
+        FILE *f = fopen("tests/last_repro.txt", "w");
+        if (f) {
+          fprintf(f, "REPRO: seed=%llu\n", s);
+          fclose(f);
+        }
+        return 1;
+      }
+    }
+    printf("No failing seed found in 1..5000\n");
+    return 0;
+  }
+
+  /* Original deterministic checks (castling/en-passant/promotion) */
   Board b;
   board_from_fen(&b,
                  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
@@ -32,7 +127,6 @@ int run_make_unmake_tests(void) {
   board_unmake_move(&b, &mov);
   TEST_ASSERT(b.squares[7][4] == WHITE_KING && b.squares[7][7] == WHITE_ROOK);
 
-  /* 2) En-passant capture */
   board_from_fen(&b, "3r4/8/8/3pP3/8/8/3K4 w - d6 0 1");
   Move ep_move = {.from_row = 3,
                   .from_col = 4,
@@ -46,7 +140,6 @@ int run_make_unmake_tests(void) {
   board_unmake_move(&b, &ep_move);
   TEST_ASSERT(b.squares[3][3] != EMPTY);
 
-  /* 3) Promotion (quiet) */
   board_from_fen(&b, "4k3/7P/8/8/8/8/8/4K3 w - - 0 1");
   Move promo = {.from_row = 1,
                 .from_col = BOARD_SIZE - 1,
@@ -61,46 +154,20 @@ int run_make_unmake_tests(void) {
   board_unmake_move(&b, &promo);
   TEST_ASSERT(b.squares[1][BOARD_SIZE - 1] == WHITE_PAWN);
 
-  /* Example Theft-style property: board copy roundtrip. */
-  /* Property function: copy engine_board, mutate with a single move and
-   * ensure copy/unmake restore invariants. For demonstration we run a small
-   * number of trials and rely on the vendored theft runner.
-   */
-#ifdef THEFT_H
-  /* Property: for a random legal position, pick a legal move, make and
-   * unmake it and ensure the board equals the original copy. */
-  int make_unmake_property(void *arg, void *state) {
-    (void)arg;
-    (void)state;
-    Board b;
-    if (!theft_gen_random_position(&b, 8)) {
-      return 1; /* vacuously true if we couldn't create a position */
-    }
-    Board copy;
-    board_copy(&copy, &b);
-    Move mv;
-    if (!theft_gen_random_move(&b, &mv)) {
-      return 1; /* no moves available */
-    }
-    board_make_move(&b, &mv);
-    board_unmake_move(&b, &mv);
-    /* Compare essential fields: piece squares and side to move */
-    for (int r = 0; r < BOARD_SIZE; ++r) {
-      for (int c = 0; c < BOARD_SIZE; ++c) {
-        if (b.squares[r][c] != copy.squares[r][c]) {
-          theft_report_failing_case(&copy, &mv, theft_used_seed());
-          return 0;
-        }
-      }
-    }
-    if (b.side_to_move != copy.side_to_move) {
-      theft_report_failing_case(&copy, &mv, theft_used_seed());
-      return 0;
-    }
-    return 1;
-  }
-  PROPERTY_TRIAL(make_unmake_property, NULL, 128);
-#endif
+  /* Run the Theft property for extra randomized coverage. */
+  struct theft_run_config cfg = {0};
+  cfg.name = "make_unmake_property";
+  cfg.prop1 = make_unmake_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = 0; /* run in-process so hooks output is visible */
+  cfg.trials = 128;
+  enum theft_run_res res = theft_run(&cfg);
+  if (res != THEFT_RUN_PASS)
+    failures++;
 
   return failures;
 }

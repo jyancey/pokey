@@ -3,10 +3,10 @@
  * trials for early property-based tests in Pokey.
  */
 #include "theft.h"
+#include <ctype.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <ctype.h>
 #include <string.h>
 
 /* Minimal xorshift64* RNG for reproducible randomness when seeded. */
@@ -64,16 +64,16 @@ unsigned long long theft_seed_from_env(void) {
   return seed;
 }
 
-unsigned long long theft_used_seed(void) {
-  return theft_initial_seed;
-}
+unsigned long long theft_used_seed(void) { return theft_initial_seed; }
 
 /* Helper: produce a FEN-like string for the board and a move string, then
  * print a concise replay hint (FEN + move + seed) so failures can be
  * reproduced. */
-void theft_report_failing_case(const Board *board, const Move *move, unsigned long long seed) {
-  if (!board) { return;
-}
+void theft_report_failing_case(const Board *board, const Move *move,
+                               unsigned long long seed) {
+  if (!board) {
+    return;
+  }
   char fen[256];
   char *p = fen;
   /* piece placement */
@@ -84,43 +84,67 @@ void theft_report_failing_case(const Board *board, const Move *move, unsigned lo
       if (piece == EMPTY) {
         empty++;
       } else {
-        if (empty > 0) { p += sprintf(p, "%d", empty); empty = 0; }
+        if (empty > 0) {
+          p += sprintf(p, "%d", empty);
+          empty = 0;
+        }
         char ch = '?';
         int type = piece & PIECE_TYPE_MASK;
-        int color = piece & (WHITE|BLACK);
+        int color = piece & (WHITE | BLACK);
         switch (type) {
-        case PAWN: ch = 'p'; break;
-        case KNIGHT: ch = 'n'; break;
-        case BISHOP: ch = 'b'; break;
-        case ROOK: ch = 'r'; break;
-        case QUEEN: ch = 'q'; break;
-        case KING: ch = 'k'; break;
-        default: ch = '?';
+        case PAWN:
+          ch = 'p';
+          break;
+        case KNIGHT:
+          ch = 'n';
+          break;
+        case BISHOP:
+          ch = 'b';
+          break;
+        case ROOK:
+          ch = 'r';
+          break;
+        case QUEEN:
+          ch = 'q';
+          break;
+        case KING:
+          ch = 'k';
+          break;
+        default:
+          ch = '?';
         }
-        if (color == WHITE) { ch = (char)toupper((unsigned char)ch);
-}
+        if (color == WHITE) {
+          ch = (char)toupper((unsigned char)ch);
+        }
         *p++ = ch;
       }
     }
-    if (empty > 0) { p += sprintf(p, "%d", empty);
-}
-    if (r != BOARD_SIZE - 1) { *p++ = '/';
-}
+    if (empty > 0) {
+      p += sprintf(p, "%d", empty);
+    }
+    if (r != BOARD_SIZE - 1) {
+      *p++ = '/';
+    }
   }
   /* side to move */
   p += sprintf(p, " %c ", board->current_player == WHITE ? 'w' : 'b');
   /* castling rights */
   int cr = board->castling_rights;
-  if (cr == 0) { p += sprintf(p, "- "); }
-  else {
-    if (cr & CASTLE_WHITE_KING) { p += sprintf(p, "K");
-}
-    if (cr & CASTLE_WHITE_QUEEN) { p += sprintf(p, "Q");
-}
-    if (cr & CASTLE_BLACK_KING) { p += sprintf(p, "k");
-}
-    if (cr & CASTLE_BLACK_QUEEN) { p += sprintf(p, "q");
-}
+  if (cr == 0) {
+    p += sprintf(p, "- ");
+  } else {
+    if (cr & CASTLE_WHITE_KING) {
+      p += sprintf(p, "K");
+    }
+    if (cr & CASTLE_WHITE_QUEEN) {
+      p += sprintf(p, "Q");
+    }
+    if (cr & CASTLE_BLACK_KING) {
+      p += sprintf(p, "k");
+    }
+    if (cr & CASTLE_BLACK_QUEEN) {
+      p += sprintf(p, "q");
+    }
     p += sprintf(p, " ");
   }
   /* en-passant */
@@ -145,24 +169,35 @@ void theft_report_failing_case(const Board *board, const Move *move, unsigned lo
     if (move->promotion) {
       char prom = 'q';
       switch (move->promotion) {
-      case QUEEN: prom = 'q'; break;
-      case ROOK: prom = 'r'; break;
-      case BISHOP: prom = 'b'; break;
-      case KNIGHT: prom = 'n'; break;
+      case QUEEN:
+        prom = 'q';
+        break;
+      case ROOK:
+        prom = 'r';
+        break;
+      case BISHOP:
+        prom = 'b';
+        break;
+      case KNIGHT:
+        prom = 'n';
+        break;
       }
       size_t len = strlen(movebuf);
-      movebuf[len] = prom; movebuf[len+1] = '\0';
+      movebuf[len] = prom;
+      movebuf[len + 1] = '\0';
     }
   }
 
   unsigned long long used = seed ? seed : theft_initial_seed;
-  fprintf(stdout, "REPRO: FEN=\"%s\" MOVE=%s SEED=%llu\n", fen, move ? movebuf : "-", used);
+  fprintf(stdout, "REPRO: FEN=\"%s\" MOVE=%s SEED=%llu\n", fen,
+          move ? movebuf : "-", used);
 
   /* Also write the same line to tests/last_repro.txt so CI can collect it as
    * an artifact. Overwrite previous contents. */
   FILE *f = fopen("tests/last_repro.txt", "w");
   if (f) {
-    fprintf(f, "REPRO: FEN=\"%s\" MOVE=%s SEED=%llu\n", fen, move ? movebuf : "-", used);
+    fprintf(f, "REPRO: FEN=\"%s\" MOVE=%s SEED=%llu\n", fen,
+            move ? movebuf : "-", used);
     fclose(f);
   }
 }

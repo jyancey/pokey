@@ -7,44 +7,129 @@
  * Copyright (C) 2025 John Yancey
  */
 #include "test_decls.h"
-#include <stdio.h>
 #include "vendor/theft.h"
+#include <stdio.h>
 
 int main(void) {
   int failures = 0;
+  int r;
+
   printf("=== Running legal tests ===\n");
-  failures += run_legal_tests();
+  r = run_legal_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: legal tests (%d)\n", r);
+  }
+
   printf("=== Running extended tests ===\n");
-  failures += run_extended_tests();
+  r = run_extended_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: extended tests (%d)\n", r);
+  }
+
   printf("=== Running precise tests ===\n");
-  failures += run_precise_tests();
+  r = run_precise_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: precise tests (%d)\n", r);
+  }
+
   printf("=== Running extra precise tests ===\n");
-  failures += run_extra_precise_tests();
+  r = run_extra_precise_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: extra precise tests (%d)\n", r);
+  }
+
   printf("=== Running board tests ===\n");
-  failures += run_board_tests();
+  r = run_board_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: board tests (%d)\n", r);
+  }
+
   printf("=== Running copy_into_engine_board test ===\n");
-  failures += run_copy_into_engine_board_test();
+  r = run_copy_into_engine_board_test();
+  failures += r;
+  if (r) {
+    printf("FAILED: copy_into_engine_board (%d)\n", r);
+  }
+
   printf("=== Running castling-rights tests ===\n");
-  failures += run_castling_rights_tests();
+  r = run_castling_rights_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: castling-rights (%d)\n", r);
+  }
+
   printf("=== Running FEN malformed tests ===\n");
-  failures += run_fen_malformed_tests();
+  r = run_fen_malformed_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: FEN malformed (%d)\n", r);
+  }
+
   printf("=== Running make/unmake tests ===\n");
-  failures += run_make_unmake_tests();
+  r = run_make_unmake_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: make/unmake (%d)\n", r);
+  }
+
   printf("=== Running ponder tests ===\n");
-  failures += run_ponder_tests();
+  r = run_ponder_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: ponder tests (%d)\n", r);
+  }
+
   printf("=== Running integration ponder tests ===\n");
-  failures += run_integration_ponder();
+  r = run_integration_ponder();
+  failures += r;
+  if (r) {
+    printf("FAILED: integration ponder (%d)\n", r);
+  }
+
   printf("=== Running search_helpers tests ===\n");
-  failures += run_search_helpers_tests();
+  r = run_search_helpers_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: search_helpers (%d)\n", r);
+  }
+
   printf("=== Running uci tests ===\n");
-  failures += run_uci_tests();
+  r = run_uci_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: uci tests (%d)\n", r);
+  }
+
   printf("=== Running mcts tests ===\n");
-  failures += run_mcts_tests();
+  r = run_mcts_tests();
+  failures += r;
+  if (r) {
+    printf("FAILED: mcts tests (%d)\n", r);
+  }
+
   printf("=== Running move_list_allocator test ===\n");
-  failures += run_move_list_allocator_test();
+  r = run_move_list_allocator_test();
+  failures += r;
+  if (r) {
+    printf("FAILED: move_list_allocator (%d)\n", r);
+  }
+
   printf("=== Running move_list_allocator variants ===\n");
-  failures += run_move_list_realloc_test();
-  failures += run_move_list_dealloc_test();
+  r = run_move_list_realloc_test();
+  failures += r;
+  if (r) {
+    printf("FAILED: move_list_realloc (%d)\n", r);
+  }
+  r = run_move_list_dealloc_test();
+  failures += r;
+  if (r) {
+    printf("FAILED: move_list_dealloc (%d)\n", r);
+  }
 
   if (failures == 0) {
     printf("ALL TESTS PASSED\n");

@@ -8,6 +8,8 @@
 #include "board.h"
 #include "movegen.h"
 #include "test_decls.h"
+#include "theft.h"
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -24,7 +26,7 @@ static int has_move(MoveList *move_list, int from_row, int from_col, int to_row,
 }
 
 /* Run the castling-related tests and return number of failures. */
-int run_legal_tests(void) {
+static int legal_tests_body(void) {
   int failures = 0;
   MoveList move_list;
   move_list_init(&move_list);
@@ -73,4 +75,26 @@ int run_legal_tests(void) {
   }
 
   return failures;
+}
+
+static enum theft_trial_res legal_property(struct theft *ctx, void *env) {
+  (void)ctx;
+  (void)env;
+  int failures = legal_tests_body();
+  return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
+}
+
+int run_legal_tests(void) {
+  struct theft_run_config cfg = {0};
+  cfg.name = "legal_property";
+  cfg.prop1 = legal_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = false;
+  cfg.trials = 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }
