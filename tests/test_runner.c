@@ -76,6 +76,7 @@ int main(void) {
       {"precise", run_precise_test},
       {"extra_precise", run_extra_precise_test},
       {"extended", run_extended_test},
+      {"order_moves", run_order_moves_test},
       {"mcts", run_mcts_test},
       {"ponder", run_ponder_test},
       {"integration_ponder", run_integration_ponder_test},

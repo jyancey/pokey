@@ -97,9 +97,10 @@ UNIT_TEST_SRCS := \
 	tests/extra_precise_test.c \
 	tests/extended_test.c \
 	tests/mcts_test.c \
+	tests/order_moves_test.c \
 	tests/ponder_test.c \
 	tests/integration_ponder_test.c
-
+ 
 UNIT_RUNNER := tests/test_runner.c
 
 # Vendored upstream Theft implementation sources

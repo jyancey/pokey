@@ -23,5 +23,6 @@ int run_attack_test(void);
 int run_uci_move_roundtrip_test(void);
 int run_fen_extra_test(void);
 int run_board_copy_to_globals_test(void);
+int run_order_moves_test(void);
 
 #endif /* TEST_DECLS_H */

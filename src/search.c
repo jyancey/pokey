@@ -217,7 +217,10 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   for (size_t i = 1; i < move_list_ptr->count; ++i) {
     Move key = move_list_ptr->moves[i];
     double key_score = combined[i];
-    size_t insert_index = i - 1;
+    /* Use a signed index to allow -1 termination; size_t is unsigned and
+     * would underflow causing an infinite loop when insert_index becomes -1.
+     */
+    int insert_index = (int)i - 1;
     while (insert_index >= 0) {
       double j_score = combined[insert_index];
       if (j_score >= key_score) {
