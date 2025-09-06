@@ -1,16 +1,16 @@
 ---
 mode: 'agent'
 description: 'Suggest relevant GitHub Copilot chatmode files from the awesome-copilot repository based on current repository context and chat history, avoiding duplicates with existing chatmodes in this repository.'
-tools: ['changes', 'codebase', 'editFiles', 'fetch', 'findTestFiles', 'githubRepo', 'new', 'openSimpleBrowser', 'problems', 'runCommands', 'runTasks', 'runTests', 'search', 'searchResults', 'terminalLastCommand', 'terminalSelection', 'testFailure', 'usages', 'vscodeAPI', 'github']
+tools: ['githubRepo','file_search','read_file','grep_search']
 ---
 
 # Suggest Awesome GitHub Copilot Chatmodes
 
 Analyze current repository context and suggest relevant chatmode files from the [GitHub awesome-copilot repository](https://github.com/github/awesome-copilot/tree/main/chatmodes) that are not already available in this repository.
 
-## Process
+## Process (max 5 suggestions)
 
-1. **Fetch Available Chatmodes**: Extract chatmode list and descriptions from [awesome-copilot chatmodes folder](https://github.com/github/awesome-copilot/tree/main/chatmodes)
+1. **Fetch Available Chatmodes**: Extract list (if network fails, output single-line failure + stop)
 2. **Scan Local Chatmodes**: Discover existing chatmode files in `.github/chatmodes/` folder
 3. **Extract Descriptions**: Read front matter from local chatmode files to get descriptions
 4. **Analyze Context**: Review chat history, repository files, and current project needs
@@ -54,15 +54,12 @@ Display analysis results in structured table comparing awesome-copilot chatmodes
 
 ## Requirements
 
-- Use `githubRepo` tool to get content from awesome-copilot repository chatmodes folder
-- Scan local file system for existing chatmodes in `.github/chatmodes/` directory
-- Read YAML front matter from local chatmode files to extract descriptions
-- Compare against existing chatmodes in this repository to avoid duplicates
-- Focus on gaps in current chatmode library coverage
-- Validate that suggested chatmodes align with repository's purpose and standards
-- Provide clear rationale for each suggestion
-- Include links to both awesome-copilot chatmodes and similar local chatmodes
-- Don't provide any additional information or context beyond the table and the analysis
+- Use `githubRepo` (on failure print `REMOTE_FETCH_FAILED` and exit)
+- Inventory local chatmodes (normalize names: lowercase, hyphenate underscores)
+- Treat names with Levenshtein distance ≤3 as duplicates; skip
+- Rank by relevance signals; cap output at 5
+- Rationale ≤12 words
+- Output only table + analysis; no extra prose
 
 ## Icons Reference
 

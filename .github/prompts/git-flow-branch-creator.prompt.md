@@ -4,15 +4,22 @@ tools: ['run_in_terminal', 'get_terminal_output']
 mode: 'agent'
 ---
 
+### Quick Start
+
+1. Fetch & update: `git fetch --prune`.
+2. Detect base: prefer `main` if exists, else `master` (for hotfix) or `develop` (features/releases).
+3. Analyze changes (new feature? prod fix? release prep?).
+4. Suggest branch type + name.
+5. Create: `git checkout -b <name> <base>`.
+6. Print next steps (stage, commit, push).
+
 ### Instructions
 
 ```xml
 <instructions>
 	<title>Git Flow Branch Creator</title>
 	<description>This prompt analyzes your current git changes using git status and git diff (or git diff --cached), then intelligently determines the appropriate branch type according to the Git Flow branching model and creates a semantic branch name.</description>
-	<note>
-		Just run this prompt and Copilot will analyze your changes and create the appropriate Git Flow branch for you.
-	</note>
+	<note>Assistant will NOT create a branch until you explicitly confirm (say: "confirm branch").</note>
 </instructions>
 ```
 
@@ -115,7 +122,7 @@ mode: 'agent'
 </naming-conventions>
 ```
 
-### Analysis Process
+### Analysis Process (Detailed)
 
 ```xml
 <analysis-process>
@@ -269,7 +276,7 @@ mode: 'agent'
 </execution-protocol>
 ```
 
-### Git Flow Reference
+### Git Flow Reference (Merge Notes)
 
 ```xml
 <gitflow-reference>
@@ -284,10 +291,10 @@ mode: 'agent'
 		<hotfix>Branch from master, merge to both develop and master</hotfix>
 	</supporting-branches>
 
-	<merge-strategy>
-		<flag>Always use --no-ff flag to preserve branch history</flag>
-		<tagging>Tag releases on master branch</tagging>
-		<cleanup>Delete branches after successful merge</cleanup>
-	</merge-strategy>
+		<merge-strategy>
+			<flag>Use --no-ff during merge (applies at merge time, not branch creation)</flag>
+			<tagging>Tag releases on main/master after merge</tagging>
+			<cleanup>Delete feature/hotfix/release branch post-merge</cleanup>
+		</merge-strategy>
 </gitflow-reference>
 ```

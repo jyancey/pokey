@@ -1,15 +1,15 @@
 ---
 mode: 'agent'
 description: 'Suggest relevant GitHub Copilot prompt files from the awesome-copilot repository based on current repository context and chat history, avoiding duplicates with existing prompts in this repository.'
-tools: ['changes', 'codebase', 'editFiles', 'fetch', 'findTestFiles', 'githubRepo', 'new', 'openSimpleBrowser', 'problems', 'runCommands', 'runTasks', 'runTests', 'search', 'searchResults', 'terminalLastCommand', 'terminalSelection', 'testFailure', 'usages', 'vscodeAPI', 'github']
+tools: ['githubRepo','file_search','read_file','grep_search']
 ---
 # Suggest Awesome GitHub Copilot Prompts
 
 Analyze current repository context and suggest relevant prompt files from the [GitHub awesome-copilot repository](https://github.com/github/awesome-copilot/tree/main/prompts) that are not already available in this repository.
 
-## Process
+## Process (max 5 suggestions)
 
-1. **Fetch Available Prompts**: Extract prompt list and descriptions from [awesome-copilot README](https://github.com/github/awesome-copilot/blob/main/README.md)
+1. **Fetch Available Prompts**: Extract prompt list (if network unavailable, output single-line failure + stop)
 2. **Scan Local Prompts**: Discover existing prompt files in `.github/prompts/` folder
 3. **Extract Descriptions**: Read front matter from local prompt files to get descriptions
 4. **Analyze Context**: Review chat history, repository files, and current project needs
@@ -53,15 +53,12 @@ Display analysis results in structured table comparing awesome-copilot prompts w
 
 ## Requirements
 
-- Use `githubRepo` tool to get content from awesome-copilot repository
-- Scan local file system for existing prompts in `.github/prompts/` directory
-- Read YAML front matter from local prompt files to extract descriptions
-- Compare against existing prompts in this repository to avoid duplicates
-- Focus on gaps in current prompt library coverage
-- Validate that suggested prompts align with repository's purpose and standards
-- Provide clear rationale for each suggestion
-- Include links to both awesome-copilot prompts and similar local prompts
-- Don't provide any additional information or context beyond the table and the analysis
+- Use `githubRepo` (on failure, print `REMOTE_FETCH_FAILED` and exit)
+- Build inventory of local prompts (normalize names: lowercase, replace underscores with hyphens)
+- Treat names with Levenshtein distance ≤3 as duplicates; skip
+- Rank candidates by repo relevance (language signals, workflow needs); cap at 5
+- Provide concise rationale (≤12 words) only
+- Output ONLY table + analysis section—no extra prose
 
 
 ## Icons Reference
