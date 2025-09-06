@@ -1,3 +1,4 @@
+# vim: set ts=4 sw=4 et:
 # @(#)Makefile - Build file for Pokey
 #
 # Builds the engine and a single combined unit_tests binary that links the real
@@ -79,25 +80,25 @@ ENGINE_OBJS := $(ENGINE_SRCS:.c=.o)
 
 # Unit test sources (explicit list to keep stable ordering)
 UNIT_TEST_SRCS := \
-	tests/legal_test.c \
-	tests/extended_test.c \
-	tests/precise_test.c \
-	tests/extra_precise_test.c \
+	tests/attack_test.c \
 	tests/board_test.c \
-	tests/make_unmake_test.c \
-	tests/castling_rights_test.c \
 	tests/fen_malformed_test.c \
 	tests/fen_extra_test.c \
-	tests/copy_into_engine_board_test.c \
 	tests/uci_move_roundtrip_test.c \
-	tests/attack_test.c \
-	tests/ponder_test.c \
-	tests/integration_ponder_test.c \
-	tests/search_helpers_test.c \
 	tests/uci_test.c \
-	tests/mcts_test.c \
+	tests/legal_test.c \
+	tests/castling_rights_test.c \
+	tests/copy_into_engine_board_test.c \
+	tests/search_helpers_test.c \
 	tests/move_list_allocator_test.c \
-	tests/move_list_allocator_variants_test.c
+	tests/move_list_allocator_variants_test.c \
+	tests/make_unmake_test.c \
+	tests/precise_test.c \
+	tests/extra_precise_test.c \
+	tests/extended_test.c \
+	tests/mcts_test.c \
+	tests/ponder_test.c \
+	tests/integration_ponder_test.c
 
 UNIT_RUNNER := tests/test_runner.c
 
@@ -177,5 +178,4 @@ lint:
 	(clang-tidy --header-filter='.*' $(ENGINE_SRCS) -- -Iinc || true) || \
 	(echo "clang-tidy not found; running clang -fsyntax-only" && \
 	$(CC) $(CFLAGS) -Iinc -fsyntax-only $(ENGINE_SRCS) || true)
-
 

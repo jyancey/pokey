@@ -13,10 +13,12 @@ static enum theft_trial_res uci_move_roundtrip_property(struct theft *t,
   (void)t;
   (void)env;
   int failures = 0;
+  /* Construct e2e3: from e2 (row 6, col 4) to e3 (row 5, col 4) on 0-based rows
+   */
   Move m = {.from_row = BOARD_SIZE - 2,
             .from_col = 4,
-            .to_row = BOARD_SIZE - 2,
-            .to_col = 3,
+            .to_row = BOARD_SIZE - 3,
+            .to_col = 4,
             .piece = WHITE_PAWN,
             .captured_piece = EMPTY,
             .promotion = 0,
@@ -35,10 +37,11 @@ static enum theft_trial_res uci_move_roundtrip_property(struct theft *t,
     printf("FAIL: searchmoves_allows rejected valid move e2e3\n");
     failures++;
   }
+  /* Construct a second move not present in the searchmoves list: a1a2 */
   Move m2 = {.from_row = BOARD_SIZE - 2,
              .from_col = 0,
-             .to_row = BOARD_SIZE - 2,
-             .to_col = 1,
+             .to_row = BOARD_SIZE - 3,
+             .to_col = 0,
              .piece = WHITE_PAWN,
              .captured_piece = EMPTY,
              .promotion = 0,
