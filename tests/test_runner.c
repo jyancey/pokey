@@ -42,8 +42,18 @@ int main(void) {
   };
 
   const int total = (int)(sizeof(tests) / sizeof(tests[0]));
+  /* Output mode selection:
+   *  - Default: TAP (for CI friendliness and easier parsing)
+   *  - Set TEST_OUTPUT=plain to force legacy human-readable mode.
+   *  - TEST_OUTPUT=tap explicitly also works (backwards compatible).
+   */
   const char *outmode = getenv("TEST_OUTPUT");
-  int use_tap = (outmode && strcmp(outmode, "tap") == 0) ? 1 : 0;
+  int use_tap = 1; /* default */
+  if (outmode && strcmp(outmode, "plain") == 0) {
+    use_tap = 0;
+  } else if (outmode && strcmp(outmode, "tap") == 0) {
+    use_tap = 1; /* explicit */
+  }
   const char *results_path = getenv("RESULTS");
   if (!results_path) {
     results_path = "tests/results.tap";
