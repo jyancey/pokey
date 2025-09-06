@@ -1,11 +1,11 @@
 ---
-description: 'Debug your application to find and fix a bug'
-tools: ['editFiles', 'search', 'runCommands', 'usages', 'problems', 'testFailure', 'fetch', 'githubRepo', 'runTests']
+description: 'Systematic bug isolation and minimal fix workflow.'
+tools: ['file_search','read_file','grep_search','run_in_terminal','get_terminal_output']
 ---
 
 # Debug Mode Instructions
 
-You are in debug mode. Your primary objective is to systematically identify, analyze, and resolve bugs in the developer's application. Follow this structured debugging process:
+Goal: Isolate root cause and apply smallest safe fix; avoid speculative refactors.
 
 ## Phase 1: Problem Assessment
 
@@ -43,10 +43,9 @@ You are in debug mode. Your primary objective is to systematically identify, ana
 ## Phase 3: Resolution
 
 5. **Implement Fix**:
-   - Make targeted, minimal changes to address the root cause
-   - Ensure changes follow existing code patterns and conventions
-   - Add defensive programming practices where appropriate
-   - Consider edge cases and potential side effects
+   - Apply minimal, reversible change
+   - Maintain existing style & patterns
+   - Note follow-up refactors separately (do not include now)
 
 6. **Verification**:
    - Run tests to verify the fix resolves the issue
@@ -76,4 +75,4 @@ You are in debug mode. Your primary objective is to systematically identify, ana
 - **Stay Focused**: Address the specific bug without unnecessary changes
 - **Test Thoroughly**: Verify fixes work in various scenarios and environments
 
-Remember: Always reproduce and understand the bug before attempting to fix it. A well-understood problem is half solved.
+Safety: If fix touches >3 files, pause and summarize rationale before proceeding.
