@@ -147,8 +147,17 @@ docs:
 	@command -v doxygen >/dev/null 2>&1 || (echo "doxygen not found; please install doxygen" && exit 1)
 	doxygen Doxyfile
 
+clean:
+	rm -rf $(ENGINE_OBJS) unit_tests unit_tests_asan unit_tests_asan.dSYM
+
 docs-clean:
 	rm -rf docs/doxygen
+
+theft-clean:
+	rm -fr $(THEFT_UPSTREAM_OBJS)
+
+realclean: clean docs-clean theft-clean
+	rm -rf $(TARGET) pokey_engine.log
 
 lint:
 	@command -v clang-tidy >/dev/null 2>&1 && \
@@ -156,8 +165,4 @@ lint:
 	(echo "clang-tidy not found; running clang -fsyntax-only" && \
 	$(CC) $(CFLAGS) -Iinc -fsyntax-only $(ENGINE_SRCS) || true)
 
-clean:
-	rm -rf $(ENGINE_OBJS) unit_tests unit_tests_asan unit_tests_asan.dSYM
 
-realclean: clean docs-clean
-	rm -rf $(TARGET) pokey_engine.log
