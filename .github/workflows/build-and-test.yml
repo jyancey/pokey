@@ -37,7 +37,7 @@ jobs:
       - name: Build
         run: make -j
 
-        - name: Build unit tests
+      - name: Build unit tests
         run: make unit_tests -j
 
       - name: Run unit tests
