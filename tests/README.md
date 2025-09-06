@@ -1,4 +1,4 @@
-# Tests (quick guide)
+# Tests Framework (quick guide)
 
 This repo uses a simple, consistent convention for unit test sources so they're easy to find and run.
 

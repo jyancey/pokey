@@ -135,7 +135,7 @@ static enum theft_trial_res mcts_property(struct theft *t, void *arg) {
   return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
 }
 
-int run_mcts_tests(void) {
+int run_mcts_test(void) {
   struct theft_run_config cfg = {0};
   cfg.name = "mcts_tests_property";
   cfg.prop1 = mcts_property;

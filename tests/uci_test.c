@@ -55,7 +55,7 @@ static enum theft_trial_res uci_property(struct theft *t, void *env) {
   return THEFT_TRIAL_PASS;
 }
 
-int run_uci_tests(void) {
+int run_uci_test(void) {
   struct theft_run_config cfg = {0};
   cfg.name = "uci_property";
   cfg.prop1 = uci_property;

@@ -52,7 +52,7 @@ static enum theft_trial_res uci_move_roundtrip_property(struct theft *t,
   return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
 }
 
-int run_uci_move_roundtrip_tests(void) {
+int run_uci_move_roundtrip_test(void) {
   struct theft_run_config cfg = {0};
   cfg.name = "uci_move_roundtrip_property";
   cfg.prop1 = uci_move_roundtrip_property;

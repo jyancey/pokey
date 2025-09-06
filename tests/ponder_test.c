@@ -30,7 +30,7 @@ static enum theft_trial_res ponder_property(struct theft *ctx, void *env) {
   return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
 }
 
-int run_ponder_tests(void) {
+int run_ponder_test(void) {
   struct theft_run_config cfg = {0};
   cfg.name = "ponder_property";
   cfg.prop1 = ponder_property;

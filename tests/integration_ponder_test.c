@@ -53,7 +53,7 @@ static enum theft_trial_res integration_ponder_property(struct theft *ctx,
   return THEFT_TRIAL_PASS;
 }
 
-int run_integration_ponder(void) {
+int run_integration_ponder_test(void) {
   struct theft_run_config cfg = {0};
   cfg.name = "integration_ponder_property";
   cfg.prop1 = integration_ponder_property;

@@ -78,35 +78,35 @@ int main(void) {
   }
 
   printf("=== Running ponder tests ===\n");
-  r = run_ponder_tests();
+  r = run_ponder_test();
   failures += r;
   if (r) {
     printf("FAILED: ponder tests (%d)\n", r);
   }
 
   printf("=== Running integration ponder tests ===\n");
-  r = run_integration_ponder();
+  r = run_integration_ponder_test();
   failures += r;
   if (r) {
     printf("FAILED: integration ponder (%d)\n", r);
   }
 
   printf("=== Running search_helpers tests ===\n");
-  r = run_search_helpers_tests();
+  r = run_search_helpers_test();
   failures += r;
   if (r) {
     printf("FAILED: search_helpers (%d)\n", r);
   }
 
   printf("=== Running uci tests ===\n");
-  r = run_uci_tests();
+  r = run_uci_test();
   failures += r;
   if (r) {
     printf("FAILED: uci tests (%d)\n", r);
   }
 
   printf("=== Running mcts tests ===\n");
-  r = run_mcts_tests();
+  r = run_mcts_test();
   failures += r;
   if (r) {
     printf("FAILED: mcts tests (%d)\n", r);

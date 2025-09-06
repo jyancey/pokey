@@ -89,15 +89,15 @@ UNIT_TEST_SRCS := \
 	tests/fen_malformed_test.c \
 	tests/fen_extra_test.c \
 	tests/copy_into_engine_board_test.c \
-	tests/uci_move_roundtrip.c \
+	tests/uci_move_roundtrip_test.c \
 	tests/attack_test.c \
-	tests/ponder_tests.c \
-	tests/integration_ponder.c \
-	tests/search_helpers_tests.c \
-	tests/uci_tests.c \
-	tests/mcts_tests.c \
+	tests/ponder_test.c \
+	tests/integration_ponder_test.c \
+	tests/search_helpers_test.c \
+	tests/uci_test.c \
+	tests/mcts_test.c \
 	tests/move_list_allocator_test.c \
-	tests/move_list_allocator_variants.c
+	tests/move_list_allocator_variants_test.c
 
 UNIT_RUNNER := tests/test_runner.c
 

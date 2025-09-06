@@ -106,7 +106,7 @@ static enum theft_trial_res search_helpers_property(struct theft *ctx,
   return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
 }
 
-int run_search_helpers_tests(void) {
+int run_search_helpers_test(void) {
   struct theft_run_config cfg = {0};
   cfg.name = "search_helpers_property";
   cfg.prop1 = search_helpers_property;
