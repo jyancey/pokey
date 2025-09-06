@@ -42,3 +42,13 @@ jobs:
 
       - name: Run unit tests
         run: ./unit_tests
+
+      - name: Upload test results & logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifacts
+          path: |
+            tests/results.tap
+            pokey_engine.log
+            **/*.dSYM/Contents/Resources/DWARF/*

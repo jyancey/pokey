@@ -122,10 +122,11 @@ $(TARGET): $(ENGINE_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
 
 # Convenience: build+run tests
-test: $(TARGET) unit_tests uci_smoke
-	sh tests/test_uci_extended.sh
-	sh tests/test_perft.sh
+test: $(TARGET) unit_tests
 	./unit_tests
+
+test_asan: unit_tests_asan
+	./unit_tests_asan
 
 # Build and run a single test binary. Usage:
 #   make run_one TEST=make_unmake
@@ -147,15 +148,28 @@ endif
 # Build a single test runner binary that uses the real UCI implementation
 # (do NOT include src/main.c here; tests/test_runner.c provides test `main`).
 unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER) $(THEFT_UPSTREAM_OBJS)
-	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src -o $@ src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c $(THEFT_UPSTREAM_OBJS) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc \
+	-Itests/vendor/theft_upstream/src -o $@ src/board.c src/board_eval.c \
+	src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c \
+	src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c \
+	src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c \
+	$(THEFT_UPSTREAM_OBJS) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # ASAN-enabled test build
 unit_tests_asan: CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 unit_tests_asan: clean $(THEFT_UPSTREAM_OBJS)
-	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c $(THEFT_UPSTREAM_OBJS) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc \
+	-Itests/vendor/theft_upstream/src -o unit_tests_asan src/board.c \
+	src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c \
+	src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c \
+	src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft_gen.c \
+	tests/vendor/theft_repro_hooks.c $(THEFT_UPSTREAM_OBJS) $(UNIT_TEST_SRCS) \
+	$(UNIT_RUNNER)
 
-uci_smoke: $(TARGET)
+test_uci: $(TARGET)
 	sh tests/test_uci.sh
+	sh tests/test_uci_extended.sh
+	sh tests/test_perft.sh
 
 docs:
 	@command -v doxygen >/dev/null 2>&1 || (echo "doxygen not found; please install doxygen" && exit 1)
