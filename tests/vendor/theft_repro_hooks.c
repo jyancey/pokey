@@ -12,25 +12,25 @@
 #define REPRO_BOARD_BUF 1024
 #define REPRO_MOVE_BUF 16
 
-static void move_to_coord(const Move *mv, char *buf, size_t n) {
+static void move_to_coord(const Move *movep, char *buf, size_t n) {
   if (n == 0) {
     return;
   }
   /* columns: 0 -> 'a', rows: 0 -> rank 8 so convert accordingly */
-  int from_file = mv->from_col;
-  int from_rank = BOARD_SIZE - mv->from_row;
-  int to_file = mv->to_col;
-  int to_rank = BOARD_SIZE - mv->to_row;
+  int from_file = movep->from_col;
+  int from_rank = BOARD_SIZE - movep->from_row;
+  int to_file = movep->to_col;
+  int to_rank = BOARD_SIZE - movep->to_row;
   if ((size_t)snprintf(buf, n, "%c%d%c%d",
                        'a' + from_file, from_rank, 'a' + to_file, to_rank) >= n) {
     /* truncated, ensure NUL termination */
     buf[n-1] = '\0';
   }
-  if (mv->promotion) {
+  if (movep->promotion) {
     size_t len = strlen(buf);
     if (len + 2 < n) {
       /* promotion piece as lowercase letter (q, r, b, n) */
-      buf[len] = (char) tolower('A' + (mv->promotion - 1));
+      buf[len] = (char) tolower('A' + (movep->promotion - 1));
       buf[len+1] = '\0';
     }
   }
@@ -94,8 +94,8 @@ pokey_theft_counterexample(const struct theft_hook_counterexample_info *info,
     /* If we couldn't produce board/move text, fall back to printing arg0
      * with the provided print callback for extra debugging information.
      */
-    if (!board_buf[0] && info->arity >= 1 && info->type_info &&
-        info->type_info[0] && info->type_info[0]->print) {
+  if (!board_buf[0] && info->arity >= 1 && info->type_info &&
+    info->type_info[0] && info->type_info[0]->print && info->args) {
       fprintf(outp, "ARG0:\n");
       info->type_info[0]->print(outp, info->args[0], info->type_info[0]->env);
       fprintf(outp, "\n");
