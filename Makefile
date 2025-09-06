@@ -126,6 +126,23 @@ test: $(TARGET) unit_tests uci_smoke
 	sh tests/test_perft.sh
 	./unit_tests
 
+# Build and run a single test binary. Usage:
+#   make run_one TEST=make_unmake
+# This compiles tests/run_one.c with RUNNER=run_<TEST>_test and links
+# the minimal set of engine/test helpers used by the full `unit_tests`
+# binary. The command mirrors the `unit_tests` link but only includes
+# the single test to speed up debug cycles.
+run_one:
+ifndef TEST
+	$(error TEST is not set. Example: make run_one TEST=make_unmake)
+endif
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src \
+		-DRUNNER=run_$(TEST)_test \
+		src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c \
+		src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c \
+		src/uci_time.c src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c \
+		tests/$(TEST)_test.c tests/run_one.c $(THEFT_UPSTREAM_OBJS) -o run_$(TEST)
+
 # Build a single test runner binary that uses the real UCI implementation
 # (do NOT include src/main.c here; tests/test_runner.c provides test `main`).
 unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER) $(THEFT_UPSTREAM_OBJS)

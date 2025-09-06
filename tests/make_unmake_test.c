@@ -4,7 +4,7 @@
 #include "board.h"
 #include "movegen.h"
 #include "test_decls.h"
-#include "theft.h"
+#include "vendor/theft.h"
 #include "vendor/theft_gen.h"
 #include <stdio.h>
 #include <string.h>
@@ -66,7 +66,7 @@ int run_make_unmake_test(void) {
 		cfg.type_info[0] = &ti_copy;
 		cfg.hooks.counterexample = theft_print_counterexample;
 		cfg.hooks.trial_post = theft_hook_trial_post_print_result;
-		cfg.fork.enable = 0;
+		cfg.fork.enable = false;
 		cfg.trials = 1;
 		enum theft_run_res r = theft_run(&cfg);
 		printf("DEBUG_DIRECT: make_unmake_property -> %s\n",
@@ -88,7 +88,7 @@ int run_make_unmake_test(void) {
 			cfg.type_info[0] = &ti_copy2;
 			cfg.hooks.counterexample = theft_print_counterexample;
 			cfg.hooks.trial_post = theft_hook_trial_post_print_result;
-			cfg.fork.enable = 0;
+			cfg.fork.enable = false;
 			cfg.trials = 1;
 			enum theft_run_res r = theft_run(&cfg);
 			if (r != THEFT_RUN_PASS) {
@@ -158,11 +158,12 @@ int run_make_unmake_test(void) {
 	cfg.type_info[0] = &ti_copy;
 	cfg.hooks.counterexample = theft_print_counterexample;
 	cfg.hooks.trial_post = theft_hook_trial_post_print_result;
-	cfg.fork.enable = 0; /* run in-process so hooks output is visible */
+	cfg.fork.enable = false; /* run in-process so hooks output is visible */
 	cfg.trials = 128;
 	enum theft_run_res res = theft_run(&cfg);
-	if (res != THEFT_RUN_PASS)
+	if (res != THEFT_RUN_PASS) {
 		failures++;
+}
 
 	return failures;
 }
