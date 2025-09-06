@@ -102,47 +102,15 @@ UNIT_TEST_SRCS := \
 
 UNIT_RUNNER := tests/test_runner.c
 
-# -----------------------------------------------------------------------------
-# Theft upstream auto-fetch
-# -----------------------------------------------------------------------------
-# CI clones this repository fresh, so the vendored Theft sources may not be
-# present. Instead of committing the upstream project, fetch it on demand the
-# first time a build that needs it runs. This keeps the repository lean while
-# still allowing fully automated builds.
-#
-# You can pin to a specific tag or commit for reproducibility by overriding
-# THEFT_CLONE_REF (env or make var). Example:
-#   make THEFT_CLONE_REF=v0.6.0 unit_tests
-# or in CI job `env: THEFT_CLONE_REF: <commit-sha>`
-# Default uses the upstream default branch (master) which is less reproducible.
-THEFT_DIR := $(wildcard tests/vendor/theft_upstream)
-THEFT_CLONE_REF ?= master
-
-theft-fetch: $(THEFT_DIR)
-
-# Create the directory by cloning if it doesn't already exist (or looks empty).
-$(THEFT_DIR):
-	@if [ ! -d "$(THEFT_DIR)/src" ]; then \
-		echo "[theft] fetching upstream ($(THEFT_CLONE_REF))..."; \
-		rm -rf "$(THEFT_DIR)"; \
-		git clone --depth 1 --branch "$(THEFT_CLONE_REF)" https://github.com/silentbicycle/theft.git "$(THEFT_DIR)" || { echo "Failed to fetch theft" >&2; exit 1; }; \
-	else \
-		echo "[theft] using existing vendored sources"; \
-	fi
-
-
 # Vendored upstream Theft implementation sources
 THEFT_UPSTREAM_SRCS := $(wildcard tests/vendor/theft_upstream/src/*.c)
 THEFT_UPSTREAM_OBJS := $(THEFT_UPSTREAM_SRCS:.c=.o)
-
-# Ensure object builds wait until directory exists
-$(THEFT_UPSTREAM_OBJS): | $(THEFT_DIR)
 
 # Compile upstream Theft sources with warnings suppressed to avoid -Werror failures
 tests/vendor/theft_upstream/src/%.o: tests/vendor/theft_upstream/src/%.c
 	$(CC) $(CFLAGS) -w -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src -c $< -o $@
 
-.PHONY: all clean real-clean theft-fetch test unit_tests unit_tests_asan lint uci_smoke docs docs-clean
+.PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke docs docs-clean
 
 all: $(TARGET)
 

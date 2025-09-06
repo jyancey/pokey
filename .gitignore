@@ -19,9 +19,6 @@ run_*
 *.log
 pokey_engine.log
 
-# Vendored upstream Theft clone (fetched on demand, not committed)
-tests/vendor/theft_upstream/
-
 # Generated documentation
 docs/doxygen/
 
@@ -37,8 +34,6 @@ docs/doxygen/
 *~
 *.tmp
 *.bak
-
-# Optional: uncomment to ignore clang-tidy cache
-# .clang-tidy-cache/
+.clang-tidy-cache/
 
 # End of file
