@@ -9,157 +9,103 @@
 #include "test_decls.h"
 #include "vendor/theft.h"
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 int main(void) {
+  /* Define the ordered list of test groups and their runner functions. */
+  typedef int (*test_fn)(void);
+  struct test_entry {
+    const char *name;
+    test_fn fn;
+  } tests[] = {
+      {"attack", run_attack_test},
+      {"board", run_board_test},
+      {"fen_malformed", run_fen_malformed_test},
+      {"fen_extra", run_fen_extra_test},
+      {"uci_move_roundtrip", run_uci_move_roundtrip_test},
+      {"uci", run_uci_test},
+      {"legal", run_legal_test},
+      {"castling_rights", run_castling_rights_test},
+      {"copy_into_engine_board", run_copy_into_engine_board_test},
+      {"search_helpers", run_search_helpers_test},
+      {"move_list_allocator", run_move_list_allocator_test},
+      {"move_list_realloc", run_move_list_realloc_test},
+      {"move_list_dealloc", run_move_list_dealloc_test},
+      {"make_unmake", run_make_unmake_test},
+      {"precise", run_precise_test},
+      {"extra_precise", run_extra_precise_test},
+      {"extended", run_extended_test},
+      {"mcts", run_mcts_test},
+      {"ponder", run_ponder_test},
+      {"integration_ponder", run_integration_ponder_test},
+  };
+
+  const int total = (int)(sizeof(tests) / sizeof(tests[0]));
+  const char *outmode = getenv("TEST_OUTPUT");
+  int use_tap = (outmode && strcmp(outmode, "tap") == 0) ? 1 : 0;
+  const char *results_path = getenv("RESULTS");
+  if (!results_path) {
+    results_path = "tests/results.tap";
+  }
+
+  FILE *results_fp = NULL;
+  if (use_tap) {
+    /* Open results file for CI artifact; also print TAP to stdout. */
+    results_fp = fopen(results_path, "w");
+    if (!results_fp) {
+      /* Fall back to stdout-only if file can't be created. */
+      results_fp = stdout;
+    }
+    /* TAP header and plan */
+    fprintf(stdout, "TAP version 13\n");
+    fprintf(stdout, "1..%d\n", total);
+    if (results_fp != stdout) {
+      fprintf(results_fp, "TAP version 13\n");
+      fprintf(results_fp, "1..%d\n", total);
+    }
+  }
+
   int failures = 0;
-  int r;
-
-  printf("=== Running attack tests ===\n");
-  r = run_attack_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: attack tests (%d)\n", r);
+  for (int i = 0; i < total; ++i) {
+    const char *name = tests[i].name;
+    if (!use_tap) {
+      printf("=== Running %s tests ===\n", name);
+    }
+    int r = tests[i].fn();
+    if (r != 0) {
+      failures += 1;
+    }
+    if (use_tap) {
+      if (r == 0) {
+        fprintf(stdout, "ok %d - %s\n", i + 1, name);
+        if (results_fp != stdout) { fprintf(results_fp, "ok %d - %s\n", i + 1, name);
+}
+      } else {
+        fprintf(stdout, "not ok %d - %s # failures=%d\n", i + 1, name, r);
+        if (results_fp != stdout) { fprintf(results_fp, "not ok %d - %s # failures=%d\n", i + 1, name, r);
+}
+      }
+    } else {
+      if (r) {
+        printf("FAILED: %s (%d)\n", name, r);
+      }
+    }
   }
 
-  printf("=== Running board tests ===\n");
-  r = run_board_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: board tests (%d)\n", r);
+  if (results_fp && results_fp != stdout) {
+    fclose(results_fp);
   }
 
-  printf("=== Running FEN malformed tests ===\n");
-  r = run_fen_malformed_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: FEN malformed (%d)\n", r);
+  if (!use_tap) {
+    if (failures == 0) {
+      printf("ALL TESTS PASSED\n");
+      return 0;
+    }
+    printf("FAILURES: %d\n", failures);
+    return 1;
   }
 
-  printf("=== Running FEN extra tests ===\n");
-  r = run_fen_extra_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: FEN extra (%d)\n", r);
-  }
-
-  printf("=== Running UCI-move roundtrip tests ===\n");
-  r = run_uci_move_roundtrip_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: uci-move roundtrip (%d)\n", r);
-  }
-
-  printf("=== Running UCI tests ===\n");
-  r = run_uci_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: uci tests (%d)\n", r);
-  }
-
-  printf("=== Running legal tests ===\n");
-  r = run_legal_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: legal tests (%d)\n", r);
-  }
-
-  printf("=== Running castling-rights tests ===\n");
-  r = run_castling_rights_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: castling-rights (%d)\n", r);
-  }
-
-  printf("=== Running copy_into_engine_board test ===\n");
-  r = run_copy_into_engine_board_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: copy_into_engine_board (%d)\n", r);
-  }
-
-  printf("=== Running search_helpers tests ===\n");
-  r = run_search_helpers_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: search_helpers (%d)\n", r);
-  }
-
-  printf("=== Running move_list_allocator test ===\n");
-  r = run_move_list_allocator_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: move_list_allocator (%d)\n", r);
-  }
-
-  printf("=== Running move_list_allocator variants ===\n");
-  r = run_move_list_realloc_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: move_list_realloc (%d)\n", r);
-  }
-  r = run_move_list_dealloc_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: move_list_dealloc (%d)\n", r);
-  }
-
-  printf("=== Running make/unmake tests ===\n");
-  r = run_make_unmake_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: make/unmake (%d)\n", r);
-  }
-
-  printf("=== Running precise tests ===\n");
-  r = run_precise_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: precise tests (%d)\n", r);
-  }
-
-  printf("=== Running extra precise tests ===\n");
-  r = run_extra_precise_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: extra precise tests (%d)\n", r);
-  }
-
-  printf("=== Running extended tests ===\n");
-  r = run_extended_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: extended tests (%d)\n", r);
-  }
-
-  printf("=== Running mcts tests ===\n");
-  r = run_mcts_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: mcts tests (%d)\n", r);
-  }
-
-  printf("=== Running ponder tests ===\n");
-  r = run_ponder_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: ponder tests (%d)\n", r);
-  }
-
-  printf("=== Running integration ponder tests ===\n");
-  r = run_integration_ponder_test();
-  failures += r;
-  if (r) {
-    printf("FAILED: integration ponder (%d)\n", r);
-  }
-
-  if (failures == 0) {
-    printf("ALL TESTS PASSED\n");
-    return 0;
-  }
-  printf("FAILURES: %d\n", failures);
-  /* `tests/last_repro.txt` will be written by the configured theft
-   * counterexample hook when a failing trial is discovered. If present,
-   * CI can collect that file as an artifact for reproducing failures.
-   */
-  return 1;
+  /* In TAP mode, exit non-zero if any test failed so CI can detect failures. */
+  return (failures == 0) ? 0 : 1;
 }
