@@ -8,9 +8,49 @@
  */
 #include "test_decls.h"
 #include "vendor/theft.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+/* Run a single test function, capturing stdout so verbose PASS lines are
+ * suppressed unless the test fails. */
+static int run_one_test_capture(int (*test_fn_ptr)(void)) {
+  int result = 0;
+  FILE *capture = tmpfile();
+  if (!capture) {
+    /* Fallback: no capture */
+    return test_fn_ptr();
+  }
+  fflush(stdout);
+  int saved_fd = dup(fileno(stdout));
+  if (saved_fd == -1) {
+    fclose(capture);
+    return test_fn_ptr();
+  }
+  if (dup2(fileno(capture), fileno(stdout)) == -1) {
+    dup2(saved_fd, fileno(stdout));
+    close(saved_fd);
+    fclose(capture);
+    return test_fn_ptr();
+  }
+  result = test_fn_ptr();
+  fflush(stdout);
+  /* Restore stdout */
+  dup2(saved_fd, fileno(stdout));
+  close(saved_fd);
+  if (result != 0) {
+    /* Dump captured output for diagnostics */
+    rewind(capture);
+    int c;
+    while ((c = fgetc(capture)) != EOF) {
+      fputc(c, stdout);
+    }
+  }
+  fclose(capture);
+  return result;
+}
 
 int main(void) {
   /* Define the ordered list of test groups and their runner functions. */
@@ -42,55 +82,36 @@ int main(void) {
   };
 
   const int total = (int)(sizeof(tests) / sizeof(tests[0]));
-  const char *outmode = getenv("TEST_OUTPUT");
-  int use_tap = (outmode && strcmp(outmode, "tap") == 0) ? 1 : 0;
-  const char *results_path = getenv("RESULTS");
-  if (!results_path) {
-    results_path = "tests/results.tap";
-  }
+  const char *results_path = "tests/results.tap"; /* Always TAP */
 
-  FILE *results_fp = NULL;
-  if (use_tap) {
-    /* Open results file for CI artifact; also print TAP to stdout. */
-    results_fp = fopen(results_path, "w");
-    if (!results_fp) {
-      /* Fall back to stdout-only if file can't be created. */
-      results_fp = stdout;
-    }
-    /* TAP header and plan */
-    fprintf(stdout, "TAP version 13\n");
-    fprintf(stdout, "1..%d\n", total);
-    if (results_fp != stdout) {
-      fprintf(results_fp, "TAP version 13\n");
-      fprintf(results_fp, "1..%d\n", total);
-    }
+  FILE *results_fp = fopen(results_path, "w");
+  if (!results_fp) {
+    results_fp = stdout; /* Fall back */
+  }
+  fprintf(stdout, "TAP version 13\n");
+  fprintf(stdout, "1..%d\n", total);
+  if (results_fp != stdout) {
+    fprintf(results_fp, "TAP version 13\n");
+    fprintf(results_fp, "1..%d\n", total);
   }
 
   int failures = 0;
   for (int i = 0; i < total; ++i) {
     const char *name = tests[i].name;
-    if (!use_tap) {
-      printf("=== Running %s tests ===\n", name);
-    }
-    int r = tests[i].fn();
-    if (r != 0) {
+    int test_res = run_one_test_capture(tests[i].fn);
+    if (test_res != 0) {
       failures += 1;
     }
-    if (use_tap) {
-      if (r == 0) {
-        fprintf(stdout, "ok %d - %s\n", i + 1, name);
-        if (results_fp != stdout) {
-          fprintf(results_fp, "ok %d - %s\n", i + 1, name);
-        }
-      } else {
-        fprintf(stdout, "not ok %d - %s # failures=%d\n", i + 1, name, r);
-        if (results_fp != stdout) {
-          fprintf(results_fp, "not ok %d - %s # failures=%d\n", i + 1, name, r);
-        }
+    if (test_res == 0) {
+      fprintf(stdout, "ok %d - %s\n", i + 1, name);
+      if (results_fp != stdout) {
+        fprintf(results_fp, "ok %d - %s\n", i + 1, name);
       }
     } else {
-      if (r) {
-        printf("FAILED: %s (%d)\n", name, r);
+      fprintf(stdout, "not ok %d - %s # failures=%d\n", i + 1, name, test_res);
+      if (results_fp != stdout) {
+        fprintf(results_fp, "not ok %d - %s # failures=%d\n", i + 1, name,
+                test_res);
       }
     }
   }
@@ -99,15 +120,5 @@ int main(void) {
     fclose(results_fp);
   }
 
-  if (!use_tap) {
-    if (failures == 0) {
-      printf("ALL TESTS PASSED\n");
-      return 0;
-    }
-    printf("FAILURES: %d\n", failures);
-    return 1;
-  }
-
-  /* In TAP mode, exit non-zero if any test failed so CI can detect failures. */
   return (failures == 0) ? 0 : 1;
 }
