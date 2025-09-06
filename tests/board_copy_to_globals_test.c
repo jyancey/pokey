@@ -7,34 +7,48 @@
  * Copyright (C) 2025 John Yancey
  */
 #include "board.h"
+#include "theft.h"
 #include <stdio.h>
 
-int run_board_copy_to_globals_test(void) {
+static enum theft_trial_res board_copy_to_globals_property(struct theft *t,
+                                                           void *env) {
+  (void)t;
+  (void)env;
   Board test_board;
   board_init(&test_board);
-  /* Make a small change */
   test_board.squares[4][4] = WHITE_QUEEN;
   test_board.current_player = BLACK;
   test_board.castling_rights = 0;
   test_board.en_passant_sq = EP_NONE;
 
-  /* Copy the test Board into the canonical `engine_board` to validate
-   * board_copy behavior. The function name preserves historical test
-   * linkage but the implementation uses `board_copy(&engine_board,
-   * &test_board)`. */
   board_copy(&engine_board, &test_board);
 
   if (engine_board.squares[4][4] != WHITE_QUEEN) {
-    return 1;
+    return THEFT_TRIAL_FAIL;
   }
   if (engine_board.current_player != BLACK) {
-    return 2;
+    return THEFT_TRIAL_FAIL;
   }
   if (engine_board.castling_rights != 0) {
-    return 3;
+    return THEFT_TRIAL_FAIL;
   }
   if (engine_board.en_passant_sq != EP_NONE) {
-    return 4;
+    return THEFT_TRIAL_FAIL;
   }
-  return 0;
+  return THEFT_TRIAL_PASS;
+}
+
+int run_board_copy_to_globals_test(void) {
+  struct theft_run_config cfg = {0};
+  cfg.name = "board_copy_to_globals_property";
+  cfg.prop1 = board_copy_to_globals_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = 0;
+  cfg.trials = 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }

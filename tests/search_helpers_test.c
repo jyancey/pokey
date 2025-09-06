@@ -2,6 +2,7 @@
 #include "../inc/board.h"
 #include "../inc/search_helpers.h"
 #include "test_decls.h"
+#include "theft.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -28,7 +29,10 @@ static Move make_move_from_uci(const char *uci) {
   return mov;
 }
 
-int run_search_helpers_tests(void) {
+static enum theft_trial_res search_helpers_property(struct theft *ctx,
+                                                    void *env) {
+  (void)ctx;
+  (void)env;
   int failures = 0;
 
   /* searchmoves_allows tests */
@@ -63,15 +67,7 @@ int run_search_helpers_tests(void) {
     failures++;
   }
 
-  if (failures == 0) {
-    printf("PASS: search_helpers tests\n");
-  }
   /* Edge-case tests: collect_and_filter_root_moves and fallback_select_move */
-
-  /* 1) Filtering by searchmoves: use a simple position where white has e2e4
-   * available Starting position is fine: check that filtering by "e2e4" reduces
-   * the move list
-   */
   Board brd;
   board_init(&brd);
   MoveList move_list_local;
@@ -89,25 +85,17 @@ int run_search_helpers_tests(void) {
   }
   move_list_free(&move_list_local);
 
-  /* 2) Construct Fool's Mate programmatically and verify fallback_select_move
-   * returns an invalid move (no legal moves) for the mated side. Sequence:
-   * 1. f2f3 e7e5 2. g2g4 d8h4# (Black delivers mate)
-   */
   Board mate_board;
   board_init(&mate_board);
   const char *moves_seq[] = {"f2f3", "e7e5", "g2g4", "d8h4"};
   for (size_t i = 0; i < sizeof(moves_seq) / sizeof(moves_seq[0]); ++i) {
     Move move_local = make_move_from_uci(moves_seq[i]);
-    /* fill piece and captured_piece from the board state */
     move_local.piece =
         mate_board.squares[move_local.from_row][move_local.from_col];
     move_local.captured_piece =
         mate_board.squares[move_local.to_row][move_local.to_col];
     board_make_move(&mate_board, &move_local);
   }
-  /* After the last move Black delivered mate; it's White to move and should
-   * have no legal moves. fallback_select_move should return an invalid Move
-   * (we use from_row == -1 as the invalid sentinel in tests above). */
   Move fallback_after_mate = fallback_select_move(&mate_board);
   if (fallback_after_mate.from_row != -1) {
     printf("FAIL: fallback_select_move should return invalid move on "
@@ -115,5 +103,20 @@ int run_search_helpers_tests(void) {
     failures++;
   }
 
-  return failures;
+  return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
+}
+
+int run_search_helpers_test(void) {
+  struct theft_run_config cfg = {0};
+  cfg.name = "search_helpers_property";
+  cfg.prop1 = search_helpers_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = 0;
+  cfg.trials = 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }

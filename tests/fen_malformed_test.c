@@ -1,36 +1,31 @@
-/* fen_malformed_tests.c - Tests for malformed/partial FEN handling
+/* fen_malformed_test.c - Tests for malformed/partial FEN handling (normalized)
  *
- * These tests exercise the FEN parsing helpers to ensure that malformed or
- * partial FEN strings are rejected (non-zero return) and that permissible
- * minimal FEN forms are accepted.
+ * Adapted from fen_malformed_test.c; exposes run_fen_malformed_test().
  */
 
 #include "board.h"
 #include "test_decls.h"
+#include "vendor/theft.h"
 #include <stdio.h>
 #include <string.h>
 
-int run_fen_malformed_tests(void) {
+static enum theft_trial_res fen_malformed_property(struct theft *t, void *env) {
+  (void)t;
+  (void)env;
   int failures = 0;
   Board b;
-
-  /* 1) Missing fields entirely (empty string) */
   if (board_from_fen(&b, "") == 0) {
     printf("FAIL: empty FEN should be rejected\n");
     failures++;
   } else {
     printf("PASS: empty FEN rejected\n");
   }
-
-  /* 2) Truncated piece placement (only 3 ranks) */
   if (board_from_fen(&b, "8/8/8 w - - 0 1") == 0) {
     printf("FAIL: truncated piece placement should be rejected\n");
     failures++;
   } else {
     printf("PASS: truncated piece placement rejected\n");
   }
-
-  /* 3) Invalid characters in piece placement */
   if (board_from_fen(
           &b, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPX/RNBQKBNR w KQkq - 0 1") ==
       0) {
@@ -39,8 +34,6 @@ int run_fen_malformed_tests(void) {
   } else {
     printf("PASS: invalid piece char rejected\n");
   }
-
-  /* 4) Invalid castling characters */
   if (board_from_fen(
           &b, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w AXkq - 0 1") ==
       0) {
@@ -49,8 +42,6 @@ int run_fen_malformed_tests(void) {
   } else {
     printf("PASS: invalid castling field rejected\n");
   }
-
-  /* 5) Invalid en-passant square */
   if (board_from_fen(
           &b, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq i9 0 1") ==
       0) {
@@ -59,30 +50,38 @@ int run_fen_malformed_tests(void) {
   } else {
     printf("PASS: invalid en-passant rejected\n");
   }
-
-  /* 6) Missing move counters (should be acceptable if others present) */
   if (board_from_fen(&b, "8/8/8/8/8/8/8/8 w - -") != 0) {
     printf("FAIL: minimal FEN without counters should be accepted\n");
     failures++;
   } else {
     printf("PASS: minimal FEN without counters accepted\n");
   }
-
-  /* 7) Extra spaces between fields (should be tolerant) */
   if (board_from_fen(&b, "8/8/8/8/8/8/8/8  w  -  -  0  1") != 0) {
     printf("FAIL: FEN with extra spaces should be accepted\n");
     failures++;
   } else {
     printf("PASS: FEN with extra spaces accepted\n");
   }
-
-  /* 8) Rank sums exceeding 8 in one rank (e.g., '9') */
   if (board_from_fen(&b, "9/8/8/8/8/8/8/8 w - - 0 1") == 0) {
     printf("FAIL: rank sum >8 should be rejected\n");
     failures++;
   } else {
     printf("PASS: rank sum >8 rejected\n");
   }
+  return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
+}
 
-  return failures;
+int run_fen_malformed_test(void) {
+  struct theft_run_config cfg = {0};
+  cfg.name = "fen_malformed_property";
+  cfg.prop1 = fen_malformed_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = false;
+  cfg.trials = 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }

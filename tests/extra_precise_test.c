@@ -1,7 +1,9 @@
-/* Extra precise tests for move generation and board state handling */
+/* Extra precise tests for move generation and board state handling (normalized)
+ */
 #include "board.h"
 #include "movegen.h"
 #include "test_decls.h"
+#include "theft.h"
 #include <stdio.h>
 
 /* Helpers used by tests */
@@ -50,7 +52,10 @@ static int king_moves_into_attacked_square_for_fen(const char *fen) {
   return 0;
 }
 
-int run_extra_precise_tests(void) {
+static enum theft_trial_res extra_precise_property(struct theft *ctx,
+                                                   void *env) {
+  (void)ctx;
+  (void)env;
   int failures = 0;
   MoveList move_list;
   move_list_init(&move_list);
@@ -245,5 +250,20 @@ int run_extra_precise_tests(void) {
 
   move_list_free(&move_list);
 
-  return failures;
+  return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
+}
+
+int run_extra_precise_test(void) {
+  struct theft_run_config cfg = {0};
+  cfg.name = "extra_precise_property";
+  cfg.prop1 = extra_precise_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = false;
+  cfg.trials = 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }

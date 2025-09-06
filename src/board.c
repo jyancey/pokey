@@ -127,6 +127,10 @@ int board_from_fen(Board *brd, const char *fen) {
   brd->fullmove_number = 1;
 
   const char *ptr = fen;
+  /* Skip any leading whitespace so FENs with surrounding spaces are accepted */
+  while (*ptr && isspace((unsigned char)*ptr)) {
+    ptr++;
+  }
 
   /* Parse piece placement using extracted helper to reduce complexity */
   if (board_fen_parse_piece_placement(&ptr, brd) != 0) {
@@ -482,7 +486,10 @@ int is_square_attacked_board(const Board *brd, int row, int col,
  */
 static int pawn_attacks_at(const Board *brd, int row, int col,
                            int attacker_color) {
-  int dir = (attacker_color == WHITE) ? -1 : 1;
+  /* For attack testing we compute where a pawn would be located to attack
+   * the target square. White pawns attack from the rank below (higher row
+   * index), black pawns attack from the rank above (lower row index). */
+  int dir = (attacker_color == WHITE) ? 1 : -1;
   int pawn_row = row + dir;
   if (pawn_row >= 0 && pawn_row < BOARD_SIZE && col - 1 >= 0) {
     int piece_at = brd->squares[pawn_row][col - 1];

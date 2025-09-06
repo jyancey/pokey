@@ -1,4 +1,4 @@
-/* @(#)mcts_tests.c - Unit tests for lightweight MCTS ordering prior
+/* @(#)mcts_test.c - Unit tests for lightweight MCTS ordering prior
  *
  * Verifies basic behaviors:
  *  - Disabled mode yields zero scores
@@ -12,6 +12,7 @@
 #include "mcts.h"
 #include "movegen.h"
 #include "test_decls.h"
+#include "theft.h"
 
 static int approx_gt(float lhs, float rhs, float eps) {
   return (lhs - rhs) > eps;
@@ -34,30 +35,30 @@ static int find_move_index(const MoveList *mlist, int from_r, int from_c,
  * d3. */
 static const char *FEN_CAPTURE_QUEEN = "8/8/8/8/8/3q4/4P3/4K3 w - - 0 1";
 
-int run_mcts_tests(void) {
+static enum theft_trial_res mcts_property(struct theft *t, void *arg) {
+  (void)t;
+  (void)arg;
   int failures = 0;
 
   /* Build board from FEN */
   Board brd;
   if (board_from_fen(&brd, FEN_CAPTURE_QUEEN) != 0) {
     printf("FAIL: mcts_tests could not parse FEN\n");
-    return 1;
+    return THEFT_TRIAL_FAIL;
   }
 
   MoveList mlist;
   move_list_init(&mlist);
   if (!moves(&brd, &mlist)) {
     printf("FAIL: mcts_tests move generation failed\n");
-    return 1;
+    return THEFT_TRIAL_FAIL;
   }
-
-  /* Allocate score buffer from MCTS arena (transient) */
 
   float *scores = (float *)mcts_arena_alloc(sizeof(float) * mlist.count);
   if (!scores) {
     printf("FAIL: mcts_tests alloc\n");
     move_list_free(&mlist);
-    return 1;
+    return THEFT_TRIAL_FAIL;
   }
 
   /* Case 1: disabled => all zeros */
@@ -103,17 +104,13 @@ int run_mcts_tests(void) {
     printf("PASS: mcts enabled non-uniform scores\n");
   }
 
-/* Identify capture e2xd3 vs quiet e2e3 (if present) */
 #define RANK2_ROW 6
 #define FILE_E_COL 4
 #define RANK3_ROW 5
 #define FILE_D_COL 3
-  int e2_row = RANK2_ROW;
-  int e2_col = FILE_E_COL;
-  int d3_row = RANK3_ROW;
-  int d3_col = FILE_D_COL;
-  int e3_row = RANK3_ROW;
-  int e3_col = FILE_E_COL;
+  int e2_row = RANK2_ROW, e2_col = FILE_E_COL;
+  int d3_row = RANK3_ROW, d3_col = FILE_D_COL;
+  int e3_row = RANK3_ROW, e3_col = FILE_E_COL;
   int idx_cap = find_move_index(&mlist, e2_row, e2_col, d3_row, d3_col);
   int idx_quiet = find_move_index(&mlist, e2_row, e2_col, e3_row, e3_col);
   if (idx_cap >= 0 && idx_quiet >= 0) {
@@ -132,9 +129,23 @@ int run_mcts_tests(void) {
            "preference check\n");
   }
 
-  /* Reset arena to free any fallbacks and reclaim buffer */
   mcts_arena_reset();
   move_list_free(&mlist);
 
-  return failures;
+  return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
+}
+
+int run_mcts_test(void) {
+  struct theft_run_config cfg = {0};
+  cfg.name = "mcts_tests_property";
+  cfg.prop1 = mcts_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = 0;
+  cfg.trials = 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }

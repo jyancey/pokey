@@ -1,10 +1,9 @@
-/* @(#)extended_tests.c - Extended tests for special chess rules and scenarios
- *
- * Copyright (C) 2025 John Yancey
+/* @(#)extended_test.c - Extended tests for special chess rules and scenarios
  */
 #include "board.h"
 #include "movegen.h"
 #include "test_decls.h"
+#include "theft.h"
 #include <stdio.h>
 
 /* Helper to check whether a move exists */
@@ -20,17 +19,12 @@ static int has_move(MoveList *move_list, int from_row, int from_col, int to_row,
   return 0;
 }
 
-int run_extended_tests(void) {
+static enum theft_trial_res extended_property(struct theft *t, void *env) {
+  (void)t;
+  (void)env;
   int failures = 0;
   MoveList move_list;
   move_list_init(&move_list);
-
-  /* En-passant that gives check: Black pawn on b4, white pawn on c4 just
-   * moved from c2-c4, en-passant is b3? Wait: build a FEN where en-passant
-   * capture delivers check */
-  /* Use known test: after 1. e2-e4 d7-d5 2. e4xd5 en-passant possible; but to
-   * give check we need specific layout. For simplicity verify that en-passant
-   * move is generated and legal when appropriate. */
   load_fen("8/8/8/3k4/2pP4/8/8/3K4 w - c6 0 1");
   {
     Board tmp_board;
@@ -47,9 +41,6 @@ int run_extended_tests(void) {
     printf("FAIL: extended en-passant generation smoke test\n");
     failures++;
   }
-
-  /* Pinned piece: rook pinned to king should not be able to move away exposing
-   * check */
   load_fen("2k1r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
   {
     Board tmp_board;
@@ -66,9 +57,6 @@ int run_extended_tests(void) {
     printf("FAIL: pinned-piece generation\n");
     failures++;
   }
-
-  /* Promotion capture: simple smoke test that promotions are generated when
-   * pawn reaches last rank */
   load_fen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
   {
     Board tmp_board;
@@ -84,9 +72,6 @@ int run_extended_tests(void) {
     printf("FAIL: promotion move generated (basic)\n");
     failures++;
   }
-
-  /* Discovered check: moving a piece reveals attack on king — ensure moves that
-   * leave king in check are filtered */
   load_fen("8/5k2/8/8/8/2q5/3P4/3K4 w - - 0 1");
   {
     Board tmp_board;
@@ -102,7 +87,21 @@ int run_extended_tests(void) {
     printf("FAIL: discovered-check smoke test\n");
     failures++;
   }
-
   move_list_free(&move_list);
-  return failures;
+  return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
+}
+
+int run_extended_test(void) {
+  struct theft_run_config cfg = {0};
+  cfg.name = "extended_property";
+  cfg.prop1 = extended_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = 0;
+  cfg.trials = 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }

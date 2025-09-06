@@ -1,3 +1,4 @@
+# vim: set ts=4 sw=4 et:
 # @(#)Makefile - Build file for Pokey
 #
 # Builds the engine and a single combined unit_tests binary that links the real
@@ -41,18 +42,14 @@ WARN_FLAGS := \
 
 # Default CFLAGS use the grouped warning flags.
 CFLAGS := $(WARN_FLAGS) \
-	-std=c23 \
-	-O2 -fno-common \
+	-std=c23 -O2 -fno-common \
 	-fstack-protector-strong
 
 # Debug/sanitizer flags for local development; use via a dedicated target
 # or by running `make unit_tests_asan` which already exists. Kept here for
 # convenience.
 DEBUG_CFLAGS := $(WARN_FLAGS) \
-	-std=c23 \
-	-g \
-	-O0\
-	-DDEBUG \
+	-std=c23 -g -O0 -DDEBUG \
 	-fsanitize=address,undefined \
 	-fno-omit-frame-pointer
 
@@ -83,27 +80,35 @@ ENGINE_OBJS := $(ENGINE_SRCS:.c=.o)
 
 # Unit test sources (explicit list to keep stable ordering)
 UNIT_TEST_SRCS := \
-	tests/legal_tests.c \
-	tests/extended_tests.c \
-	tests/precise_tests.c \
-	tests/extra_precise_tests.c \
-	tests/board_tests.c \
-	tests/make_unmake_tests.c \
-	tests/castling_rights_tests.c \
-	tests/fen_malformed_tests.c \
-	tests/fen_extra_tests.c \
+	tests/attack_test.c \
+	tests/board_test.c \
+	tests/fen_malformed_test.c \
+	tests/fen_extra_test.c \
+	tests/uci_move_roundtrip_test.c \
+	tests/uci_test.c \
+	tests/legal_test.c \
+	tests/castling_rights_test.c \
 	tests/copy_into_engine_board_test.c \
-	tests/uci_move_roundtrip.c \
-	tests/attack_tests.c \
-	tests/ponder_tests.c \
-	tests/integration_ponder.c \
-	tests/search_helpers_tests.c \
-	tests/uci_tests.c \
-	tests/mcts_tests.c \
+	tests/search_helpers_test.c \
 	tests/move_list_allocator_test.c \
-	tests/move_list_allocator_variants.c
+	tests/move_list_allocator_variants_test.c \
+	tests/make_unmake_test.c \
+	tests/precise_test.c \
+	tests/extra_precise_test.c \
+	tests/extended_test.c \
+	tests/mcts_test.c \
+	tests/ponder_test.c \
+	tests/integration_ponder_test.c
 
 UNIT_RUNNER := tests/test_runner.c
+
+# Vendored upstream Theft implementation sources
+THEFT_UPSTREAM_SRCS := $(wildcard tests/vendor/theft_upstream/src/*.c)
+THEFT_UPSTREAM_OBJS := $(THEFT_UPSTREAM_SRCS:.c=.o)
+
+# Compile upstream Theft sources with warnings suppressed to avoid -Werror failures
+tests/vendor/theft_upstream/src/%.o: tests/vendor/theft_upstream/src/%.c
+	$(CC) $(CFLAGS) -w -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src -c $< -o $@
 
 .PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke docs docs-clean
 
@@ -122,15 +127,32 @@ test: $(TARGET) unit_tests uci_smoke
 	sh tests/test_perft.sh
 	./unit_tests
 
+# Build and run a single test binary. Usage:
+#   make run_one TEST=make_unmake
+# This compiles tests/run_one.c with RUNNER=run_<TEST>_test and links
+# the minimal set of engine/test helpers used by the full `unit_tests`
+# binary. The command mirrors the `unit_tests` link but only includes
+# the single test to speed up debug cycles.
+run_one:
+ifndef TEST
+	$(error TEST is not set. Example: make run_one TEST=make_unmake)
+endif
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src \
+		-DRUNNER=run_$(TEST)_test \
+		src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c \
+		src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c \
+		src/uci_time.c src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c \
+		tests/$(TEST)_test.c tests/run_one.c $(THEFT_UPSTREAM_OBJS) -o run_$(TEST)
+
 # Build a single test runner binary that uses the real UCI implementation
 # (do NOT include src/main.c here; tests/test_runner.c provides test `main`).
-unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
-	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o $@ src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER) $(THEFT_UPSTREAM_OBJS)
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src -o $@ src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c $(THEFT_UPSTREAM_OBJS) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # ASAN-enabled test build
 unit_tests_asan: CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
-unit_tests_asan: clean
-	$(CC) $(CFLAGS) -Iinc -Itests/vendor -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
+unit_tests_asan: clean $(THEFT_UPSTREAM_OBJS)
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src -o unit_tests_asan src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c $(THEFT_UPSTREAM_OBJS) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 uci_smoke: $(TARGET)
 	sh tests/test_uci.sh
@@ -139,8 +161,17 @@ docs:
 	@command -v doxygen >/dev/null 2>&1 || (echo "doxygen not found; please install doxygen" && exit 1)
 	doxygen Doxyfile
 
+clean:
+	rm -rf $(ENGINE_OBJS) unit_tests unit_tests_asan unit_tests_asan.dSYM
+
 docs-clean:
 	rm -rf docs/doxygen
+
+theft-clean:
+	rm -fr $(THEFT_UPSTREAM_OBJS)
+
+realclean: clean docs-clean theft-clean
+	rm -rf $(TARGET) pokey_engine.log
 
 lint:
 	@command -v clang-tidy >/dev/null 2>&1 && \
@@ -148,8 +179,3 @@ lint:
 	(echo "clang-tidy not found; running clang -fsyntax-only" && \
 	$(CC) $(CFLAGS) -Iinc -fsyntax-only $(ENGINE_SRCS) || true)
 
-clean:
-	rm -rf $(ENGINE_OBJS) unit_tests unit_tests_asan unit_tests_asan.dSYM
-
-realclean: clean docs-clean
-	rm -rf $(TARGET) pokey_engine.log

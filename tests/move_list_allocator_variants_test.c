@@ -12,6 +12,7 @@
 #include "board.h"
 #include "movegen.h"
 #include "test_decls.h"
+#include "theft.h"
 
 /* Use the public API `moves()` to trigger internal growth via push_move(). */
 
@@ -34,13 +35,16 @@ static void *realloc_realloc(void *ptr, size_t size) {
   return realloc(ptr, size);
 }
 
-int run_move_list_realloc_test(void) {
+static enum theft_trial_res move_list_realloc_property(struct theft *t,
+                                                       void *arg) {
+  (void)t;
+  (void)arg;
   int failures = 0;
 
   Board brd;
   if (board_from_fen(&brd, "8/8/8/8/8/8/8/4K2k w - - 0 1") != 0) {
     printf("FAIL: realloc test could not setup board\n");
-    return 1;
+    return THEFT_TRIAL_FAIL;
   }
 
   MoveListAllocator alloc = {
@@ -48,12 +52,11 @@ int run_move_list_realloc_test(void) {
   MoveList mlist;
   move_list_init_with_allocator(&mlist, &alloc);
 
-  /* Pre-allocate initial buffer and fill sentinels */
   mlist.capacity = VAR_TEST_INITIAL_CAP;
   mlist.moves = alloc.alloc(sizeof(Move) * mlist.capacity);
   if (!mlist.moves) {
     printf("FAIL: realloc test initial alloc failed\n");
-    return 1;
+    return THEFT_TRIAL_FAIL;
   }
   for (size_t idx = 0; idx < mlist.capacity; ++idx) {
     Move sentinel = {0};
@@ -65,14 +68,11 @@ int run_move_list_realloc_test(void) {
   }
   mlist.count = mlist.capacity;
 
-  /* Trigger growth */
   realloc_calls = 0;
-  /* Trigger growth via the public API: generate moves for the board which
-     will attempt at least one push and therefore call ensure_capacity(). */
   if (!moves(&brd, &mlist)) {
     printf("FAIL: realloc test grow failed (moves() returned failure)\n");
     move_list_free(&mlist);
-    return 1;
+    return THEFT_TRIAL_FAIL;
   }
   if (realloc_calls == 0) {
     printf("FAIL: realloc hook was not called during grow\n");
@@ -86,16 +86,28 @@ int run_move_list_realloc_test(void) {
   } else {
     printf("PASS: realloc capacity doubled to %zu\n", mlist.capacity);
   }
-  /* We cannot rely on sentinel contents after exercising growth via the
-     public API because subsequent writes may overwrite entries; instead
-     assert observable public behaviors: hook invoked and capacity doubled. */
   if (failures == 0) {
     printf("PASS: realloc sentinel check skipped; realloc hook and capacity "
            "verified\n");
   }
 
   move_list_free(&mlist);
-  return failures;
+  return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
+}
+
+int run_move_list_realloc_test(void) {
+  struct theft_run_config cfg = {0};
+  cfg.name = "move_list_realloc_property";
+  cfg.prop1 = move_list_realloc_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = 0;
+  cfg.trials = 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }
 
 /* --------- Dealloc-path test ---------- */
@@ -115,13 +127,16 @@ static void dealloc_dealloc(void *ptr) {
   }
 }
 
-int run_move_list_dealloc_test(void) {
+static enum theft_trial_res move_list_dealloc_property(struct theft *t,
+                                                       void *arg) {
+  (void)t;
+  (void)arg;
   int failures = 0;
 
   Board brd;
   if (board_from_fen(&brd, "8/8/8/8/8/8/8/4K2k w - - 0 1") != 0) {
     printf("FAIL: dealloc test could not setup board\n");
-    return 1;
+    return THEFT_TRIAL_FAIL;
   }
 
   MoveListAllocator alloc = {
@@ -133,7 +148,7 @@ int run_move_list_dealloc_test(void) {
   mlist.moves = alloc.alloc(sizeof(Move) * mlist.capacity);
   if (!mlist.moves) {
     printf("FAIL: dealloc test initial alloc failed\n");
-    return 1;
+    return THEFT_TRIAL_FAIL;
   }
   void *orig_buf = mlist.moves;
 
@@ -147,11 +162,10 @@ int run_move_list_dealloc_test(void) {
 
   dealloc_called = 0;
   dealloc_recorded = NULL;
-  /* Trigger growth via the public API rather than a test-only helper. */
   if (!moves(&brd, &mlist)) {
     printf("FAIL: dealloc test grow failed (moves() returned failure)\n");
     move_list_free(&mlist);
-    return 1;
+    return THEFT_TRIAL_FAIL;
   }
 
   if (dealloc_called == 0 || dealloc_recorded != orig_buf) {
@@ -166,12 +180,26 @@ int run_move_list_dealloc_test(void) {
   } else {
     printf("PASS: dealloc capacity doubled to %zu\n", mlist.capacity);
   }
-  /* As above, skip sentinel preservation check and rely on public outcomes. */
   if (failures == 0) {
     printf("PASS: dealloc sentinel check skipped; dealloc hook and capacity "
            "verified\n");
   }
 
   move_list_free(&mlist);
-  return failures;
+  return (failures == 0) ? THEFT_TRIAL_PASS : THEFT_TRIAL_FAIL;
+}
+
+int run_move_list_dealloc_test(void) {
+  struct theft_run_config cfg = {0};
+  cfg.name = "move_list_dealloc_property";
+  cfg.prop1 = move_list_dealloc_property;
+  static struct theft_type_info ti_copy = {0};
+  theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+  cfg.type_info[0] = &ti_copy;
+  cfg.hooks.counterexample = theft_print_counterexample;
+  cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+  cfg.fork.enable = 0;
+  cfg.trials = 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }
