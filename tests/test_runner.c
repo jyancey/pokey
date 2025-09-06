@@ -79,12 +79,14 @@ int main(void) {
     if (use_tap) {
       if (r == 0) {
         fprintf(stdout, "ok %d - %s\n", i + 1, name);
-        if (results_fp != stdout) { fprintf(results_fp, "ok %d - %s\n", i + 1, name);
-}
+        if (results_fp != stdout) {
+          fprintf(results_fp, "ok %d - %s\n", i + 1, name);
+        }
       } else {
         fprintf(stdout, "not ok %d - %s # failures=%d\n", i + 1, name, r);
-        if (results_fp != stdout) { fprintf(results_fp, "not ok %d - %s # failures=%d\n", i + 1, name, r);
-}
+        if (results_fp != stdout) {
+          fprintf(results_fp, "not ok %d - %s # failures=%d\n", i + 1, name, r);
+        }
       }
     } else {
       if (r) {
