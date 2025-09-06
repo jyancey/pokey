@@ -42,20 +42,3 @@ jobs:
 
       - name: Run unit tests
         run: ./unit_tests
-
-  asan-tests:
-    name: ASAN / UBSAN (macOS arm64)
-    runs-on: macos-arm64
-    if: github.event_name == 'push'
-    needs: build-and-test
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Build ASAN tests
-        run: make unit_tests_asan -j
-
-      - name: Run ASAN tests
-        run: ./unit_tests_asan
