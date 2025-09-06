@@ -30,7 +30,10 @@ void format_uci_move(const Move *move, char *buf, size_t bufsize) {
   if (move->from_row == -1) {
     /* Null move */
     if (bufsize > 4) {
-      snprintf(buf, bufsize, "0000");
+      int snprintf_rc = snprintf(buf, bufsize, "0000");
+      if (snprintf_rc < 0) {
+        buf[0] = '\0';
+      }
     } else if (bufsize > 0) {
       buf[0] = '\0';
     }
@@ -60,13 +63,21 @@ void format_uci_move(const Move *move, char *buf, size_t bufsize) {
   }
 
   if (promo_char != '\0') {
-    /* snprintf will NUL-terminate if bufsize>0; guard done above */
-    snprintf(buf, bufsize, "%c%c%c%c%c", 'a' + move->from_col,
-             (char)('0' + (BOARD_SIZE - move->from_row)), 'a' + move->to_col,
-             (char)('0' + (BOARD_SIZE - move->to_row)), promo_char);
+    /* snprintf will NUL-terminate if bufsize>0; check for errors */
+    int snprintf_rc = snprintf(
+        buf, bufsize, "%c%c%c%c%c", 'a' + move->from_col,
+        (char)('0' + (BOARD_SIZE - move->from_row)), 'a' + move->to_col,
+        (char)('0' + (BOARD_SIZE - move->to_row)), promo_char);
+    if (snprintf_rc < 0 && bufsize > 0) {
+      buf[0] = '\0';
+    }
   } else {
-    snprintf(buf, bufsize, "%c%c%c%c", 'a' + move->from_col,
-             (char)('0' + (BOARD_SIZE - move->from_row)), 'a' + move->to_col,
-             (char)('0' + (BOARD_SIZE - move->to_row)));
+    int snprintf_rc =
+        snprintf(buf, bufsize, "%c%c%c%c", 'a' + move->from_col,
+                 (char)('0' + (BOARD_SIZE - move->from_row)),
+                 'a' + move->to_col, (char)('0' + (BOARD_SIZE - move->to_row)));
+    if (snprintf_rc < 0 && bufsize > 0) {
+      buf[0] = '\0';
+    }
   }
 }

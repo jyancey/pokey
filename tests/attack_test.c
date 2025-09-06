@@ -8,8 +8,8 @@
 #include "vendor/theft.h"
 #include <stdio.h>
 
-static enum theft_trial_res attack_property(struct theft *t, void *env) {
-  (void)t;
+static enum theft_trial_res attack_property(struct theft *thr, void *env) {
+  (void)thr;
   (void)env;
   Board board_inst;
   int attacked;

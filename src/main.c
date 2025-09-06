@@ -29,7 +29,11 @@ static void write_startup_diag(void) {
         "STARTUP: stdout_fno=%d fstat_ok=%d ino=%llu dev=%llu isatty=%d\n",
         STDOUT_FILENO, (r == 0), (unsigned long long)(r == 0 ? st.st_ino : 0),
         (unsigned long long)(r == 0 ? st.st_dev : 0), isatty(STDOUT_FILENO));
-    write(diagfd, buf, (size_t)len);
+    /* snprintf returns negative on error; ensure we don't cast a negative
+     * length to size_t when calling write(). */
+    if (len > 0) {
+      write(diagfd, buf, (size_t)len);
+    }
     close(diagfd);
   }
 }

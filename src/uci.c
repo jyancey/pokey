@@ -20,12 +20,12 @@
 #include <ctype.h>
 #include <pthread.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <time.h>
-#include <stdatomic.h>
 
 #/** Local constants to avoid magic numbers */
 #define DEFAULT_HASH 16
@@ -135,20 +135,20 @@ static void *search_thread_func(void *arg) {
     ponder_hit = 0;
     const long PONDER_SLEEP_MS = 50L;
     const long NS_PER_MS = 1000000L;
-  while (!ponder_hit && atomic_load(&stop_search) == 0) {
+    while (!ponder_hit && atomic_load(&stop_search) == 0) {
       struct timespec timespec_var2;
       timespec_var2.tv_sec = 0;
       timespec_var2.tv_nsec = PONDER_SLEEP_MS * NS_PER_MS;
       nanosleep(&timespec_var2, NULL);
     }
-  if (atomic_load(&stop_search) != 0) {
+    if (atomic_load(&stop_search) != 0) {
       log_message("Search thread exiting ponder due to stop request");
       if (thread_board_ptr) {
         free(thread_board_ptr);
       }
-  free(params);
-  search_active = 0;
-  atomic_store(&stop_search, 0);
+      free(params);
+      search_active = 0;
+      atomic_store(&stop_search, 0);
       return NULL;
     }
     log_message("Ponderhit received; continuing search as normal");
@@ -357,23 +357,33 @@ static void parse_setoption_kv(const char *command, char *name_buf,
   }
 
   if (value_pos) {
-    size_t name_len = (size_t)(value_pos - (name_pos + NAME_KEYWORD_LEN));
-    if (name_len >= name_bufsz) {
-      name_len = name_bufsz - 1;
-    }
-    if (name_len > 0) {
-      size_t copy_len =
-          (name_len < (name_bufsz - 1)) ? name_len : (name_bufsz - 1);
-      memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
-      name_buf[copy_len] = '\0';
+    ptrdiff_t ndiff = value_pos - (name_pos + NAME_KEYWORD_LEN);
+    if (ndiff <= 0) {
+      /* Malformed: value immediately follows or precedes name keyword */
+      name_buf[0] = '\0';
+    } else {
+      size_t name_len = (size_t)ndiff;
+      if (name_len >= name_bufsz) {
+        name_len = name_bufsz - 1;
+      }
+      if (name_len > 0) {
+        size_t copy_len =
+            (name_len < (name_bufsz - 1)) ? name_len : (name_bufsz - 1);
+        memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
+        name_buf[copy_len] = '\0';
+      }
     }
     const char *val_ptr = value_pos + VALUE_KEYWORD_LEN;
     while (*val_ptr && isspace((unsigned char)*val_ptr)) {
       val_ptr++;
     }
-    snprintf(value_buf, value_bufsz, "%s", val_ptr);
+    if (snprintf(value_buf, value_bufsz, "%s", val_ptr) < 0) {
+      value_buf[0] = '\0';
+    }
   } else {
-    snprintf(name_buf, name_bufsz, "%s", name_pos + NAME_KEYWORD_LEN);
+    if (snprintf(name_buf, name_bufsz, "%s", name_pos + NAME_KEYWORD_LEN) < 0) {
+      name_buf[0] = '\0';
+    }
   }
 
   /** Trim trailing spaces */

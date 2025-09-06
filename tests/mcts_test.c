@@ -21,7 +21,7 @@ static int approx_gt(float lhs, float rhs, float eps) {
 /* Helper to find a move by from/to coords */
 static int find_move_index(const MoveList *mlist, int from_r, int from_c,
                            int to_r, int to_c) {
-  for (size_t i = 0; i < mlist->count; ++i) {
+  for (int i = 0; i < (int)mlist->count; ++i) {
     const Move *move_ptr = &mlist->moves[i];
     if (move_ptr->from_row == from_r && move_ptr->from_col == from_c &&
         move_ptr->to_row == to_r && move_ptr->to_col == to_c) {
@@ -35,8 +35,8 @@ static int find_move_index(const MoveList *mlist, int from_r, int from_c,
  * d3. */
 static const char *FEN_CAPTURE_QUEEN = "8/8/8/8/8/3q4/4P3/4K3 w - - 0 1";
 
-static enum theft_trial_res mcts_property(struct theft *t, void *arg) {
-  (void)t;
+static enum theft_trial_res mcts_property(struct theft *thr, void *arg) {
+  (void)thr;
   (void)arg;
   int failures = 0;
 

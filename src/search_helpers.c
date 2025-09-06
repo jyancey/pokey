@@ -8,6 +8,7 @@
 #include "search_helpers.h"
 #include "board.h"
 #include "movegen.h"
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -41,7 +42,15 @@ int searchmoves_allows(const char *searchmoves, const Move *move) {
     while (*ptr && *ptr != ' ') {
       ptr++;
     }
-    size_t toklen = (size_t)(ptr - start);
+    /* Use ptrdiff_t for the pointer difference and clamp to size_t to
+     * avoid accidental negative-to-unsigned casts if inputs are malformed. */
+    ptrdiff_t tdiff = ptr - start;
+    size_t toklen;
+    if (tdiff < 0) {
+      toklen = 0;
+    } else {
+      toklen = (size_t)tdiff;
+    }
     if (toklen == len && strncmp(start, buf, len) == 0) {
       return 1;
     }

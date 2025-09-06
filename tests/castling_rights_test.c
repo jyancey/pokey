@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define TEST_BUF_SZ 1024
+
 #define ROW_1 7
 #define ROW_2 6
 #define ROW_7 1
@@ -20,9 +22,9 @@
 #define COL_H 7
 
 /* Property that consolidates the deterministic castling-rights checks. */
-static enum theft_trial_res castling_rights_property(struct theft *t,
+static enum theft_trial_res castling_rights_property(struct theft *thr,
                                                      void *arg) {
-  (void)t;
+  (void)thr;
   (void)arg;
   Board test_board;
   /* 1) Moving white king should clear both white castling rights */
@@ -40,7 +42,7 @@ static enum theft_trial_res castling_rights_property(struct theft *t,
   board_make_move(&test_board, &move_kingside_castle);
   if ((test_board.castling_rights & (CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN)) !=
       0) {
-    char buf[1024] = {0};
+    char buf[TEST_BUF_SZ] = {0};
     sprint_board(&test_board, buf, sizeof(buf));
     printf("castling_rights_property: king move did not clear white castling "
            "rights: %d\n",
@@ -63,7 +65,7 @@ static enum theft_trial_res castling_rights_property(struct theft *t,
   test_board.castling_rights = CASTLE_WHITE_KING | CASTLE_WHITE_QUEEN;
   board_make_move(&test_board, &move_king_forward);
   if (test_board.castling_rights & CASTLE_WHITE_QUEEN) {
-    char buf[1024] = {0};
+    char buf[TEST_BUF_SZ] = {0};
     sprint_board(&test_board, buf, sizeof(buf));
     printf("castling_rights_property: rook move did not clear white queen-side "
            "right: %d\n",
@@ -87,7 +89,7 @@ static enum theft_trial_res castling_rights_property(struct theft *t,
   test_board.castling_rights = CASTLE_BLACK_KING | CASTLE_BLACK_QUEEN;
   board_make_move(&test_board, &move_white_queen);
   if (test_board.castling_rights & CASTLE_BLACK_KING) {
-    char buf[1024] = {0};
+    char buf[TEST_BUF_SZ] = {0};
     sprint_board(&test_board, buf, sizeof(buf));
     printf("castling_rights_property: capture did not clear black king-side "
            "right: %d\n",
@@ -113,10 +115,10 @@ int run_castling_rights_test(void) {
     cfg.hooks.trial_post = theft_hook_trial_post_print_result;
     cfg.fork.enable = false;
     cfg.trials = 1;
-    enum theft_run_res r = theft_run(&cfg);
+    enum theft_run_res res = theft_run(&cfg);
     printf("DEBUG_DIRECT: castling_rights_property -> %s\n",
-           r == THEFT_RUN_PASS ? "PASS" : "FAIL");
-    return (r == THEFT_RUN_PASS) ? 0 : 1;
+           res == THEFT_RUN_PASS ? "PASS" : "FAIL");
+    return (res == THEFT_RUN_PASS) ? 0 : 1;
   }
 
   struct theft_run_config cfg = {0};
@@ -129,6 +131,6 @@ int run_castling_rights_test(void) {
   cfg.hooks.trial_post = theft_hook_trial_post_print_result;
   cfg.fork.enable = false; /* run in-process so hooks output is visible */
   cfg.trials = 1;          /* deterministic checks run once */
-  enum theft_run_res r = theft_run(&cfg);
-  return (r == THEFT_RUN_PASS) ? 0 : 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }

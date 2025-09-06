@@ -35,9 +35,9 @@ static void *realloc_realloc(void *ptr, size_t size) {
   return realloc(ptr, size);
 }
 
-static enum theft_trial_res move_list_realloc_property(struct theft *t,
+static enum theft_trial_res move_list_realloc_property(struct theft *thr,
                                                        void *arg) {
-  (void)t;
+  (void)thr;
   (void)arg;
   int failures = 0;
 
@@ -58,7 +58,7 @@ static enum theft_trial_res move_list_realloc_property(struct theft *t,
     printf("FAIL: realloc test initial alloc failed\n");
     return THEFT_TRIAL_FAIL;
   }
-  for (size_t idx = 0; idx < mlist.capacity; ++idx) {
+  for (int idx = 0; idx < (int)mlist.capacity; ++idx) {
     Move sentinel = {0};
     sentinel.from_row = SENT_FROM_BASE + idx;
     sentinel.from_col = SENT_COL_BASE + idx;
@@ -127,9 +127,9 @@ static void dealloc_dealloc(void *ptr) {
   }
 }
 
-static enum theft_trial_res move_list_dealloc_property(struct theft *t,
+static enum theft_trial_res move_list_dealloc_property(struct theft *thr,
                                                        void *arg) {
-  (void)t;
+  (void)thr;
   (void)arg;
   int failures = 0;
 
@@ -152,7 +152,7 @@ static enum theft_trial_res move_list_dealloc_property(struct theft *t,
   }
   void *orig_buf = mlist.moves;
 
-  for (size_t idx = 0; idx < mlist.capacity; ++idx) {
+  for (int idx = 0; idx < (int)mlist.capacity; ++idx) {
     Move sentinel = {0};
     sentinel.from_row = SENT_FROM_BASE + idx;
     sentinel.to_row = SENT_TO_BASE + idx;

@@ -10,8 +10,15 @@
 #include "movegen.h"
 #include <math.h>
 #include <pthread.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Forward declarations for functions defined later in this file */
+static float rollout_value(Board *board_ptr, int plies, int parent_color,
+                           int baseline_cp, unsigned *rng);
+static float eval_reward_for_board(const Board *brd_ptr, int parent_color,
+                                   int baseline_cp);
 
 /* Reward scaling constants used to map centipawns to [0,1] */
 #define REWARD_SCALE 1200.0F
@@ -155,6 +162,144 @@ static unsigned make_seed(const Board *board_ptr, const MoveList *children,
   return hash_val ? hash_val : FALLBACK_SEED;
 }
 
+/* If an arena allocation fell back to malloc it is recorded in
+ * mcts_arena_fallbacks; free a specific fallback pointer and remove it from
+ * the recorded list to avoid double-free when mcts_arena_reset() runs.
+ */
+static void mcts_free_fallback(void *ptr) {
+  if (!ptr) {
+    return;
+  }
+  for (int i = 0; i < mcts_arena_fallback_count; ++i) {
+    if (mcts_arena_fallbacks[i] == ptr) {
+      free(ptr);
+      /* shift remaining entries down */
+      for (int j = i; j + 1 < mcts_arena_fallback_count; ++j) {
+        mcts_arena_fallbacks[j] = mcts_arena_fallbacks[j + 1];
+      }
+      mcts_arena_fallbacks[--mcts_arena_fallback_count] = NULL;
+      return;
+    }
+  }
+}
+
+/* Helper to free a pointer if it appears in the arena fallback list. */
+static void mcts_maybe_free_fallback(void *ptr) {
+  if (ptr == NULL) {
+    return;
+  }
+  mcts_free_fallback(ptr);
+}
+
+/* Seed initial rollouts: one rollout per child to initialize totals/visits */
+static void mcts_seed_initial_rollouts(const Board *node,
+                                       const MoveList *children,
+                                       int parent_color, int baseline_cp,
+                                       float *totals, int *visits,
+                                       unsigned *rng, int plies) {
+  Board tmp;
+  for (size_t i = 0; i < children->count; ++i) {
+    board_copy(&tmp, node);
+    Move mv_local = children->moves[i];
+    board_make_move(&tmp, &mv_local);
+    float prior = eval_reward_for_board(&tmp, parent_color, baseline_cp);
+    float rollout_reward =
+        rollout_value(&tmp, plies, parent_color, baseline_cp, rng);
+    const float w_prior = PRIOR_WEIGHT;
+    const float w_roll = 1.0F - w_prior;
+    float mixed = (w_roll * rollout_reward) + (w_prior * prior);
+    totals[i] = mixed;
+    visits[i] = 1;
+  }
+}
+
+/* Compute mean rewards and clamp to [0,1] into out_scores */
+static void mcts_write_mean_rewards(float *out_scores, const float *totals,
+                                    const int *visits, size_t child_count) {
+  for (size_t i = 0; i < child_count; ++i) {
+    float mean = totals[i] / (float)visits[i];
+    if (mean < 0.0F) {
+      mean = 0.0F;
+    }
+    if (mean > 1.0F) {
+      mean = 1.0F;
+    }
+    out_scores[i] = mean;
+  }
+}
+
+/* Allocate and initialize transient stats arrays (visits, totals) from the
+ * per-thread arena or malloc fallback. On failure free any allocated
+ * fallback and return 0. On success returns 1 and sets out pointers. */
+static int mcts_alloc_init_stats(size_t child_count, int **out_visits,
+                                 float **out_totals) {
+  if (child_count == 0 || !out_visits || !out_totals) {
+    return 0;
+  }
+  int *vis = mcts_arena_alloc(sizeof(int) * child_count);
+  float *tot = mcts_arena_alloc(sizeof(float) * child_count);
+  if (!vis || !tot) {
+    if (vis) {
+      free(vis);
+    }
+    if (tot) {
+      free(tot);
+    }
+    return 0;
+  }
+  memset(vis, 0, sizeof(int) * child_count);
+  memset(tot, 0, sizeof(float) * child_count);
+  *out_visits = vis;
+  *out_totals = tot;
+  return 1;
+}
+
+/* Select the best child index by UCT given totals/visits and total visits.
+ * Returns a valid index in [0, child_count) assuming child_count > 0. */
+static size_t mcts_select_best_uct(const float *totals, const int *visits,
+                                   size_t child_count, int total_visits,
+                                   float exploration) {
+  size_t best_i = 0;
+  float best_uct = NEG_INF_APPROX;
+  float lnN = logf((float)total_visits);
+  for (size_t i = 0; i < child_count; ++i) {
+    float mean_reward = totals[i] / (float)visits[i];
+    float u_term = exploration * sqrtf(lnN / (float)visits[i]);
+    float uct = mean_reward + u_term;
+    if (uct > best_uct) {
+      best_uct = uct;
+      best_i = i;
+    }
+  }
+  return best_i;
+}
+
+/* Run the remaining budget iterations: select best child by UCT and update
+ * visits/totals. Extracted to reduce cognitive complexity in the caller. */
+static void mcts_run_budget_loop(const Board *node, const MoveList *children,
+                                 int *visits, float *totals, int *total_visits,
+                                 int remaining, unsigned *rng, int plies,
+                                 int parent_color, int baseline_cp,
+                                 float exploration) {
+  Board tmp;
+  while (remaining-- > 0) {
+    size_t child_count = children->count;
+    /* Select child with highest UCT */
+    size_t best_i =
+        mcts_select_best_uct((const float *)totals, (const int *)visits,
+                             child_count, *total_visits, exploration);
+    /* Simulate selected child */
+    board_copy(&tmp, node);
+    Move best_move_local = children->moves[best_i];
+    board_make_move(&tmp, &best_move_local);
+    float reward_val =
+        rollout_value(&tmp, plies, parent_color, baseline_cp, rng);
+    totals[best_i] += reward_val;
+    visits[best_i] += 1;
+    *total_visits += 1;
+  }
+}
+
 /* Quick-and-dirty move score for rollout policy (captures/promotions first) */
 static inline int piece_type_value_local(int type) {
   switch (type) {
@@ -195,18 +340,18 @@ static int rollout_move_score(const Move *mv_ptr) {
 
 /* Select one move index with greedy-by-score and random tie-break */
 static int select_rollout_move(const MoveList *mlist_ptr, unsigned *rng) {
-  size_t best_idx = (size_t)-1;
+  ptrdiff_t best_idx = -1;
 
   int best_score = INT_MIN_PLUS_ONE;
   size_t tie_count = 0;
 
   size_t tie_indices[MAX_TIE_INDICES]; /* shallow rollouts typically small
-                                          branching */
+                                         branching */
   for (size_t i = 0; i < mlist_ptr->count; ++i) {
     int move_score = rollout_move_score(&mlist_ptr->moves[i]);
     if (move_score > best_score) {
       best_score = move_score;
-      best_idx = i;
+      best_idx = (ptrdiff_t)i;
       tie_count = 1;
       tie_indices[0] = i;
     } else if (move_score == best_score) {
@@ -220,7 +365,7 @@ static int select_rollout_move(const MoveList *mlist_ptr, unsigned *rng) {
     size_t pick = (size_t)(rnd_val % tie_count);
     return (int)tie_indices[pick];
   }
-  return best_idx != (size_t)-1 ? (int)best_idx : 0;
+  return best_idx != -1 ? (int)best_idx : 0;
 }
 
 /* Rollout from the given board for up to plies, return reward in [0,1]
@@ -291,97 +436,37 @@ void mcts_score_children(const Board *node, const MoveList *children,
   const int parent_color = node->current_player;
   unsigned rng = make_seed(node, children, is_root);
 
-  /* Stats */
-  /* Allocate transient arrays from the per-thread arena (or malloc fallback).
-   * Use arena_reset between nodes to reclaim. */
-  int *visits = mcts_arena_alloc(sizeof(int) * child_count);
-  float *totals = mcts_arena_alloc(sizeof(float) * child_count);
-  if (!visits || !totals) {
-    /* If arena allocation failed for either, free any malloc'd fallback and
-     * abort gracefully. mcts_arena_alloc returns malloc fallback for large
-     * requests, so only check NULL here. */
-    if (visits && visits != NULL) {
-      /* visits likely from malloc fallback */
-      free(visits);
-    }
-    if (totals && totals != NULL) {
-      free(totals);
-    }
+  /* Stats: allocate and initialize transient arrays from the arena or
+   * malloc fallback. */
+  int *visits = NULL;
+  float *totals = NULL;
+  if (!mcts_alloc_init_stats(child_count, &visits, &totals)) {
+    /* Allocation failure; return zeros for scores. */
     memset(out_scores, 0, sizeof(float) * (size_t)child_count);
     return;
   }
-  /* Zero-initialize transient arrays */
-  memset(visits, 0, sizeof(int) * (size_t)child_count);
-  memset(totals, 0, sizeof(float) * (size_t)child_count);
 
   /* Baseline evaluation from parent perspective (to remove large constants) */
   int baseline_cp =
       evaluate_board(node); /* node->current_player == parent_color */
 
   /* One initial rollout per child to seed estimates */
-  Board tmp;
-  for (size_t i = 0; i < child_count; ++i) {
-    board_copy(&tmp, node);
-    Move mv_local = children->moves[i];
-    board_make_move(&tmp, &mv_local);
-    /* Mix a small immediate static prior with rollout reward to break ties.
-     * This biases obvious captures/promotions even with tiny budgets. */
-
-    float prior = eval_reward_for_board(&tmp, parent_color, baseline_cp);
-    float rollout_reward =
-        rollout_value(&tmp, plies, parent_color, baseline_cp, &rng);
-    const float w_prior = PRIOR_WEIGHT;
-    const float w_roll = 1.0F - w_prior;
-    float mixed = (w_roll * rollout_reward) + (w_prior * prior);
-    totals[i] = mixed;
-    visits[i] = 1;
-  }
+  mcts_seed_initial_rollouts(node, children, parent_color, baseline_cp, totals,
+                             visits, &rng, plies);
   int total_visits = (int)child_count;
 
-  /* Remaining budget */
+  /* Remaining budget: run in helper to reduce cognitive complexity */
   int remaining = budget - (int)child_count;
-  while (remaining-- > 0) {
-    /* Select child with highest UCT */
-    size_t best_i = 0;
-
-    float best_uct = NEG_INF_APPROX;
-    float lnN = logf((float)total_visits);
-    for (size_t i = 0; i < child_count; ++i) {
-      float mean_reward = totals[i] / (float)visits[i];
-      float u_term = exploration * sqrtf(lnN / (float)visits[i]);
-      float uct = mean_reward + u_term;
-      if (uct > best_uct) {
-        best_uct = uct;
-        best_i = i;
-      }
-    }
-    /* Simulate selected child */
-    board_copy(&tmp, node);
-    Move best_move_local = children->moves[best_i];
-    board_make_move(&tmp, &best_move_local);
-    float reward_val =
-        rollout_value(&tmp, plies, parent_color, baseline_cp, &rng);
-    totals[best_i] += reward_val;
-    visits[best_i] += 1;
-    total_visits += 1;
-  }
+  mcts_run_budget_loop(node, children, visits, totals, &total_visits, remaining,
+                       &rng, plies, parent_color, baseline_cp, exploration);
 
   /* Output mean rewards */
-  for (size_t i = 0; i < child_count; ++i) {
-    float mean = totals[i] / (float)visits[i];
-    /* Clamp to [0,1] to keep well-behaved as a prior */
-    if (mean < 0.0F) {
-      mean = 0.0F;
-    }
-    if (mean > 1.0F) {
-      mean = 1.0F;
-    }
-    out_scores[i] = mean;
-  }
+  mcts_write_mean_rewards(out_scores, totals, visits, child_count);
 
-  /* Reset arena so future calls reuse buffers. If visits/totals came from
-   * malloc fallback, they will be freed above on NULL returns; here we
-   * simply reset the arena and leave fallback frees to their owners if any.
-   */
+  /* Free any recorded malloc fallbacks for these pointers before reset. */
+  mcts_maybe_free_fallback(visits);
+  mcts_maybe_free_fallback(totals);
+
+  /* Reset arena so future calls reuse buffers. */
   mcts_arena_reset();
 }

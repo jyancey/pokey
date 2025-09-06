@@ -63,9 +63,20 @@ static void format_timestamp(char *buf, size_t buflen) {
   time_t now = time(NULL);
   struct tm local_time;
   localtime_r(&now, &local_time);
-  snprintf(buf, buflen, "[%04d-%02d-%02d %02d:%02d:%02d] ",
-           local_time.tm_year + 1900, local_time.tm_mon + 1, local_time.tm_mday,
-           local_time.tm_hour, local_time.tm_min, local_time.tm_sec);
+  int snprintf_rc = snprintf(buf, buflen, "[%04d-%02d-%02d %02d:%02d:%02d] ",
+                             local_time.tm_year + 1900, local_time.tm_mon + 1,
+                             local_time.tm_mday, local_time.tm_hour,
+                             local_time.tm_min, local_time.tm_sec);
+  if (snprintf_rc < 0 && buflen > 0) {
+    /* On formatting error, emit a short placeholder timestamp */
+    if (buflen > 1) {
+      buf[0] = '[';
+      buf[1] = ']';
+      buf[2] = '\0';
+    } else {
+      buf[0] = '\0';
+    }
+  }
 }
 
 /**

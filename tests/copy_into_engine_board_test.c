@@ -12,9 +12,9 @@
 #include <stdio.h>
 #include <string.h>
 
-static enum theft_trial_res copy_into_engine_board_property(struct theft *t,
+static enum theft_trial_res copy_into_engine_board_property(struct theft *thr,
                                                             void *arg) {
-  (void)t;
+  (void)thr;
   (void)arg;
   Board test_board;
   board_init(&test_board);
@@ -50,10 +50,10 @@ int run_copy_into_engine_board_test(void) {
     cfg.hooks.trial_post = theft_hook_trial_post_print_result;
     cfg.fork.enable = 0;
     cfg.trials = 1;
-    enum theft_run_res r = theft_run(&cfg);
+    enum theft_run_res res = theft_run(&cfg);
     printf("DEBUG_DIRECT: copy_into_engine_board_property -> %s\n",
-           r == THEFT_RUN_PASS ? "PASS" : "FAIL");
-    return (r == THEFT_RUN_PASS) ? 0 : 1;
+           res == THEFT_RUN_PASS ? "PASS" : "FAIL");
+    return (res == THEFT_RUN_PASS) ? 0 : 1;
   }
 
   struct theft_run_config cfg = {0};
@@ -68,6 +68,6 @@ int run_copy_into_engine_board_test(void) {
   cfg.hooks.trial_post = theft_hook_trial_post_print_result;
   cfg.fork.enable = 0; /* run in-process so hooks output is visible */
   cfg.trials = 1;
-  enum theft_run_res r = theft_run(&cfg);
-  return (r == THEFT_RUN_PASS) ? 0 : 1;
+  enum theft_run_res res = theft_run(&cfg);
+  return (res == THEFT_RUN_PASS) ? 0 : 1;
 }

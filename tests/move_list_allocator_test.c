@@ -41,9 +41,9 @@ static void test_free_recorded_allocs(void) {
   rec_count_global = 0;
 }
 
-static enum theft_trial_res move_list_allocator_property(struct theft *t,
+static enum theft_trial_res move_list_allocator_property(struct theft *thr,
                                                          void *arg) {
-  (void)t;
+  (void)thr;
   (void)arg;
 
   /* Prepare a simple board with at least one legal move (starting pos works) */
@@ -67,7 +67,7 @@ static enum theft_trial_res move_list_allocator_property(struct theft *t,
     return THEFT_TRIAL_FAIL;
   }
 
-  for (size_t i = 0; i < (size_t)initial_cap; ++i) {
+  for (int i = 0; i < initial_cap; ++i) {
     Move sentinel_move = {0};
     sentinel_move.from_row = 100 + i;
     sentinel_move.from_col = 200 + i;

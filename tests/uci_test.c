@@ -11,8 +11,8 @@
 #include <stdio.h>
 #include <string.h>
 
-static enum theft_trial_res uci_property(struct theft *t, void *env) {
-  (void)t;
+static enum theft_trial_res uci_property(struct theft *thr, void *env) {
+  (void)thr;
   (void)env;
   Board b;
   char moves[MOVES_BUF_SIZE];

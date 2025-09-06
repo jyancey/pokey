@@ -10,6 +10,7 @@
  */
 #include "uci_position.h"
 #include <ctype.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -28,7 +29,14 @@ static int parse_fen_and_moves(const char *fen_start, const char *moves_start,
                                Board *out_board, char *moves_out,
                                size_t moves_out_size) {
   (void)moves_out_size; /* parameter intentionally unused; kept for API */
-  size_t len = (size_t)(moves_start - fen_start);
+  /* Compute difference using ptrdiff_t to avoid casting negative values to
+   * size_t when the input is malformed. If moves_start precedes fen_start,
+   * treat as parse error. */
+  ptrdiff_t diff = moves_start - fen_start;
+  if (diff <= 0) {
+    return -1;
+  }
+  size_t len = (size_t)diff;
   while (len > 0 && isspace((unsigned char)fen_start[len - 1])) {
     len--;
   }
@@ -48,8 +56,12 @@ static int parse_fen_and_moves(const char *fen_start, const char *moves_start,
     ptr++;
   }
   if (moves_out && moves_out_size > 0) {
-    /* snprintf will NUL-terminate; guard against oversized inputs */
-    snprintf(moves_out, moves_out_size, "%s", ptr);
+    /* snprintf will NUL-terminate; guard against errors */
+    int rc = snprintf(moves_out, moves_out_size, "%s", ptr);
+    if (rc < 0) {
+      /* On formatting error, return parse failure */
+      return -1;
+    }
   }
   return 0;
 }
@@ -84,7 +96,10 @@ int uci_parse_position(const char *command, Board *out_board, char *moves_out,
         ptr++;
       }
       if (moves_out && moves_out_size > 0) {
-        snprintf(moves_out, moves_out_size, "%s", ptr);
+        int rc = snprintf(moves_out, moves_out_size, "%s", ptr);
+        if (rc < 0) {
+          moves_out[0] = '\0';
+        }
       }
     } else {
       moves_out[0] = '\0';
@@ -108,20 +123,22 @@ int uci_parse_position(const char *command, Board *out_board, char *moves_out,
  */
 int uci_apply_moves(Board *target_board, const char *moves_str) {
   if (!target_board || !moves_str) {
-  log_message("uci_apply_moves: null target_board or moves_str");
-  return -1;
+    log_message("uci_apply_moves: null target_board or moves_str");
+    return -1;
   }
   if (moves_str[0] == '\0') {
-  log_message("uci_apply_moves: empty moves string (nothing to apply)");
-  return 0;
+    log_message("uci_apply_moves: empty moves string (nothing to apply)");
+    return 0;
   }
 
   char moves_buffer[MOVES_BUF_SIZE];
-  int written_len = snprintf(moves_buffer, sizeof(moves_buffer), "%s", moves_str);
+  int written_len =
+      snprintf(moves_buffer, sizeof(moves_buffer), "%s", moves_str);
   if (written_len < 0) {
     return -1;
   }
   if (written_len >= (int)sizeof(moves_buffer)) {
+    /* snprintf indicates truncation; ensure NUL termination */
     moves_buffer[sizeof(moves_buffer) - 1] = '\0';
   }
 
@@ -129,14 +146,16 @@ int uci_apply_moves(Board *target_board, const char *moves_str) {
   while (move_token != NULL) {
     size_t token_len = strlen(move_token);
     if (token_len < 4) {
-      log_message("uci_apply_moves: rejected token '%s' (too short)", move_token);
+      log_message("uci_apply_moves: rejected token '%s' (too short)",
+                  move_token);
       return -1;
     }
 
     /* Accept uppercase file letters from GUIs that may send E2E4 */
     char mtok[64];
     if (token_len >= sizeof(mtok)) {
-      log_message("uci_apply_moves: rejected token '%s' (too long)", move_token);
+      log_message("uci_apply_moves: rejected token '%s' (too long)",
+                  move_token);
       return -1;
     }
     for (size_t i = 0; i < token_len; i++) {
@@ -144,9 +163,11 @@ int uci_apply_moves(Board *target_board, const char *moves_str) {
     }
     mtok[token_len] = '\0';
 
-    if (!(mtok[0] >= 'a' && mtok[0] <= 'h' && mtok[2] >= 'a' && mtok[2] <= 'h' &&
-          mtok[1] >= '1' && mtok[1] <= '8' && mtok[3] >= '1' && mtok[3] <= '8')) {
-      log_message("uci_apply_moves: rejected token '%s' (invalid coordinates)", move_token);
+    if (!(mtok[0] >= 'a' && mtok[0] <= 'h' && mtok[2] >= 'a' &&
+          mtok[2] <= 'h' && mtok[1] >= '1' && mtok[1] <= '8' &&
+          mtok[3] >= '1' && mtok[3] <= '8')) {
+      log_message("uci_apply_moves: rejected token '%s' (invalid coordinates)",
+                  move_token);
       return -1;
     }
 
@@ -171,30 +192,36 @@ int uci_apply_moves(Board *target_board, const char *moves_str) {
         promotion_piece_type = KNIGHT;
         break;
       default:
-        log_message("uci_apply_moves: rejected token '%s' (invalid promotion '%c')", move_token, mtok[4]);
+        log_message(
+            "uci_apply_moves: rejected token '%s' (invalid promotion '%c')",
+            move_token, mtok[4]);
         return -1;
       }
     }
 
     Board cur;
     board_copy(&cur, target_board);
-  Move move = {.from_row = from_row,
-         .from_col = from_col,
-         .to_row = to_row,
-         .to_col = to_col,
-         .piece = cur.squares[from_row][from_col],
-         .captured_piece = cur.squares[to_row][to_col],
-         .promotion = promotion_piece_type,
-         .is_en_passant = 0,
-         .prev_castling_rights = cur.castling_rights,
-         .prev_en_passant_sq = cur.en_passant_sq};
+    Move move = {.from_row = from_row,
+                 .from_col = from_col,
+                 .to_row = to_row,
+                 .to_col = to_col,
+                 .piece = cur.squares[from_row][from_col],
+                 .captured_piece = cur.squares[to_row][to_col],
+                 .promotion = promotion_piece_type,
+                 .is_en_passant = 0,
+                 .prev_castling_rights = cur.castling_rights,
+                 .prev_en_passant_sq = cur.en_passant_sq};
 
     if (move.piece == EMPTY) {
-      log_message("uci_apply_moves: rejected token '%s' (no piece on from-square %d,%d)", move_token, from_row, from_col);
+      log_message("uci_apply_moves: rejected token '%s' (no piece on "
+                  "from-square %d,%d)",
+                  move_token, from_row, from_col);
       return -1;
     }
     if (get_piece_color(move.piece) != target_board->current_player) {
-      log_message("uci_apply_moves: rejected token '%s' (piece color mismatch on from-square)", move_token);
+      log_message("uci_apply_moves: rejected token '%s' (piece color mismatch "
+                  "on from-square)",
+                  move_token);
       return -1;
     }
 
