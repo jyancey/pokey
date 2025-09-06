@@ -1,0 +1,108 @@
+#include "theft.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include "board.h"
+
+/* Helper: convert a Move to simple coordinate string like e2e4 or e7e8q for
+ * promotions. The caller ensures buf is large enough (recommended 8+).
+ */
+/* Buffer sizes for reproducible outputs. */
+#define REPRO_BOARD_BUF 1024
+#define REPRO_MOVE_BUF 16
+
+static void move_to_coord(const Move *mv, char *buf, size_t n) {
+  if (n == 0) {
+    return;
+  }
+  /* columns: 0 -> 'a', rows: 0 -> rank 8 so convert accordingly */
+  int from_file = mv->from_col;
+  int from_rank = BOARD_SIZE - mv->from_row;
+  int to_file = mv->to_col;
+  int to_rank = BOARD_SIZE - mv->to_row;
+  if ((size_t)snprintf(buf, n, "%c%d%c%d",
+                       'a' + from_file, from_rank, 'a' + to_file, to_rank) >= n) {
+    /* truncated, ensure NUL termination */
+    buf[n-1] = '\0';
+  }
+  if (mv->promotion) {
+    size_t len = strlen(buf);
+    if (len + 2 < n) {
+      /* promotion piece as lowercase letter (q, r, b, n) */
+      buf[len] = (char) tolower('A' + (mv->promotion - 1));
+      buf[len+1] = '\0';
+    }
+  }
+}
+
+/* Wrapper that calls the upstream counterexample printer, then writes a
+ * simple reproducible line to tests/last_repro.txt using the trial seed and
+ * the printed form of the first argument (if any). This removes the need for
+ * the ad-hoc `theft_shim.c` that parsed THEFT_SEED from the environment.
+ */
+
+enum theft_hook_counterexample_res
+pokey_theft_counterexample(const struct theft_hook_counterexample_info *info,
+                           void *env) {
+  (void)env;
+  /* Basic counterexample writer: print a short summary to stdout and
+   * write `tests/last_repro.txt` with the trial seed and a textual form
+   * of the first argument when a print callback is available. This is
+   * intentionally lightweight compared to the upstream printer. */
+  unsigned long long seed = (unsigned long long)info->trial_seed;
+
+  /* Minimal stdout header for failing trial. */
+  fprintf(stdout, "COUNTEREXAMPLE: prop=%s trial=%zu seed=%llu\n",
+          info->prop_name ? info->prop_name : "<anon>", info->trial_id, seed);
+
+  /* Write reproducible artifact: try to print FEN-like board snapshot and
+   * the move in coordinate notation when available. Fall back to printing
+   * the first argument via its print callback. */
+  FILE *outp = fopen("tests/last_repro.txt", "w");
+  if (outp) {
+  char board_buf[REPRO_BOARD_BUF] = {0};
+    /* If arg0 is a Board (best-effort), use sprint_board to capture a
+     * textual snapshot. Otherwise, fall back to the type_info print.
+     */
+    if (info->arity >= 1 && info->type_info && info->type_info[0] &&
+        info->args) {
+      /* Heuristic: many properties pass a Board* as the first arg. If the
+       * size looks like Board, attempt to sprint it. We can't reliably
+       * inspect the dynamic type, so try-catch via known API: call
+       * sprint_board assuming arg0 points to Board.
+       */
+      sprint_board((const Board *)info->args[0], board_buf, sizeof(board_buf));
+    }
+
+    /* Default move text empty; if arg1 is a Move, format it. */
+  char move_buf[REPRO_MOVE_BUF] = {0};
+    if (info->arity >= 2 && info->type_info && info->type_info[1] &&
+        info->args) {
+      /* Assume second argument is a Move pointer */
+      move_to_coord((const Move *)info->args[1], move_buf, sizeof(move_buf));
+    }
+
+    if (board_buf[0]) {
+      fprintf(outp, "REPRO: FEN_OR_BOARD=\"%s\" ", board_buf);
+    }
+    if (move_buf[0]) {
+      fprintf(outp, "MOVE=%s ", move_buf);
+    }
+    fprintf(outp, "SEED=%llu\n", seed);
+
+    /* If we couldn't produce board/move text, fall back to printing arg0
+     * with the provided print callback for extra debugging information.
+     */
+    if (!board_buf[0] && info->arity >= 1 && info->type_info &&
+        info->type_info[0] && info->type_info[0]->print) {
+      fprintf(outp, "ARG0:\n");
+      info->type_info[0]->print(outp, info->args[0], info->type_info[0]->env);
+      fprintf(outp, "\n");
+    }
+
+    fclose(outp);
+  }
+
+  return THEFT_HOOK_COUNTEREXAMPLE_CONTINUE;
+}

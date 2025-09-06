@@ -133,16 +133,12 @@ int main(void) {
 
   if (failures == 0) {
     printf("ALL TESTS PASSED\n");
-    unsigned long long seed = theft_used_seed();
-    if (seed != 0) {
-      printf("THEFT SEED: %llu\n", seed);
-    }
     return 0;
   }
   printf("FAILURES: %d\n", failures);
-  unsigned long long seed = theft_used_seed();
-  if (seed != 0) {
-    printf("THEFT SEED: %llu\n", seed);
-  }
+  /* `tests/last_repro.txt` will be written by the configured theft
+   * counterexample hook when a failing trial is discovered. If present,
+   * CI can collect that file as an artifact for reproducing failures.
+   */
   return 1;
 }

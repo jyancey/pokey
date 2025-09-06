@@ -48,13 +48,6 @@ static enum theft_trial_res castling_rights_property(struct theft *t,
            "rights: %d\n",
            test_board.castling_rights);
     printf("castling_rights_property: BOARD:\n%s\n", buf);
-    unsigned long long s = theft_used_seed();
-    FILE *out = fopen("tests/last_repro.txt", "w");
-    if (out) {
-      fprintf(out, "REPRO: castling king move failure seed=%llu\nBOARD:\n%s\n",
-              s, buf);
-      fclose(out);
-    }
     return THEFT_TRIAL_FAIL;
   }
   board_unmake_move(&test_board, &move_kingside_castle);
@@ -78,12 +71,6 @@ static enum theft_trial_res castling_rights_property(struct theft *t,
            "right: %d\n",
            test_board.castling_rights);
     printf("castling_rights_property: BOARD:\n%s\n", buf);
-    unsigned long long s = theft_used_seed();
-    FILE *out = fopen("tests/last_repro.txt", "w");
-    if (out) {
-      fprintf(out, "REPRO: rook move failure seed=%llu\nBOARD:\n%s\n", s, buf);
-      fclose(out);
-    }
     return THEFT_TRIAL_FAIL;
   }
   board_unmake_move(&test_board, &move_king_forward);
@@ -108,12 +95,6 @@ static enum theft_trial_res castling_rights_property(struct theft *t,
            "right: %d\n",
            test_board.castling_rights);
     printf("castling_rights_property: BOARD:\n%s\n", buf);
-    unsigned long long s = theft_used_seed();
-    FILE *out = fopen("tests/last_repro.txt", "w");
-    if (out) {
-      fprintf(out, "REPRO: capture failure seed=%llu\nBOARD:\n%s\n", s, buf);
-      fclose(out);
-    }
     return THEFT_TRIAL_FAIL;
   }
   board_unmake_move(&test_board, &move_white_queen);
@@ -126,13 +107,20 @@ int run_castling_rights_tests(void) {
    * DEBUG_PROP=castling_rights_property */
   const char *dbg = getenv("DEBUG_PROP");
   if (dbg && strcmp(dbg, "castling_rights_property") == 0) {
-    unsigned long long seed = theft_seed_from_env();
-    if (seed == 0)
-      pokey_theft_seed((uint64_t)314159);
-    enum theft_trial_res tret = castling_rights_property(NULL, NULL);
+    struct theft_run_config cfg = {0};
+    cfg.name = "castling_rights_property-debug";
+    cfg.prop1 = castling_rights_property;
+    static struct theft_type_info ti_copy = {0};
+    theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+    cfg.type_info[0] = &ti_copy;
+    cfg.hooks.counterexample = theft_print_counterexample;
+    cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+    cfg.fork.enable = 0;
+    cfg.trials = 1;
+    enum theft_run_res r = theft_run(&cfg);
     printf("DEBUG_DIRECT: castling_rights_property -> %s\n",
-           tret == THEFT_TRIAL_PASS ? "PASS" : "FAIL");
-    return (tret == THEFT_TRIAL_PASS) ? 0 : 1;
+           r == THEFT_RUN_PASS ? "PASS" : "FAIL");
+    return (r == THEFT_RUN_PASS) ? 0 : 1;
   }
 
   struct theft_run_config cfg = {0};

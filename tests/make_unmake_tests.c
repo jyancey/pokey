@@ -11,7 +11,6 @@
 #include "movegen.h"
 #include "test_decls.h"
 #include "theft.h"
-#include "theft_adapter.h"
 #include "vendor/theft_gen.h"
 #include <stdio.h>
 #include <string.h>
@@ -22,13 +21,13 @@ static enum theft_trial_res make_unmake_property(struct theft *t, void *arg) {
   (void)t;
   (void)arg;
   Board b;
-  if (!theft_gen_random_position(&b, 8)) {
+  if (!theft_gen_random_position(t, &b, 8)) {
     return THEFT_TRIAL_PASS;
   }
   Board copy;
   board_copy(&copy, &b);
   Move mv;
-  if (!theft_gen_random_move(&b, &mv)) {
+  if (!theft_gen_random_move(t, &b, &mv)) {
     return THEFT_TRIAL_PASS;
   }
   board_make_move(&b, &mv);
@@ -42,13 +41,6 @@ static enum theft_trial_res make_unmake_property(struct theft *t, void *arg) {
         printf("make_unmake_property: mismatch at %d,%d expected %d got %d\n",
                r, c, copy.squares[r][c], b.squares[r][c]);
         printf("make_unmake_property: BOARD:\n%s\n", buf);
-        unsigned long long s = theft_used_seed();
-        FILE *f = fopen("tests/last_repro.txt", "w");
-        if (f) {
-          fprintf(f, "REPRO: mismatch at %d,%d seed=%llu\nBOARD:\n%s\n", r, c,
-                  s, buf);
-          fclose(f);
-        }
         return THEFT_TRIAL_FAIL;
       }
     }
@@ -59,13 +51,6 @@ static enum theft_trial_res make_unmake_property(struct theft *t, void *arg) {
     printf("make_unmake_property: current_player mismatch expected %d got %d\n",
            copy.current_player, b.current_player);
     printf("make_unmake_property: BOARD:\n%s\n", buf);
-    unsigned long long s = theft_used_seed();
-    FILE *f = fopen("tests/last_repro.txt", "w");
-    if (f) {
-      fprintf(f, "REPRO: current_player mismatch seed=%llu\nBOARD:\n%s\n", s,
-              buf);
-      fclose(f);
-    }
     return THEFT_TRIAL_FAIL;
   }
   return THEFT_TRIAL_PASS;
@@ -79,14 +64,20 @@ int run_make_unmake_tests(void) {
    */
   const char *dbg = getenv("DEBUG_PROP");
   if (dbg && strcmp(dbg, "make_unmake_property") == 0) {
-    /* Ensure deterministic seed if provided via THEFT_SEED */
-    unsigned long long seed = theft_seed_from_env();
-    if (seed == 0)
-      pokey_theft_seed((uint64_t)314159);
-    enum theft_trial_res tret = make_unmake_property(NULL, NULL);
+    struct theft_run_config cfg = {0};
+    cfg.name = "make_unmake_property-debug";
+    cfg.prop1 = make_unmake_property;
+    static struct theft_type_info ti_copy = {0};
+    theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+    cfg.type_info[0] = &ti_copy;
+    cfg.hooks.counterexample = theft_print_counterexample;
+    cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+    cfg.fork.enable = 0;
+    cfg.trials = 1;
+    enum theft_run_res r = theft_run(&cfg);
     printf("DEBUG_DIRECT: make_unmake_property -> %s\n",
-           tret == THEFT_TRIAL_PASS ? "PASS" : "FAIL");
-    return (tret == THEFT_TRIAL_PASS) ? 0 : 1;
+           r == THEFT_RUN_PASS ? "PASS" : "FAIL");
+    return (r == THEFT_RUN_PASS) ? 0 : 1;
   }
 
   /* Debug search: run the property across a small range of seeds to find
@@ -94,9 +85,19 @@ int run_make_unmake_tests(void) {
    * (keeps run time bounded). */
   if (dbg && strcmp(dbg, "make_unmake_search") == 0) {
     for (unsigned long long s = 1; s <= 5000; ++s) {
-      pokey_theft_seed((uint64_t)s);
-      enum theft_trial_res tret = make_unmake_property(NULL, NULL);
-      if (tret != THEFT_TRIAL_PASS) {
+      struct theft_run_config cfg = {0};
+      cfg.name = "make_unmake_property-search";
+      cfg.prop1 = make_unmake_property;
+      cfg.seed = (theft_seed)s;
+      static struct theft_type_info ti_copy2 = {0};
+      theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy2);
+      cfg.type_info[0] = &ti_copy2;
+      cfg.hooks.counterexample = theft_print_counterexample;
+      cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+      cfg.fork.enable = 0;
+      cfg.trials = 1;
+      enum theft_run_res r = theft_run(&cfg);
+      if (r != THEFT_RUN_PASS) {
         printf("FOUND FAILING SEED: %llu\n", s);
         FILE *f = fopen("tests/last_repro.txt", "w");
         if (f) {

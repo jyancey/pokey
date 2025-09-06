@@ -3,11 +3,10 @@
  */
 #include "theft_gen.h"
 #include "theft.h"
-#include "theft_adapter.h"
 #include <stdint.h>
 #include <stdlib.h>
 
-int theft_gen_random_move(Board *board_ptr, Move *out_move) {
+int theft_gen_random_move(struct theft *th, Board *board_ptr, Move *out_move) {
   MoveList ml;
   move_list_init(&ml);
   Board tmp;
@@ -16,22 +15,23 @@ int theft_gen_random_move(Board *board_ptr, Move *out_move) {
     move_list_free(&ml);
     return 0;
   }
-  /* Use theft's RNG via adapter so tests can be seeded for reproducible runs.
-   */
-  unsigned int sel = pokey_theft_rand_uniform((unsigned int)ml.count);
+  /* Use upstream Theft RNG (theft_random_choice) with the provided
+   * `struct theft *th` context. theft_random_choice returns a value in
+   * [0, ceil). */
+  unsigned int sel = (unsigned int)theft_random_choice(th, (uint64_t)ml.count);
   size_t idx = (size_t)sel;
   *out_move = ml.moves[idx];
   move_list_free(&ml);
   return 1;
 }
 
-int theft_gen_random_position(Board *out, int plies) {
+int theft_gen_random_position(struct theft *th, Board *out, int plies) {
   /* Start from initial position and apply up to `plies` random legal moves. */
   board_from_fen(out,
                  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
   for (int i = 0; i < plies; ++i) {
     Move m;
-    if (!theft_gen_random_move(out, &m)) {
+    if (!theft_gen_random_move(th, out, &m)) {
       return 0; /* no moves available */
     }
     board_make_move(out, &m);

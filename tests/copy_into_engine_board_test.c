@@ -39,13 +39,20 @@ static enum theft_trial_res copy_into_engine_board_property(struct theft *t,
 int run_copy_into_engine_board_test(void) {
   const char *dbg = getenv("DEBUG_PROP");
   if (dbg && strcmp(dbg, "copy_into_engine_board_property") == 0) {
-    unsigned long long seed = theft_seed_from_env();
-    if (seed == 0)
-      pokey_theft_seed((uint64_t)314159);
-    enum theft_trial_res tret = copy_into_engine_board_property(NULL, NULL);
+    struct theft_run_config cfg = {0};
+    cfg.name = "copy_into_engine_board_property-debug";
+    cfg.prop1 = copy_into_engine_board_property;
+    static struct theft_type_info ti_copy = {0};
+    theft_copy_builtin_type_info(THEFT_BUILTIN_uint8_t, &ti_copy);
+    cfg.type_info[0] = &ti_copy;
+    cfg.hooks.counterexample = theft_print_counterexample;
+    cfg.hooks.trial_post = theft_hook_trial_post_print_result;
+    cfg.fork.enable = 0;
+    cfg.trials = 1;
+    enum theft_run_res r = theft_run(&cfg);
     printf("DEBUG_DIRECT: copy_into_engine_board_property -> %s\n",
-           tret == THEFT_TRIAL_PASS ? "PASS" : "FAIL");
-    return (tret == THEFT_TRIAL_PASS) ? 0 : 1;
+           r == THEFT_RUN_PASS ? "PASS" : "FAIL");
+    return (r == THEFT_RUN_PASS) ? 0 : 1;
   }
 
   struct theft_run_config cfg = {0};
