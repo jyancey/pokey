@@ -97,4 +97,4 @@ int run_legal_test(void) {
   return (res == THEFT_RUN_PASS) ? 0 : 1;
 }
 // ...existing code...
-// see tests/legal_tests.c for implementation (copied)
+// see tests/legal_test.c for implementation (copied)

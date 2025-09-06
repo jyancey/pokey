@@ -1,4 +1,4 @@
-/* @(#)mcts_tests.c - Unit tests for lightweight MCTS ordering prior
+/* @(#)mcts_test.c - Unit tests for lightweight MCTS ordering prior
  *
  * Verifies basic behaviors:
  *  - Disabled mode yields zero scores

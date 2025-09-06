@@ -1,6 +1,6 @@
 /* attack_test.c - Unit tests for attack detection helpers (normalized)
  *
- * Adapted from tests/attack_tests.c; exposes run_attack_test() entrypoint.
+ * Adapted from tests/attack_test.c; exposes run_attack_test() entrypoint.
  */
 
 #include "board.h"
