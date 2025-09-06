@@ -1,1 +1,9 @@
-This is a vendored, trimmed copy of silentbicycle/theft.
+Vendored Theft (silentbicycle/theft).
+Scope: only src/, inc/, LICENSE, README, CHANGELOG retained.
+Removed: upstream test/ and vendor/ (greatest) to reduce repo size.
+Update procedure:
+  1. (Optional) note current commit/tag upstream.
+  2. Copy over new inc/*.h and src/*.c/h (exclude object or test files).
+  3. Refresh LICENSE if changed.
+  4. Amend this notice with new tag/commit.
+Upstream: https://github.com/silentbicycle/theft
