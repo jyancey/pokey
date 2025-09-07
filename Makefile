@@ -79,6 +79,7 @@ ENGINE_SRCS := \
 	src/movegen.c \
 	src/search.c \
 	src/mcts.c \
+	src/book.c \
 	src/search_helpers.c \
 	src/uci.c \
 	src/log.c \
@@ -109,7 +110,8 @@ UNIT_TEST_SRCS := \
 	tests/mcts_test.c \
 	tests/order_moves_test.c \
 	tests/ponder_test.c \
-	tests/integration_ponder_test.c
+	tests/integration_ponder_test.c \
+	tests/book_test.c
  
 UNIT_RUNNER := tests/test_runner.c
 
@@ -152,7 +154,7 @@ endif
 	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src \
 		-DRUNNER=run_$(TEST)_test \
 		src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c \
-		src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c \
+		src/search.c src/mcts.c src/book.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c \
 		src/uci_time.c src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c \
 		tests/$(TEST)_test.c tests/run_one.c $(THEFT_UPSTREAM_OBJS) -o run_$(TEST)
 
@@ -162,7 +164,7 @@ unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUN
 	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc \
 	-Itests/vendor/theft_upstream/src -o $@ src/board.c src/board_eval.c \
 	src/board_fen.c src/board_move.c src/movegen.c src/search.c src/mcts.c \
-	src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c \
+	src/book.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c \
 	src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c \
 	$(THEFT_UPSTREAM_OBJS) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
@@ -173,7 +175,7 @@ unit_tests_asan: clean $(THEFT_UPSTREAM_OBJS)
 	-Itests/vendor/theft_upstream/src -o unit_tests_asan src/board.c \
 	src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c \
 	src/search.c src/mcts.c src/search_helpers.c src/uci.c src/log.c \
-	src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft_gen.c \
+	src/uci_move.c src/uci_time.c src/uci_position.c src/book.c tests/vendor/theft_gen.c \
 	tests/vendor/theft_repro_hooks.c $(THEFT_UPSTREAM_OBJS) $(UNIT_TEST_SRCS) \
 	$(UNIT_RUNNER)
 

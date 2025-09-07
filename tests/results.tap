@@ -1,5 +1,5 @@
 TAP version 13
-1..21
+1..22
 ok 1 - attack
 ok 2 - board
 ok 3 - fen_malformed
@@ -21,3 +21,4 @@ ok 18 - order_moves
 ok 19 - mcts
 ok 20 - ponder
 ok 21 - integration_ponder
+ok 22 - book

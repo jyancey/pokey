@@ -80,6 +80,7 @@ int main(void) {
       {"mcts", run_mcts_test},
       {"ponder", run_ponder_test},
       {"integration_ponder", run_integration_ponder_test},
+      {"book", run_book_test},
   };
 
   const int total = (int)(sizeof(tests) / sizeof(tests[0]));

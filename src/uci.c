@@ -1,16 +1,16 @@
-/**
- * @file uci.c
- * @brief UCI protocol handling and I/O orchestration
+/* @(#)uci.c - UCI protocol handling and I/O orchestration
  *
  * uci.c implements the Universal Chess Interface (UCI) protocol parsing
  * and command dispatch used to control the engine. The module handles
  * input parsing, option management, and coordinates search execution by
  * spawning a search thread and reporting bestmove/info lines.
  *
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #include "uci.h"
 #include "board.h"
+#include "board_fen.h"
+#include "book.h"
 #include "log.h"
 #include "mcts.h"
 #include "search.h"
@@ -27,7 +27,7 @@
 #include <strings.h>
 #include <time.h>
 
-#/** Local constants to avoid magic numbers */
+/* Local constants to avoid magic numbers */
 #define DEFAULT_HASH 16
 #define DEFAULT_THREADS 1
 #define PROMO_MASK 0x07
@@ -36,13 +36,16 @@
 #define NAME_KEYWORD_LEN 5  /* length of "name" */
 #define VALUE_KEYWORD_LEN 6 /* length of "value" */
 #define UCINEWGAME_LEN 9    /* length of "ucinewgame" */
+/* Buffer size used when serializing board positions to FEN for book lookup */
+#define FEN_BUF_SZ 256
 
+#define BOOK_PATH_MAX 256
 /* Limits for MCTS-related UCI options */
 #define MCTS_ROOT_BUDGET_MAX 100000
 #define MCTS_NODE_BUDGET_MAX 1000
 #define MCTS_PLAYOUT_DEPTH_MAX 200
 
-/** Global variable to track search status */
+/* Global variable to track search status */
 static int search_active = 0;
 atomic_int stop_search = 0;
 static pthread_t search_thread;
@@ -50,18 +53,21 @@ static pthread_t watchdog_thread;
 static int watchdog_active = 0;
 static pthread_mutex_t watchdog_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-/** Engine options */
+/* Engine options */
 static int option_hash = DEFAULT_HASH;
 static int option_threads = DEFAULT_THREADS;
-/** Additional UCI options (advertised but initially no-op) */
-static int option_ponder = 0;                /** check */
-static int option_ownbook = 0;               /** check */
-static int option_multipv = 1;               /** spin */
-static int option_ucishowcurrline = 0;       /** check */
-static int option_ucishowrefutations = 0;    /** check */
-static int option_uci_limit_strength = 0;    /** check */
-static int option_uci_elo = DEFAULT_UCI_ELO; /** spin */
-static int option_uci_analyse_mode = 0;      /** check */
+/* Additional UCI options (advertised but initially no-op) */
+static int option_ponder = 0;  /** check */
+static int option_ownbook = 0; /** check */
+/* Book options: enable/disable book and path to book file */
+static int option_use_book = 0;                   /* check */
+static char option_book_path[BOOK_PATH_MAX] = ""; /* string */
+static int option_multipv = 1;                    /** spin */
+static int option_ucishowcurrline = 0;            /** check */
+static int option_ucishowrefutations = 0;         /** check */
+static int option_uci_limit_strength = 0;         /** check */
+static int option_uci_elo = DEFAULT_UCI_ELO;      /** spin */
+static int option_uci_analyse_mode = 0;           /** check */
 /* MCTS ordering options */
 static int option_mcts_ordering = MCTS_DEFAULT_ENABLED;            /** check */
 static int option_mcts_root_budget = MCTS_DEFAULT_ROOT_BUDGET;     /** spin */
@@ -307,6 +313,16 @@ void handle_ucinewgame(void) {
 
   /* Initialize engine board to start position */
   board_init(&engine_board);
+  /* If a book is enabled and a path set, (re)load it for the new game */
+  if (option_use_book && option_book_path[0] != '\0') {
+    /* book_unload() is safe to call multiple times */
+    book_unload();
+    if (!book_load(option_book_path)) {
+      log_message("Failed to load book from %s", option_book_path);
+    } else {
+      log_message("Loaded book from %s", option_book_path);
+    }
+  }
   log_board_state();
 }
 
@@ -427,6 +443,11 @@ static void handle_uci(void) {
            option_uci_elo);
   uci_emit("option name UCI_AnalyseMode type check default %s",
            option_uci_analyse_mode ? "true" : "false");
+  /* Book options */
+  uci_emit("option name UseBook type check default %s",
+           option_use_book ? "true" : "false");
+  uci_emit("option name OwnBookPath type string default %s",
+           option_book_path[0] ? option_book_path : "");
   /* MCTS ordering knobs */
   uci_emit("option name MCTSOrdering type check default %s",
            option_mcts_ordering ? "true" : "false");
@@ -484,6 +505,31 @@ void handle_go(const char *command) {
   if (search_active) {
     log_message("Search already active, ignoring 'go' request");
     return;
+  }
+
+  /* If book usage enabled and current position is startpos, try an immediate
+   * book lookup and emit bestmove without starting a full search. This keeps
+   * the integration minimal while providing starter book behavior. */
+  if (option_use_book) {
+    /* Try to serialize the current board position to a canonical FEN and
+     * consult the book for that key. If serialization fails for any reason
+     * (buffer, unexpected state), fall back to the legacy startpos literal
+     * lookup to preserve previous behavior. */
+    char fen_buf[FEN_BUF_SZ];
+    if (board_to_fen(&engine_board, fen_buf, sizeof(fen_buf)) == 0) {
+      const char *book_move = book_get(fen_buf);
+      if (book_move) {
+        uci_emit("bestmove %s", book_move);
+        return;
+      }
+    } else {
+      /* Fallback: try the literal startpos key as before */
+      const char *book_move = book_get("startpos");
+      if (book_move) {
+        uci_emit("bestmove %s", book_move);
+        return;
+      }
+    }
   }
 
   /* Launch search in a background thread */
@@ -626,6 +672,10 @@ void handle_setoption(const char *command) {
 
   if (set_option_bool_named(name_buf, value_buf, "Ponder", &option_ponder) ||
       set_option_bool_named(name_buf, value_buf, "OwnBook", &option_ownbook) ||
+      set_option_bool_named(name_buf, value_buf, "UseBook", &option_use_book) ||
+      /* OwnBookPath is a string option; handle explicitly */
+      (strcasecmp(name_buf, "OwnBookPath") == 0 &&
+       (snprintf(option_book_path, BOOK_PATH_MAX, "%s", value_buf) >= 0)) ||
       set_option_bool_named(name_buf, value_buf, "UCI_ShowCurrLine",
                             &option_ucishowcurrline) ||
       set_option_bool_named(name_buf, value_buf, "UCI_ShowRefutations",
@@ -635,6 +685,22 @@ void handle_setoption(const char *command) {
       set_option_bool_named(name_buf, value_buf, "UCI_AnalyseMode",
                             &option_uci_analyse_mode)) {
     return;
+  }
+
+  /* If book usage option toggled on and path set, attempt to load/unload */
+  if (option_use_book) {
+    if (option_book_path[0] != '\0') {
+      book_unload();
+      if (!book_load(option_book_path)) {
+        log_message("Failed to load book after setoption from %s",
+                    option_book_path);
+      }
+    } else {
+      log_message("Book enabled but OwnBookPath not set");
+    }
+  } else {
+    /* Unload book if disabling */
+    book_unload();
   }
 
   /* Unknown or unhandled option -> log */
