@@ -16,6 +16,11 @@ This repository contains the engine sources (`src/`), public headers
 - Simple, readable C codebase
 - Optional MCTS-based move ordering prior (disabled by default). See docs/How_It_Works.md for details on the delta-based reward mapping used to avoid saturation.
 
+- Safety hardening and refactors (recent)
+
+  - The MCTS ordering code received a focused refactor to extract small helpers for UCT selection and budget loops to improve clarity and reduce function complexity. See `docs/How_It_Works.md` → "Recent implementation notes" for details.
+  - Defensive hardening was applied across the codebase: pointer-difference computations now use `ptrdiff_t` before any unsigned casts, and snprintf/vsnprintf return values are checked to avoid casting negative returns into `size_t`. The per-thread arena alloc helper records malloc fallbacks and frees them on reset to avoid leaks under constrained memory.
+
 ## Requirements
 
 - clang (or a C compiler compatible with C23)

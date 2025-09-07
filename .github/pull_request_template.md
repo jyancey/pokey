@@ -1,11 +1,14 @@
 ## Pull Request Checklist
 
 - [ ] I have read and followed the [CONTRIBUTING.md](../CONTRIBUTING.md) guidelines.
-- [ ] My contribution adds a new instruction, prompt, or chat mode file in the correct directory.
-- [ ] The file follows the required naming convention.
-- [ ] The content is clearly structured and follows the example format.
-- [ ] I have tested my instructions, prompt, or chat mode with GitHub Copilot.
-- [ ] I have run `node update-readme.js` and verified that `README.md` is up to date.
+- [ ] The content is clearly structured and follows the project style.
+- [ ] I have performed a self-review of my own code.
+- [ ] I have commented my code, particularly in hard-to-understand areas.
+- [ ] I have made corresponding changes to the documentation.
+- [ ] I have added tests that prove my fix is effective or that my feature works.
+- [ ] I have tested changes by running the test suite.
+- [ ] I have updated and verified that the `README.md` is correct.
+- [ ] My changes generate no new warnings.
 
 ---
 
@@ -17,10 +20,17 @@
 
 ## Type of Contribution
 
-- [ ] New instruction file.
-- [ ] New prompt file.
-- [ ] New chat mode file.
-- [ ] Other (please specify):
+- [ ]  feat     - new feature
+- [ ]  fix      - bug fix
+- [ ]  refactor - refactoring production code
+- [ ]  style    - formatting, missing semi colons, etc; no code change
+- [ ]  docs     - changes to documentation
+- [ ]  test     - adding or refactoring tests; no production code change
+- [ ]  chore    - updating grunt tasks etc; no production code change
+- [ ]  perf     – performance improvements
+- [ ]  ci       – continuous integration related
+- [ ]  build    – changes that affect the build system or external dependencies
+- [ ]  revert   – reverts a previous commit
 
 ---
 

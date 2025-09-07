@@ -131,6 +131,17 @@ Optional MCTS prior for ordering:
 
 - Note on reward shaping: the MCTS prior uses a delta-based mapping to keep scores well-scaled and avoid saturation. Concretely, both the immediate static prior and shallow rollout rewards are computed from the evaluation delta relative to the parent node (child_eval − parent_eval), then squashed with a tanh and mapped to [0,1]. This stabilizes the prior across positions with large material imbalances while preserving meaningful differences between moves (e.g., captures vs. quiet moves).
 
+### Recent implementation notes
+
+This repository recently received a small refactor and hardening pass focused on the lightweight MCTS prior and surrounding safety code. Relevant implementation details:
+
+- The MCTS scoring code in `src/mcts.c` was refactored: the UCT selection and budget loop were extracted into small helpers (`mcts_select_best_uct`, `mcts_run_budget_loop`, `mcts_seed_initial_rollouts`) to improve clarity and reduce function complexity. There is also a small allocation helper (`mcts_alloc_init_stats`) that centralizes arena allocation and initialization for transient stats arrays.
+- The sentinel pattern used in rollout selection was changed from an unsigned sentinel (`(size_t)-1`) to a signed index (`ptrdiff_t best_idx = -1`) to avoid negative→unsigned conversion pitfalls.
+- Memory-safety hardening: transient arena allocations that fall back to malloc are recorded and freed on reset; helper functions ensure any malloc fallbacks are freed before the arena is reset to avoid leaks.
+- Defensive formatting and casts across the codebase: snprintf/vsnprintf return values and pointer-difference casts were audited and hardened in several source files so negative return values are not cast to `size_t` and pointer differences use `ptrdiff_t` before any unsigned conversion.
+
+These changes are low-risk and aim to make the MCTS prior easier to maintain and safer under stricter compile-time warnings (CI_STRICT). See `src/mcts.c` for the exact helper names and call sites.
+
 ## Concurrency & UCI interaction
 
 - The engine runs the search in a dedicated thread while the main thread handles UCI commands (`src/uci.c`).
