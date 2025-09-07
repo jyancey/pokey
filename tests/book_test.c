@@ -25,6 +25,15 @@ int run_book_test(void) {
   if (move_str2) {
     TEST_ASSERT(strcmp(move_str2, "e7e5") == 0);
   }
+  /* Deterministic seeded sampling: same seed should return same move and
+   * returned move must be one of the book moves for that FEN. */
+  const char *samp1 = book_get_weighted_random_seeded(fen_key, 1U);
+  const char *samp2 = book_get_weighted_random_seeded(fen_key, 1U);
+  TEST_ASSERT(samp1 != NULL && samp2 != NULL);
+  if (samp1 && samp2) {
+    TEST_ASSERT(strcmp(samp1, samp2) == 0);
+    TEST_ASSERT((strcmp(samp1, "e7e5") == 0) || (strcmp(samp1, "e7e6") == 0));
+  }
   book_unload();
   return failures;
 }

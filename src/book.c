@@ -5,7 +5,7 @@
  * Not optimized for large books - simple chained hash table sufficient for
  * small hobby use. Stored strings are heap-allocated and freed on unload.
  *
- * Copyright (c) 2024 by John Yancey
+ * Copyright (c) 2025 by John Yancey
  */
 
 #include "book.h"
@@ -70,6 +70,18 @@ static unsigned fnv1a_hash_len(const char *str, size_t len) {
     hash *= FNV_PRIME;
   }
   return hash;
+}
+
+/* Small helper: FNV-1a hash over a NUL-terminated UCI string. Kept at
+ * file scope so it can be reused by multiple functions. */
+static unsigned uci_hash_fn(const char *str_in) {
+  unsigned hval = FNV_OFFSET_BASIS;
+  const char *p = str_in;
+  while (*p) {
+    hval ^= (unsigned)(unsigned char)*p++;
+    hval *= FNV_PRIME;
+  }
+  return hval;
 }
 
 /* Find a BookEntry matching fen; considers both the full-fen bucket and the
@@ -318,27 +330,8 @@ const char *book_get_weighted_random(const char *fen) {
   return NULL;
 }
 
-/* Helper: parse a UCI move string into a Move and compare against MoveList
- * entries. Returns 1 if move_str matches children->moves[i], writing the
- * corresponding index into out_index. Uses format_uci_move to compare.
- * This helper is conservative: returns 0 on parse failures. */
-static int uci_move_to_child_index(const char *move_str,
-                                   const MoveList *children, int *out_index) {
-  if (!move_str || !children || !out_index) {
-    return 0;
-  }
-  /* For each child, format it into UCI and compare strings. */
-  enum { UCI_BUF_SZ = 8 };
-  char uci_buf[UCI_BUF_SZ];
-  for (size_t ci = 0; ci < children->count; ++ci) {
-    format_uci_move(&children->moves[ci], uci_buf, sizeof uci_buf);
-    if (strcmp(uci_buf, move_str) == 0) {
-      *out_index = (int)ci;
-      return 1;
-    }
-  }
-  return 0;
-}
+/* uci_move_to_child_index removed: mapping is done via a temporary hash
+ * in book_get_weights_for_children to avoid repeated formatting loops. */
 
 int book_get_weights_for_children(const char *fen, const MoveList *children,
                                   int *out_weights) {
@@ -353,16 +346,60 @@ int book_get_weights_for_children(const char *fen, const MoveList *children,
   for (size_t i = 0; i < children->count; ++i) {
     out_weights[i] = 0;
   }
+  /* Build a temporary hash map from UCI move string -> child index so we
+   * can map book moves to children in roughly O(children + book_moves).
+   * For small branching factors this is cheap and faster than repeated
+   * formatting comparisons. */
+  size_t tbl_size = 1;
+  while (tbl_size < children->count * 2 + 1) {
+    tbl_size <<= 1;
+  }
+  /* Each bucket stores index into children or -1 for empty */
+  int *tbl_idx = (int *)malloc(sizeof(int) * tbl_size);
+  if (!tbl_idx) {
+    return 0;
+  }
+  for (size_t ii = 0; ii < tbl_size; ++ii) {
+    tbl_idx[ii] = -1;
+  }
+
+  /* helper: use file-scope FNV-1a hash for the small UCI string */
+
+  /* fill table */
+  enum { UCI_BUF_SZ = 8 };
+  char uci_buf[UCI_BUF_SZ];
+  for (size_t i = 0; i < children->count; ++i) {
+    format_uci_move(&children->moves[i], uci_buf, sizeof uci_buf);
+    unsigned hash_val = uci_hash_fn(uci_buf);
+    size_t pos = (size_t)(hash_val & (tbl_size - 1));
+    /* linear probing */
+    while (tbl_idx[pos] != -1) {
+      pos = (pos + 1) & (tbl_size - 1);
+    }
+    tbl_idx[pos] = (int)i;
+  }
+
+  /* Now walk book moves and map into children via hash lookup */
   struct MoveWeight *mwptr = iter->moves;
   while (mwptr) {
-    int child_idx = -1;
-    if (uci_move_to_child_index(mwptr->move, children, &child_idx)) {
-      if (child_idx >= 0 && (size_t)child_idx < children->count) {
-        out_weights[child_idx] += mwptr->weight;
+    unsigned h2 = uci_hash_fn(mwptr->move);
+    size_t pos2 = (size_t)(h2 & (tbl_size - 1));
+    int found_index = -1;
+    while (tbl_idx[pos2] != -1) {
+      int child_index = tbl_idx[pos2];
+      format_uci_move(&children->moves[child_index], uci_buf, sizeof uci_buf);
+      if (strcmp(uci_buf, mwptr->move) == 0) {
+        found_index = child_index;
+        break;
       }
+      pos2 = (pos2 + 1) & (tbl_size - 1);
+    }
+    if (found_index >= 0) {
+      out_weights[found_index] += mwptr->weight;
     }
     mwptr = mwptr->next;
   }
+  free(tbl_idx);
   return 1;
   return 0;
 }
