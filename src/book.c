@@ -16,23 +16,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Small fixed-size hash table for simplicity */
-#define BOOK_BUCKETS 4096U
-#define MAX_LINE 1024
-
-typedef struct BookEntry {
-  char *fen;
-  /* For weighted moves we store a small list of MoveWeight entries per
-   * FEN. For simplicity we keep them on the same BookEntry struct in a
-   * linked-list of move nodes attached to the fen bucket. */
-  struct MoveWeight {
-    char *move;
-    int weight;
-    struct MoveWeight *next;
-  } *moves;
-  struct BookEntry *next;
-} BookEntry;
-
 static BookEntry *buckets[BOOK_BUCKETS];
 
 /* FNV-1a constants named to avoid magic-number lint warnings */
@@ -72,16 +55,36 @@ static unsigned fnv1a_hash_len(const char *str, size_t len) {
   return hash;
 }
 
-/* Small helper: FNV-1a hash over a NUL-terminated UCI string. Kept at
- * file scope so it can be reused by multiple functions. */
-static unsigned uci_hash_fn(const char *str_in) {
-  unsigned hval = FNV_OFFSET_BASIS;
-  const char *p = str_in;
-  while (*p) {
-    hval ^= (unsigned)(unsigned char)*p++;
-    hval *= FNV_PRIME;
+/* Small helpers to reduce parsing complexity in book_process_line. */
+static char *skip_leading_ws(char *src) {
+  while (*src == ' ' || *src == '\t') {
+    ++src;
   }
-  return hval;
+  return src;
+}
+
+static void trim_trailing_ws(char *strbuf) {
+  if (!strbuf || *strbuf == '\0') {
+    return;
+  }
+  char *endp = strbuf + strlen(strbuf) - 1;
+  while (endp >= strbuf &&
+         (*endp == '\n' || *endp == '\r' || *endp == ' ' || *endp == '\t')) {
+    *endp = '\0';
+    --endp;
+  }
+}
+
+static int is_numeric_str(const char *str) {
+  if (!str || *str == '\0') {
+    return 0;
+  }
+  for (const char *iter = str; *iter; ++iter) {
+    if (*iter < '0' || *iter > '9') {
+      return 0;
+    }
+  }
+  return 1;
 }
 
 /* Find a BookEntry matching fen; considers both the full-fen bucket and the
@@ -116,88 +119,68 @@ static BookEntry *find_entry_for_fen(const char *fen) {
   return NULL;
 }
 
-/* helper: process a single non-empty line (returns 1 on inserted, 0 otherwise)
- */
-static int book_process_line(char *line) {
-  /* Trim leading space */
-  char *ptr = line;
-  while (*ptr == ' ' || *ptr == '\t') {
-    ++ptr;
+/* Parse a single non-empty line into fen/move/weight; returns 1 on success */
+static int split_line_into_fen_move_weight(char *line_buf, char **fen_out,
+                                           char **move_out, char **weight_out) {
+  if (!line_buf || !fen_out || !move_out || !weight_out) {
+    return 0;
   }
+  /* Use small helpers to keep parsing logic readable */
+  char *ptr = skip_leading_ws(line_buf);
   if (*ptr == '\0' || *ptr == '\n' || *ptr == '#') {
     return 0;
   }
-  /* We'll parse tokens from the end so we can accept a full FEN (which
-   * contains spaces) or a piece-placement-only key. Algorithm:
-   *  - trim trailing whitespace/newline
-   *  - find last token (could be weight or move)
-   *  - if last token is numeric, treat it as weight and extract previous
-   *    token as move; otherwise last token is move and no weight present
-   *  - remaining prefix is the FEN key (may contain spaces)
-   */
-  /* Trim trailing whitespace/newline */
-  char *end = ptr + strlen(ptr) - 1;
-  while (end >= ptr &&
-         (*end == '\n' || *end == '\r' || *end == ' ' || *end == '\t')) {
-    *end = '\0';
-    --end;
-  }
+  trim_trailing_ws(ptr);
   if (ptr[0] == '\0') {
     return 0;
   }
-  /* Find last space to separate last token */
+  char *end = ptr + strlen(ptr) - 1;
   char *last_space = NULL;
-  for (char *q = end; q >= ptr; --q) {
-    if (*q == ' ' || *q == '\t') {
-      last_space = q;
+  for (char *scan = end; scan >= ptr; --scan) {
+    if (*scan == ' ' || *scan == '\t') {
+      last_space = scan;
       break;
     }
   }
-  char *fen = NULL;
-  char *move = NULL;
-  char *weight_tok = NULL;
   if (!last_space) {
-    /* Single token line (not useful) */
     return 0;
   }
   char *last_tok = last_space + 1;
   *last_space = '\0';
-  /* Check if last_tok is numeric -> weight */
-  int is_num = 1;
-  for (char *c = last_tok; *c; ++c) {
-    if (*c < '0' || *c > '9') {
-      is_num = 0;
-      break;
-    }
-  }
-  if (is_num && last_tok[0] != '\0') {
-    weight_tok = last_tok;
-    /* find previous token (move) */
+  if (is_numeric_str(last_tok)) {
+    *weight_out = last_tok;
     char *prev_space = strrchr(ptr, ' ');
     if (!prev_space) {
       return 0;
     }
-    move = prev_space + 1;
+    *move_out = prev_space + 1;
     *prev_space = '\0';
-    fen = ptr;
+    *fen_out = ptr;
   } else {
-    /* last_tok is move */
-    move = last_tok;
-    fen = ptr;
+    *weight_out = NULL;
+    *move_out = last_tok;
+    *fen_out = ptr;
   }
-  /* Trim leading spaces of fen */
-  while (*fen == ' ' || *fen == '\t') {
-    fen++;
+  *fen_out = skip_leading_ws(*fen_out);
+  if ((*fen_out)[0] == '\0' || (*move_out)[0] == '\0') {
+    return 0;
   }
-  if (fen[0] == '\0' || move[0] == '\0') {
+  return 1;
+}
+
+/* helper: process a single non-empty line (returns 1 on inserted, 0 otherwise)
+ */
+static int book_process_line(char *line) {
+  char *fen = NULL;
+  char *move = NULL;
+  char *weight_tok = NULL;
+  if (!split_line_into_fen_move_weight(line, &fen, &move, &weight_tok)) {
     return 0;
   }
   unsigned idx = fnv1a_hash(fen) % BOOK_BUCKETS;
   BookEntry *iter = buckets[idx];
-  /* Search for existing entry for this FEN */
   while (iter) {
     if (fen_equal_prefix(iter->fen, fen)) {
-      /* Existing FEN: check if move already present and sum weights */
       struct MoveWeight *mwptr = iter->moves;
       while (mwptr) {
         if (strcmp(mwptr->move, move) == 0) {
@@ -213,7 +196,6 @@ static int book_process_line(char *line) {
         }
         mwptr = mwptr->next;
       }
-      /* Move not found; append new MoveWeight */
       struct MoveWeight *new_mw = (struct MoveWeight *)malloc(sizeof *new_mw);
       if (!new_mw) {
         return 0;
@@ -229,7 +211,6 @@ static int book_process_line(char *line) {
     }
     iter = iter->next;
   }
-  /* No existing FEN entry: create one and attach the first move */
   BookEntry *entry = (BookEntry *)malloc(sizeof *entry);
   if (!entry) {
     return 0;
@@ -238,7 +219,6 @@ static int book_process_line(char *line) {
   entry->moves = NULL;
   entry->next = buckets[idx];
   buckets[idx] = entry;
-  /* Add the first move */
   struct MoveWeight *firstmw = (struct MoveWeight *)malloc(sizeof *firstmw);
   if (!firstmw) {
     return 0;
@@ -330,8 +310,27 @@ const char *book_get_weighted_random(const char *fen) {
   return NULL;
 }
 
-/* uci_move_to_child_index removed: mapping is done via a temporary hash
- * in book_get_weights_for_children to avoid repeated formatting loops. */
+/* Helper: parse a UCI move string into a Move and compare against MoveList
+ * entries. Returns 1 if move_str matches children->moves[i], writing the
+ * corresponding index into out_index. Uses format_uci_move to compare.
+ * This helper is conservative: returns 0 on parse failures. */
+static int uci_move_to_child_index(const char *move_str,
+                                   const MoveList *children, int *out_index) {
+  if (!move_str || !children || !out_index) {
+    return 0;
+  }
+  /* For each child, format it into UCI and compare strings. */
+  enum { UCI_BUF_SZ = 8 };
+  char uci_buf[UCI_BUF_SZ];
+  for (size_t ci = 0; ci < children->count; ++ci) {
+    format_uci_move(&children->moves[ci], uci_buf, sizeof uci_buf);
+    if (strcmp(uci_buf, move_str) == 0) {
+      *out_index = (int)ci;
+      return 1;
+    }
+  }
+  return 0;
+}
 
 int book_get_weights_for_children(const char *fen, const MoveList *children,
                                   int *out_weights) {
@@ -346,60 +345,16 @@ int book_get_weights_for_children(const char *fen, const MoveList *children,
   for (size_t i = 0; i < children->count; ++i) {
     out_weights[i] = 0;
   }
-  /* Build a temporary hash map from UCI move string -> child index so we
-   * can map book moves to children in roughly O(children + book_moves).
-   * For small branching factors this is cheap and faster than repeated
-   * formatting comparisons. */
-  size_t tbl_size = 1;
-  while (tbl_size < children->count * 2 + 1) {
-    tbl_size <<= 1;
-  }
-  /* Each bucket stores index into children or -1 for empty */
-  int *tbl_idx = (int *)malloc(sizeof(int) * tbl_size);
-  if (!tbl_idx) {
-    return 0;
-  }
-  for (size_t ii = 0; ii < tbl_size; ++ii) {
-    tbl_idx[ii] = -1;
-  }
-
-  /* helper: use file-scope FNV-1a hash for the small UCI string */
-
-  /* fill table */
-  enum { UCI_BUF_SZ = 8 };
-  char uci_buf[UCI_BUF_SZ];
-  for (size_t i = 0; i < children->count; ++i) {
-    format_uci_move(&children->moves[i], uci_buf, sizeof uci_buf);
-    unsigned hash_val = uci_hash_fn(uci_buf);
-    size_t pos = (size_t)(hash_val & (tbl_size - 1));
-    /* linear probing */
-    while (tbl_idx[pos] != -1) {
-      pos = (pos + 1) & (tbl_size - 1);
-    }
-    tbl_idx[pos] = (int)i;
-  }
-
-  /* Now walk book moves and map into children via hash lookup */
   struct MoveWeight *mwptr = iter->moves;
   while (mwptr) {
-    unsigned h2 = uci_hash_fn(mwptr->move);
-    size_t pos2 = (size_t)(h2 & (tbl_size - 1));
-    int found_index = -1;
-    while (tbl_idx[pos2] != -1) {
-      int child_index = tbl_idx[pos2];
-      format_uci_move(&children->moves[child_index], uci_buf, sizeof uci_buf);
-      if (strcmp(uci_buf, mwptr->move) == 0) {
-        found_index = child_index;
-        break;
+    int child_idx = -1;
+    if (uci_move_to_child_index(mwptr->move, children, &child_idx)) {
+      if (child_idx >= 0 && (size_t)child_idx < children->count) {
+        out_weights[child_idx] += mwptr->weight;
       }
-      pos2 = (pos2 + 1) & (tbl_size - 1);
-    }
-    if (found_index >= 0) {
-      out_weights[found_index] += mwptr->weight;
     }
     mwptr = mwptr->next;
   }
-  free(tbl_idx);
   return 1;
   return 0;
 }
@@ -407,11 +362,13 @@ int book_get_weights_for_children(const char *fen, const MoveList *children,
 /* Seeded weighted selection: use a simple xorshift32 on seed to pick an index
  * deterministically for tests. */
 static unsigned xorshift32_seed(unsigned *state_ptr) {
-  unsigned v = *state_ptr;
-  v ^= v << 13U;
-  v ^= v >> 17U;
-  v ^= v << 5U;
-  *state_ptr = v ? v : 0x9E3779B9U;
+  enum { XOR_A = 13U, XOR_B = 17U, XOR_C = 5U };
+  const unsigned GOLDEN_RATIO = 0x9E3779B9U;
+  unsigned state_val = *state_ptr;
+  state_val ^= state_val << XOR_A;
+  state_val ^= state_val >> XOR_B;
+  state_val ^= state_val << XOR_C;
+  *state_ptr = state_val ? state_val : GOLDEN_RATIO;
   return *state_ptr;
 }
 
@@ -435,7 +392,8 @@ const char *book_get_weighted_random_seeded(const char *fen, unsigned seed) {
   if (total <= 0) {
     return NULL;
   }
-  unsigned state = seed ? seed : 0xC0FFEEU;
+  const unsigned DEFAULT_SEED = 0xC0FFEEU;
+  unsigned state = seed ? seed : DEFAULT_SEED;
   uint32_t pick = xorshift32_seed(&state) % (uint32_t)total;
   mwptr = iter->moves;
   int acc = 0;

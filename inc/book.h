@@ -6,7 +6,7 @@
  * Lines beginning with '#' are comments. The loader stores the first move
  * seen for each FEN.
  *
- * Copyright (c) 2024 by John Yancey
+ * Copyright (c) 2025 by John Yancey
  */
 #ifndef BOOK_H
 #define BOOK_H
@@ -17,6 +17,23 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* Small fixed-size hash table for simplicity */
+#define BOOK_BUCKETS 4096U
+#define MAX_LINE 1024
+
+typedef struct BookEntry {
+  char *fen;
+  /* For weighted moves we store a small list of MoveWeight entries per
+   * FEN. For simplicity we keep them on the same BookEntry struct in a
+   * linked-list of move nodes attached to the fen bucket. */
+  struct MoveWeight {
+    char *move;
+    int weight;
+    struct MoveWeight *next;
+  } *moves;
+  struct BookEntry *next;
+} BookEntry;
 
 /* Load a book file. Returns 1 on success, 0 on failure. */
 int book_load(const char *path);
