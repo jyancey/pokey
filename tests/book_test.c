@@ -15,7 +15,9 @@ int run_book_test(void) {
   const char *move_str = book_get("startpos");
   TEST_ASSERT(move_str != NULL);
   if (move_str) {
-    TEST_ASSERT(strcmp(move_str, "e2e4") == 0);
+    /* Accept either e2e4 or d2d4 as the preferred opening (book expanded) */
+    TEST_ASSERT((strcmp(move_str, "e2e4") == 0) ||
+                (strcmp(move_str, "d2d4") == 0));
   }
   /* Also test a non-startpos FEN -> move mapping present in the sample book */
   const char *fen_key =
