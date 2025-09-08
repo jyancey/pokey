@@ -1,16 +1,16 @@
-/**
- * @file uci.c
- * @brief UCI protocol handling and I/O orchestration
+/* @(#)uci.c - UCI protocol handling and I/O orchestration
  *
  * uci.c implements the Universal Chess Interface (UCI) protocol parsing
  * and command dispatch used to control the engine. The module handles
  * input parsing, option management, and coordinates search execution by
  * spawning a search thread and reporting bestmove/info lines.
  *
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #include "uci.h"
 #include "board.h"
+#include "board_fen.h"
+#include "book.h"
 #include "log.h"
 #include "mcts.h"
 #include "search.h"
@@ -27,7 +27,7 @@
 #include <strings.h>
 #include <time.h>
 
-#/** Local constants to avoid magic numbers */
+/* Local constants to avoid magic numbers */
 #define DEFAULT_HASH 16
 #define DEFAULT_THREADS 1
 #define PROMO_MASK 0x07
@@ -36,13 +36,27 @@
 #define NAME_KEYWORD_LEN 5  /* length of "name" */
 #define VALUE_KEYWORD_LEN 6 /* length of "value" */
 #define UCINEWGAME_LEN 9    /* length of "ucinewgame" */
+/* Buffer size used when serializing board positions to FEN for book lookup */
+#define FEN_BUF_SZ 256
 
+#define BOOK_PATH_MAX 256
 /* Limits for MCTS-related UCI options */
 #define MCTS_ROOT_BUDGET_MAX 100000
 #define MCTS_NODE_BUDGET_MAX 1000
 #define MCTS_PLAYOUT_DEPTH_MAX 200
 
-/** Global variable to track search status */
+/* Structure to pass parameters into the search thread */
+typedef struct {
+  int depth;
+  Board *board_copy;
+  /* Owned buffer for searchmoves string (if any). Search thread owns the
+   * SearchParams allocation and will free it after use, so storing the
+   * string here is safe. */
+  char searchmoves_buf[MOVES_BUF_SIZE];
+  SearchOptions opts;
+} SearchParams;
+
+/* Global variable to track search status */
 static int search_active = 0;
 atomic_int stop_search = 0;
 static pthread_t search_thread;
@@ -50,26 +64,29 @@ static pthread_t watchdog_thread;
 static int watchdog_active = 0;
 static pthread_mutex_t watchdog_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-/** Engine options */
+/* Engine options */
 static int option_hash = DEFAULT_HASH;
 static int option_threads = DEFAULT_THREADS;
-/** Additional UCI options (advertised but initially no-op) */
-static int option_ponder = 0;                /** check */
-static int option_ownbook = 0;               /** check */
-static int option_multipv = 1;               /** spin */
-static int option_ucishowcurrline = 0;       /** check */
-static int option_ucishowrefutations = 0;    /** check */
-static int option_uci_limit_strength = 0;    /** check */
-static int option_uci_elo = DEFAULT_UCI_ELO; /** spin */
-static int option_uci_analyse_mode = 0;      /** check */
+/* Additional UCI options (advertised but initially no-op) */
+static int option_ponder = 0;  /* check */
+static int option_ownbook = 0; /* check */
+/* Book options: enable/disable book and path to book file */
+static int option_use_book = 0;                   /* check  */
+static char option_book_path[BOOK_PATH_MAX] = ""; /* string */
+static int option_multipv = 1;                    /* spin   */
+static int option_ucishowcurrline = 0;            /* check  */
+static int option_ucishowrefutations = 0;         /* check  */
+static int option_uci_limit_strength = 0;         /* check  */
+static int option_uci_elo = DEFAULT_UCI_ELO;      /* spin   */
+static int option_uci_analyse_mode = 0;           /* check  */
 /* MCTS ordering options */
-static int option_mcts_ordering = MCTS_DEFAULT_ENABLED;            /** check */
-static int option_mcts_root_budget = MCTS_DEFAULT_ROOT_BUDGET;     /** spin */
-static int option_mcts_node_budget = MCTS_DEFAULT_NODE_BUDGET;     /** spin */
-static int option_mcts_playout_depth = MCTS_DEFAULT_PLAYOUT_DEPTH; /** spin */
+static int option_mcts_ordering = MCTS_DEFAULT_ENABLED;            /* check  */
+static int option_mcts_root_budget = MCTS_DEFAULT_ROOT_BUDGET;     /* spin   */
+static int option_mcts_node_budget = MCTS_DEFAULT_NODE_BUDGET;     /* spin   */
+static int option_mcts_playout_depth = MCTS_DEFAULT_PLAYOUT_DEPTH; /* spin   */
 
-/** (Constants defined above in the UCI option constants section.) */
-/** Suppress warnings about unused engine options until they are implemented. */
+/* (Constants defined above in the UCI option constants section.)
+ * Suppress warnings about unused engine options until they are implemented. */
 static void use_engine_options(void) {
   (void)option_hash;
   (void)option_threads;
@@ -87,12 +104,12 @@ static void use_engine_options(void) {
   (void)option_mcts_playout_depth;
 }
 
-/** Ponder control flag set by handle_ponderhit() when the GUI signals the
+/* Ponder control flag set by handle_ponderhit() when the GUI signals the
  * engine that the move the engine was pondering was played. Volatile so it
  * can be observed across threads. */
 volatile int ponder_hit = 0;
 
-/** Parse a boolean-like option value. Empty value or "true" -> 1, else 0. */
+/* Parse a boolean-like option value. Empty value or "true" -> 1, else 0. */
 static int parse_bool_option(const char *value) {
   if (!value) {
     return 0;
@@ -103,18 +120,7 @@ static int parse_bool_option(const char *value) {
   return (strcasecmp(value, "true") == 0) ? 1 : 0;
 }
 
-/** Structure to pass parameters into the search thread */
-typedef struct {
-  int depth;
-  Board *board_copy;
-  /* Owned buffer for searchmoves string (if any). Search thread owns the
-   * SearchParams allocation and will free it after use, so storing the
-   * string here is safe. */
-  char searchmoves_buf[MOVES_BUF_SIZE];
-  SearchOptions opts;
-} SearchParams;
-
-/** Thread function that runs the search and prints bestmove */
+/* Thread function that runs the search and prints bestmove */
 static void *search_thread_func(void *arg) {
   /* Keep params on the heap until the thread finishes so searchmoves_buf
    * remains valid for the duration of the search. */
@@ -126,7 +132,7 @@ static void *search_thread_func(void *arg) {
 
   log_message("Search thread started (depth=%d)", params->depth);
 
-  /** If this search was started in ponder mode, wait here until either the
+  /* If this search was started in ponder mode, wait here until either the
    * GUI signals 'ponderhit' (the user played the move the engine was
    * pondering) or a stop request is received. On ponderhit we continue the
    * full search; on stop we abort. */
@@ -179,12 +185,12 @@ static void *search_thread_func(void *arg) {
   }
   uci_emit("bestmove %s", uci_move);
 
-  /** Free the heap-allocated Board owned by this thread */
+  /* Free the heap-allocated Board owned by this thread */
   if (thread_board_ptr) {
     free(thread_board_ptr);
   }
 
-  /** Free the SearchParams heap allocation (owned by this thread) */
+  /* Free the SearchParams heap allocation (owned by this thread) */
   free(params);
   /* If a watchdog thread is active, wait for it to finish to avoid races */
   pthread_mutex_lock(&watchdog_mutex);
@@ -202,7 +208,7 @@ static void *search_thread_func(void *arg) {
   return NULL;
 }
 
-/** Watchdog thread: sleeps for the provided milliseconds then signals stop */
+/* Watchdog thread: sleeps for the provided milliseconds then signals stop */
 static void *watchdog_thread_func(void *arg) {
   long millis = *(long *)arg;
   free(arg);
@@ -211,7 +217,7 @@ static void *watchdog_thread_func(void *arg) {
     return NULL;
   }
 
-  /** Sleep in small increments so stop_search can preempt early */
+  /* Sleep in small increments so stop_search can preempt early */
   long slept_ms = 0;
   const long WATCHDOG_STEP_MS = 50L;
   const long MS_PER_SEC = 1000L;
@@ -227,7 +233,7 @@ static void *watchdog_thread_func(void *arg) {
   if (atomic_load(&stop_search) == 0) {
     atomic_store(&stop_search, 1);
     log_message("Watchdog: time expired (%ld ms), requesting stop", millis);
-    /** If search thread is active, main thread will join it in handle_stop. */
+    /* If search thread is active, main thread will join it in handle_stop. */
   }
 
   pthread_mutex_lock(&watchdog_mutex);
@@ -251,13 +257,13 @@ void uci_loop(void) {
       break;
     }
 
-    /** Remove newline */
+    /* Remove newline */
     input[strcspn(input, "\n")] = 0;
 
-    /** Log the command */
+    /* Log the command */
     log_message("Received command: %s", input);
 
-    /** Parse command */
+    /* Parse command */
     if (strncmp(input, "uci", CMD_UCI_LEN) == 0) {
       handle_uci();
     } else if (strncmp(input, "isready", CMD_ISREADY_LEN) == 0) {
@@ -272,7 +278,7 @@ void uci_loop(void) {
     } else if (strncmp(input, "stop", CMD_STOP_LEN) == 0) {
       handle_stop();
     } else if (strncmp(input, "ponderhit", CMD_PONDERHIT_LEN) == 0) {
-      /** GUI indicates the user played the move we were pondering */
+      /* GUI indicates the user played the move we were pondering */
       handle_ponderhit();
     } else if (strncmp(input, "quit", CMD_QUIT_LEN) == 0) {
       handle_quit();
@@ -282,7 +288,7 @@ void uci_loop(void) {
   }
 }
 
-/** Handle the UCI 'ponderhit' notification from the GUI */
+/* Handle the UCI 'ponderhit' notification from the GUI */
 void handle_ponderhit(void) {
   log_message("Received ponderhit");
   ponder_hit = 1;
@@ -307,10 +313,20 @@ void handle_ucinewgame(void) {
 
   /* Initialize engine board to start position */
   board_init(&engine_board);
+  /* If a book is enabled and a path set, (re)load it for the new game */
+  if (option_use_book && option_book_path[0] != '\0') {
+    /* book_unload() is safe to call multiple times */
+    book_unload();
+    if (!book_load(option_book_path)) {
+      log_message("Failed to load book from %s", option_book_path);
+    } else {
+      log_message("Loaded book from %s", option_book_path);
+    }
+  }
   log_board_state();
 }
 
-/** Helper setters for setoption handling (file-scope to keep functions valid
+/* Helper setters for setoption handling (file-scope to keep functions valid
  * in ISO C). Return 1 if the option matched and was set, 0 otherwise. */
 static int set_option_int_named(const char *name_buf, const char *value_buf,
                                 const char *opt_name, int *opt_var, int min,
@@ -342,9 +358,8 @@ static int set_option_bool_named(const char *name_buf, const char *value_buf,
   return 1;
 }
 
-/** Helper: parse "setoption name ... value ..." into name_buf and value_buf.
- * If value is absent, value_buf will be empty string.
- */
+/* Helper: parse "setoption name ... value ..." into name_buf and value_buf.
+ * If value is absent, value_buf will be empty string. */
 static void parse_setoption_kv(const char *command, char *name_buf,
                                size_t name_bufsz, char *value_buf,
                                size_t value_bufsz) {
@@ -386,7 +401,7 @@ static void parse_setoption_kv(const char *command, char *name_buf,
     }
   }
 
-  /** Trim trailing spaces */
+  /* Trim trailing spaces */
   for (int i = (int)strlen(name_buf) - 1;
        i >= 0 && isspace((unsigned char)name_buf[i]); i--) {
     name_buf[i] = '\0';
@@ -397,10 +412,10 @@ static void parse_setoption_kv(const char *command, char *name_buf,
   }
 }
 
-/** Return whether a search is currently active (for external callers) */
+/* Return whether a search is currently active (for external callers) */
 int uci_is_search_active(void) { return search_active; }
 
-/** Handle the 'uci' command: advertise engine identity and options */
+/* Handle the 'uci' command: advertise engine identity and options */
 static void handle_uci(void) {
   log_message("Handling UCI command");
   uci_emit("id name Pokey Chess Engine");
@@ -427,6 +442,11 @@ static void handle_uci(void) {
            option_uci_elo);
   uci_emit("option name UCI_AnalyseMode type check default %s",
            option_uci_analyse_mode ? "true" : "false");
+  /* Book options */
+  uci_emit("option name UseBook type check default %s",
+           option_use_book ? "true" : "false");
+  uci_emit("option name OwnBookPath type string default %s",
+           option_book_path[0] ? option_book_path : "");
   /* MCTS ordering knobs */
   uci_emit("option name MCTSOrdering type check default %s",
            option_mcts_ordering ? "true" : "false");
@@ -445,10 +465,6 @@ static void handle_is_ready(void) {
   log_message("Handling isready command");
   uci_emit("readyok");
 }
-
-/* Forward declaration for ponderhit handler */
-
-/* Forward declarations for static handle_* functions */
 
 static void handle_position(const char *command) {
   log_message("Handling position command: %s", command);
@@ -486,6 +502,31 @@ void handle_go(const char *command) {
     return;
   }
 
+  /* If book usage enabled and current position is startpos, try an immediate
+   * book lookup and emit bestmove without starting a full search. This keeps
+   * the integration minimal while providing starter book behavior. */
+  if (option_use_book) {
+    /* Try to serialize the current board position to a canonical FEN and
+     * consult the book for that key. If serialization fails for any reason
+     * (buffer, unexpected state), fall back to the legacy startpos literal
+     * lookup to preserve previous behavior. */
+    char fen_buf[FEN_BUF_SZ];
+    if (board_to_fen(&engine_board, fen_buf, sizeof(fen_buf)) == 0) {
+      const char *book_move = book_get(fen_buf);
+      if (book_move) {
+        uci_emit("bestmove %s", book_move);
+        return;
+      }
+    } else {
+      /* Fallback: try the literal startpos key as before */
+      const char *book_move = book_get("startpos");
+      if (book_move) {
+        uci_emit("bestmove %s", book_move);
+        return;
+      }
+    }
+  }
+
   /* Launch search in a background thread */
   search_active = 1;
   stop_search = 0;
@@ -515,10 +556,10 @@ void handle_go(const char *command) {
   /* Populate SearchOptions: ponder from engine option and parse any
    * searchmoves tokens from the command (space-separated). If searchmoves
    * present, store the substring in params->searchmoves_buf and set
-   * opts.searchmoves to point to it. */
-  /* Determine whether this search should start in ponder mode. The UCI
-   * command may include the 'ponder' token; engines may also have a Ponder
-   * option. Consider either as enabling ponder for this search. */
+   * opts.searchmoves to point to it. Determine whether this search should start
+   * in ponder mode. The UCI command may include the 'ponder' token; engines may
+   * also have a Ponder option. Consider either as enabling ponder for this
+   * search. */
   int ponder_flag = option_ponder;
   if (strstr(command, "ponder") != NULL) {
     ponder_flag = 1;
@@ -626,6 +667,10 @@ void handle_setoption(const char *command) {
 
   if (set_option_bool_named(name_buf, value_buf, "Ponder", &option_ponder) ||
       set_option_bool_named(name_buf, value_buf, "OwnBook", &option_ownbook) ||
+      set_option_bool_named(name_buf, value_buf, "UseBook", &option_use_book) ||
+      /* OwnBookPath is a string option; handle explicitly */
+      (strcasecmp(name_buf, "OwnBookPath") == 0 &&
+       (snprintf(option_book_path, BOOK_PATH_MAX, "%s", value_buf) >= 0)) ||
       set_option_bool_named(name_buf, value_buf, "UCI_ShowCurrLine",
                             &option_ucishowcurrline) ||
       set_option_bool_named(name_buf, value_buf, "UCI_ShowRefutations",
@@ -637,8 +682,22 @@ void handle_setoption(const char *command) {
     return;
   }
 
+  /* If book usage option toggled on and path set, attempt to load/unload */
+  if (option_use_book) {
+    if (option_book_path[0] != '\0') {
+      book_unload();
+      if (!book_load(option_book_path)) {
+        log_message("Failed to load book after setoption from %s",
+                    option_book_path);
+      }
+    } else {
+      log_message("Book enabled but OwnBookPath not set");
+    }
+  } else {
+    /* Unload book if disabling */
+    book_unload();
+  }
+
   /* Unknown or unhandled option -> log */
   log_message("Unknown setoption name: %s", name_buf);
 }
-
-/* Logging implementation moved to log.c */

@@ -7,6 +7,8 @@
  */
 #include "mcts.h"
 #include "board.h"
+#include "board_fen.h"
+#include "book.h"
 #include "movegen.h"
 #include <math.h>
 #include <pthread.h>
@@ -196,7 +198,8 @@ static void mcts_seed_initial_rollouts(const Board *node,
                                        const MoveList *children,
                                        int parent_color, int baseline_cp,
                                        float *totals, int *visits,
-                                       unsigned *rng, int plies) {
+                                       unsigned *rng, int plies,
+                                       const int *book_weights) {
   Board tmp;
   for (size_t i = 0; i < children->count; ++i) {
     board_copy(&tmp, node);
@@ -208,8 +211,28 @@ static void mcts_seed_initial_rollouts(const Board *node,
     const float w_prior = PRIOR_WEIGHT;
     const float w_roll = 1.0F - w_prior;
     float mixed = (w_roll * rollout_reward) + (w_prior * prior);
-    totals[i] = mixed;
-    visits[i] = 1;
+    /* If book_weights provided (non-NULL), seed visits/totals using
+     * pseudo-counts proportional to book weight. book_weights[i] may be 0
+     * for moves not in book. */
+    if (book_weights) {
+      int book_w = book_weights[i];
+      if (book_w <= 0) {
+        visits[i] = 1;
+        totals[i] = mixed;
+      } else {
+        /* Convert integer weight to small pseudo-count. Scale chosen small
+         * to avoid overwhelming rollouts but give book a noticeable bias. */
+        const int BOOK_PSEUDO_SCALE = 8;
+        /* Use a safe conversion with explicit precedence */
+        /* Use 64-bit intermediate to prevent overflow */
+        int pseudo = 1 + (int)(((long long)book_w * BOOK_PSEUDO_SCALE) / (1 + book_w));
+        visits[i] = pseudo;
+        totals[i] = mixed * (float)visits[i];
+      }
+    } else {
+      totals[i] = mixed;
+      visits[i] = 1;
+    }
   }
 }
 
@@ -451,8 +474,32 @@ void mcts_score_children(const Board *node, const MoveList *children,
       evaluate_board(node); /* node->current_player == parent_color */
 
   /* One initial rollout per child to seed estimates */
+  int *book_weights = NULL;
+  if (is_root) {
+    book_weights = mcts_arena_alloc(sizeof(int) * child_count);
+    if (book_weights) {
+      /* Initialize to zero in case book lookup fails */
+      for (size_t i = 0; i < child_count; ++i) {
+        book_weights[i] = 0;
+      }
+      /* Attempt to fill with book weights for this node's FEN; ignore if
+       * no entry. If board_to_fen fails, fall back to "startpos" key. */
+      char fenbuf[256];
+      if (board_to_fen(node, fenbuf, sizeof fenbuf) == 0) {
+        (void)book_get_weights_for_children(fenbuf, children, book_weights);
+      } else {
+        (void)book_get_weights_for_children("startpos", children, book_weights);
+      }
+      /* Note: caller might want to use board->FEN for non-startpos; the
+       * UCI layer already translates positions for immediate book lookups.
+       * For MCTS we use startpos-keyed book only to keep logic simple. */
+    } else {
+      /* Allocation failed; leave as NULL to indicate no book seeding */
+      book_weights = NULL;
+    }
+  }
   mcts_seed_initial_rollouts(node, children, parent_color, baseline_cp, totals,
-                             visits, &rng, plies);
+                             visits, &rng, plies, book_weights);
   int total_visits = (int)child_count;
 
   /* Remaining budget: run in helper to reduce cognitive complexity */
@@ -466,6 +513,7 @@ void mcts_score_children(const Board *node, const MoveList *children,
   /* Free any recorded malloc fallbacks for these pointers before reset. */
   mcts_maybe_free_fallback(visits);
   mcts_maybe_free_fallback(totals);
+  mcts_maybe_free_fallback(book_weights);
 
   /* Reset arena so future calls reuse buffers. */
   mcts_arena_reset();

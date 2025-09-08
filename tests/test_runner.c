@@ -55,7 +55,7 @@ static int run_one_test_capture(int (*test_fn_ptr)(void)) {
 int main(void) {
   /* Define the ordered list of test groups and their runner functions. */
   typedef int (*test_fn)(void);
-  struct test_entry {
+  static const struct test_entry {
     const char *name;
     test_fn fn;
   } tests[] = {
@@ -80,6 +80,7 @@ int main(void) {
       {"mcts", run_mcts_test},
       {"ponder", run_ponder_test},
       {"integration_ponder", run_integration_ponder_test},
+      {"book", run_book_test},
   };
 
   const int total = (int)(sizeof(tests) / sizeof(tests[0]));

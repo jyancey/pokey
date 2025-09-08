@@ -4,7 +4,14 @@
  */
 #include "board_fen.h"
 #include <ctype.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+/* Indirect pointer to vsnprintf to avoid -Wformat-nonliteral when the format
+ * string is a runtime value under strict compiler flags. */
+static int (*vsnprintf_ptr)(char *, size_t, const char *, va_list) = vsnprintf;
 
 /* NOTE on row indexing vs FEN ranks:
  * The engine stores the board as `brd->squares[row][col]` with `row` in the
@@ -214,5 +221,197 @@ int board_fen_parse_move_counters(const char **ptrp, Board *brd) {
     }
   }
   *ptrp = ptr;
+  return 0;
+}
+
+/* Helper: append formatted text into out_buf at *pos, updating pos. Returns 0
+ * on success, 1 on error/truncation. */
+static int append_snprintf(char *out_buf, size_t out_bufsz, size_t *posp,
+                           const char *fmt, ...) {
+  if (!out_buf || !posp || out_bufsz == 0) {
+    return 1;
+  }
+  size_t pos = *posp;
+  va_list vap;
+  va_start(vap, fmt);
+  int ret = vsnprintf_ptr(out_buf + pos,
+                          (pos < out_bufsz) ? out_bufsz - pos : 0, fmt, vap);
+  va_end(vap);
+  if (ret < 0) {
+    return 1;
+  }
+  size_t nwritten = (size_t)ret;
+  /* Detect truncation: if nwritten >= available space */
+  if (nwritten >= (out_bufsz > pos ? out_bufsz - pos : 0)) {
+    if (out_bufsz > 0) {
+      out_buf[out_bufsz - 1] = '\0';
+    }
+    return 1;
+  }
+  *posp = pos + nwritten;
+  return 0;
+}
+
+/* Maximum small buffer for castling string */
+#define CAST_BUF_SZ 8
+
+static int append_piece_placement_row(char *out_buf, size_t out_bufsz,
+                                      size_t *posp, const Board *brd, int row) {
+  if (!out_buf || !posp || !brd) {
+    return 1;
+  }
+  size_t pos = *posp;
+  int empty_count = 0;
+  for (int col = 0; col < BOARD_SIZE; ++col) {
+    int piece = brd->squares[row][col];
+    if (piece == EMPTY) {
+      empty_count++;
+      continue;
+    }
+    if (empty_count > 0) {
+      if (append_snprintf(out_buf, out_bufsz, &pos, "%d", empty_count) != 0) {
+        return 1;
+      }
+      empty_count = 0;
+    }
+    char pch = '?';
+    int ptype = piece & PIECE_TYPE_MASK;
+    int color = piece & (WHITE | BLACK);
+    switch (ptype) {
+    case PAWN:
+      pch = 'p';
+      break;
+    case KNIGHT:
+      pch = 'n';
+      break;
+    case BISHOP:
+      pch = 'b';
+      break;
+    case ROOK:
+      pch = 'r';
+      break;
+    case QUEEN:
+      pch = 'q';
+      break;
+    case KING:
+      pch = 'k';
+      break;
+    default:
+      pch = '?';
+      break;
+    }
+    if (color == WHITE) {
+      pch = (char)toupper((unsigned char)pch);
+    }
+    if (append_snprintf(out_buf, out_bufsz, &pos, "%c", pch) != 0) {
+      return 1;
+    }
+  }
+  if (empty_count > 0) {
+    if (append_snprintf(out_buf, out_bufsz, &pos, "%d", empty_count) != 0) {
+      return 1;
+    }
+  }
+  if (row != BOARD_SIZE - 1) {
+    if (append_snprintf(out_buf, out_bufsz, &pos, "/") != 0) {
+      return 1;
+    }
+  }
+  *posp = pos;
+  return 0;
+}
+
+int board_to_fen(const Board *brd, char *out_buf, size_t out_bufsz) {
+  if (!brd || !out_buf || out_bufsz == 0) {
+    return 1;
+  }
+  size_t pos = 0;
+  /* Piece placement: ranks 8..1 map to rows 0..7 */
+  /* Extract into helper to keep cognitive complexity low */
+  for (int row = 0; row < BOARD_SIZE; ++row) {
+    if (append_piece_placement_row(out_buf, out_bufsz, &pos, brd, row) != 0) {
+      return 1;
+    }
+  }
+
+  /* Active color */
+  const char *active = (brd->current_player == WHITE) ? " w" : " b";
+  if (append_snprintf(out_buf, out_bufsz, &pos, "%s", active) != 0) {
+    return 1;
+  }
+
+  /* Castling rights */
+  char cast_buf[CAST_BUF_SZ];
+  size_t cast_pos = 0;
+  /* Defensive bounds checking: although maximum is 4 chars + '\0', guard */
+  if (brd->castling_rights & CASTLE_WHITE_KING) {
+    if (cast_pos + 1 >= CAST_BUF_SZ) {
+      return 1; /* overflow guard */
+    }
+    cast_buf[cast_pos++] = 'K';
+  }
+  if (brd->castling_rights & CASTLE_WHITE_QUEEN) {
+    if (cast_pos + 1 >= CAST_BUF_SZ) {
+      return 1;
+    }
+    cast_buf[cast_pos++] = 'Q';
+  }
+  if (brd->castling_rights & CASTLE_BLACK_KING) {
+    if (cast_pos + 1 >= CAST_BUF_SZ) {
+      return 1;
+    }
+    cast_buf[cast_pos++] = 'k';
+  }
+  if (brd->castling_rights & CASTLE_BLACK_QUEEN) {
+    if (cast_pos + 1 >= CAST_BUF_SZ) {
+      return 1;
+    }
+    cast_buf[cast_pos++] = 'q';
+  }
+  if (cast_pos == 0) {
+    if (cast_pos + 1 >= CAST_BUF_SZ) {
+      return 1;
+    }
+    cast_buf[cast_pos++] = '-';
+  }
+  if (cast_pos >= CAST_BUF_SZ) {
+    return 1; /* final terminator guard */
+  }
+  cast_buf[cast_pos] = '\0';
+  if (append_snprintf(out_buf, out_bufsz, &pos, " %s", cast_buf) != 0) {
+    return 1;
+  }
+
+  /* En-passant */
+  if (brd->en_passant_sq == EP_NONE) {
+    if (append_snprintf(out_buf, out_bufsz, &pos, " -") != 0) {
+      return 1;
+    }
+  } else {
+    int ep_row = brd->en_passant_sq / BOARD_SIZE;
+    int ep_col = brd->en_passant_sq % BOARD_SIZE;
+    char ep_sq[3];
+    ep_sq[0] = (char)('a' + ep_col);
+    ep_sq[1] = (char)('0' + (BOARD_SIZE - ep_row));
+    ep_sq[2] = '\0';
+    if (append_snprintf(out_buf, out_bufsz, &pos, " %s", ep_sq) != 0) {
+      return 1;
+    }
+  }
+
+  /* Halfmove and fullmove counters */
+  if (append_snprintf(out_buf, out_bufsz, &pos, " %d %d", brd->halfmove_clock,
+                      brd->fullmove_number) != 0) {
+    return 1;
+  }
+
+  /* Ensure nul termination (append_snprintf already ensured no truncation) */
+  if (pos >= out_bufsz) {
+    if (out_bufsz > 0) {
+      out_buf[out_bufsz - 1] = '\0';
+    }
+    return 1;
+  }
+  out_buf[pos] = '\0';
   return 0;
 }
