@@ -224,7 +224,8 @@ static void mcts_seed_initial_rollouts(const Board *node,
          * to avoid overwhelming rollouts but give book a noticeable bias. */
         const int BOOK_PSEUDO_SCALE = 8;
         /* Use a safe conversion with explicit precedence */
-        int pseudo = 1 + ((book_w * BOOK_PSEUDO_SCALE) / (1 + book_w));
+        /* Use 64-bit intermediate to prevent overflow */
+        int pseudo = 1 + (int)(((long long)book_w * BOOK_PSEUDO_SCALE) / (1 + book_w));
         visits[i] = pseudo;
         totals[i] = mixed * (float)visits[i];
       }

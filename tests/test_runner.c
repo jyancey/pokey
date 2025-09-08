@@ -55,7 +55,7 @@ static int run_one_test_capture(int (*test_fn_ptr)(void)) {
 int main(void) {
   /* Define the ordered list of test groups and their runner functions. */
   typedef int (*test_fn)(void);
-  struct test_entry {
+  static const struct test_entry {
     const char *name;
     test_fn fn;
   } tests[] = {

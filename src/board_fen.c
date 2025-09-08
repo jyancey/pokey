@@ -343,20 +343,39 @@ int board_to_fen(const Board *brd, char *out_buf, size_t out_bufsz) {
   /* Castling rights */
   char cast_buf[CAST_BUF_SZ];
   size_t cast_pos = 0;
+  /* Defensive bounds checking: although maximum is 4 chars + '\0', guard */
   if (brd->castling_rights & CASTLE_WHITE_KING) {
+    if (cast_pos + 1 >= CAST_BUF_SZ) {
+      return 1; /* overflow guard */
+    }
     cast_buf[cast_pos++] = 'K';
   }
   if (brd->castling_rights & CASTLE_WHITE_QUEEN) {
+    if (cast_pos + 1 >= CAST_BUF_SZ) {
+      return 1;
+    }
     cast_buf[cast_pos++] = 'Q';
   }
   if (brd->castling_rights & CASTLE_BLACK_KING) {
+    if (cast_pos + 1 >= CAST_BUF_SZ) {
+      return 1;
+    }
     cast_buf[cast_pos++] = 'k';
   }
   if (brd->castling_rights & CASTLE_BLACK_QUEEN) {
+    if (cast_pos + 1 >= CAST_BUF_SZ) {
+      return 1;
+    }
     cast_buf[cast_pos++] = 'q';
   }
   if (cast_pos == 0) {
+    if (cast_pos + 1 >= CAST_BUF_SZ) {
+      return 1;
+    }
     cast_buf[cast_pos++] = '-';
+  }
+  if (cast_pos >= CAST_BUF_SZ) {
+    return 1; /* final terminator guard */
   }
   cast_buf[cast_pos] = '\0';
   if (append_snprintf(out_buf, out_bufsz, &pos, " %s", cast_buf) != 0) {

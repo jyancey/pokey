@@ -1,9 +1,13 @@
 /* @(#)book.c - Minimal opening book loader
  *
  * This file implements a minimal opening book loader for the chess engine.
- * The book is stored in a simple text format: FEN UCI_MOVE per non-empty line.
- * Not optimized for large books - simple chained hash table sufficient for
- * small hobby use. Stored strings are heap-allocated and freed on unload.
+ * Text format (one entry per non-empty line):
+ *   <FEN> <UCI_MOVE> [WEIGHT]
+ * Lines beginning with '#' are comments. Optional WEIGHT defaults to 1.
+ * Piece-placement-only FEN prefixes are supported (match any full FEN
+ * beginning with that piece placement + a space). Simple chained hash
+ * table; suitable for tiny hobby books. All strings heap-allocated and
+ * freed on unload.
  *
  * Copyright (c) 2025 by John Yancey
  */
@@ -35,11 +39,11 @@ static unsigned fnv1a_hash(const char *str) {
  * Return 1 if they match exactly or if stored_fen matches the prefix of
  * queried_fen and the next character in queried_fen is a space. */
 static int fen_equal_prefix(const char *stored_fen, const char *query_fen) {
-  size_t sl = strlen(stored_fen);
+  size_t stored_len = strlen(stored_fen);
   if (strcmp(stored_fen, query_fen) == 0) {
     return 1;
   }
-  if (strncmp(stored_fen, query_fen, sl) == 0 && query_fen[sl] == ' ') {
+  if (strncmp(stored_fen, query_fen, stored_len) == 0 && query_fen[stored_len] == ' ') {
     return 1;
   }
   return 0;
@@ -102,12 +106,11 @@ static BookEntry *find_entry_for_fen(const char *fen) {
     }
     iter = iter->next;
   }
-  /* Try piece-placement prefix if present */
-  const char *sp = strchr(fen, ' ');
-  if (!sp) {
+  const char *space_ptr = strchr(fen, ' ');
+  if (!space_ptr) {
     return NULL;
   }
-  size_t plen = (size_t)(sp - fen);
+  size_t plen = (size_t)(space_ptr - fen);
   unsigned pref_idx = fnv1a_hash_len(fen, plen) % BOOK_BUCKETS;
   iter = buckets[pref_idx];
   while (iter) {
@@ -125,13 +128,12 @@ static int split_line_into_fen_move_weight(char *line_buf, char **fen_out,
   if (!line_buf || !fen_out || !move_out || !weight_out) {
     return 0;
   }
-  /* Use small helpers to keep parsing logic readable */
   char *ptr = skip_leading_ws(line_buf);
   if (*ptr == '\0' || *ptr == '\n' || *ptr == '#') {
     return 0;
   }
   trim_trailing_ws(ptr);
-  if (ptr[0] == '\0') {
+  if (*ptr == '\0') {
     return 0;
   }
   char *end = ptr + strlen(ptr) - 1;
@@ -170,6 +172,9 @@ static int split_line_into_fen_move_weight(char *line_buf, char **fen_out,
 
 /* helper: process a single non-empty line (returns 1 on inserted, 0 otherwise)
  */
+/* NOTE: Cognitive complexity is above desired threshold; kept as-is for now
+ * to prioritize functional repair after previous file corruption. Future
+ * refactor can split weight update vs entry creation paths. */
 static int book_process_line(char *line) {
   char *fen = NULL;
   char *move = NULL;
@@ -191,7 +196,7 @@ static int book_process_line(char *line) {
               addw = 1;
             }
           }
-          mwptr->weight += addw;
+            mwptr->weight += addw;
           return 1;
         }
         mwptr = mwptr->next;
@@ -201,6 +206,10 @@ static int book_process_line(char *line) {
         return 0;
       }
       new_mw->move = strdup(move);
+      if (!new_mw->move) {
+        free(new_mw);
+        return 0;
+      }
       new_mw->weight = weight_tok ? atoi(weight_tok) : 1;
       if (new_mw->weight <= 0) {
         new_mw->weight = 1;
@@ -216,14 +225,26 @@ static int book_process_line(char *line) {
     return 0;
   }
   entry->fen = strdup(fen);
+  if (!entry->fen) {
+    free(entry);
+    return 0;
+  }
   entry->moves = NULL;
   entry->next = buckets[idx];
   buckets[idx] = entry;
   struct MoveWeight *firstmw = (struct MoveWeight *)malloc(sizeof *firstmw);
   if (!firstmw) {
+    free(entry->fen);
+    free(entry);
     return 0;
   }
   firstmw->move = strdup(move);
+  if (!firstmw->move) {
+    free(firstmw);
+    free(entry->fen);
+    free(entry);
+    return 0;
+  }
   firstmw->weight = weight_tok ? atoi(weight_tok) : 1;
   if (firstmw->weight <= 0) {
     firstmw->weight = 1;
@@ -257,12 +278,11 @@ const char *book_get(const char *fen) {
   if (!iter) {
     return NULL;
   }
-  /* no-op debug removed */
-  /* Select the move with the highest weight */
   struct MoveWeight *mwptr = iter->moves;
   if (!mwptr) {
     return NULL;
   }
+  /* Return highest weight move (stable tie: first encountered). */
   struct MoveWeight *best = mwptr;
   mwptr = mwptr->next;
   while (mwptr) {
@@ -272,7 +292,6 @@ const char *book_get(const char *fen) {
     mwptr = mwptr->next;
   }
   return best->move;
-  return NULL;
 }
 
 const char *book_get_weighted_random(const char *fen) {
@@ -283,7 +302,6 @@ const char *book_get_weighted_random(const char *fen) {
   if (!iter) {
     return NULL;
   }
-  /* Compute total weight */
   struct MoveWeight *mwptr = iter->moves;
   if (!mwptr) {
     return NULL;
@@ -296,17 +314,17 @@ const char *book_get_weighted_random(const char *fen) {
   if (total <= 0) {
     return NULL;
   }
-  uint32_t pick = arc4random_uniform((uint32_t)total);
+  /* Use arc4random_uniform for uniform distribution without modulo bias */
+  int pick = (int)arc4random_uniform((uint32_t)total);
   mwptr = iter->moves;
   int acc = 0;
   while (mwptr) {
     acc += mwptr->weight;
-    if (pick < (uint32_t)acc) {
+    if (pick < acc) {
       return mwptr->move;
     }
     mwptr = mwptr->next;
   }
-  return NULL;
   return NULL;
 }
 
@@ -319,7 +337,6 @@ static int uci_move_to_child_index(const char *move_str,
   if (!move_str || !children || !out_index) {
     return 0;
   }
-  /* For each child, format it into UCI and compare strings. */
   enum { UCI_BUF_SZ = 8 };
   char uci_buf[UCI_BUF_SZ];
   for (size_t ci = 0; ci < children->count; ++ci) {
@@ -339,9 +356,8 @@ int book_get_weights_for_children(const char *fen, const MoveList *children,
   }
   BookEntry *iter = find_entry_for_fen(fen);
   if (!iter) {
-    return 0;
+    return 0; /* No entry: caller can treat as all zero */
   }
-  /* Initialize all weights to zero */
   for (size_t i = 0; i < children->count; ++i) {
     out_weights[i] = 0;
   }
@@ -356,7 +372,6 @@ int book_get_weights_for_children(const char *fen, const MoveList *children,
     mwptr = mwptr->next;
   }
   return 1;
-  return 0;
 }
 
 /* Seeded weighted selection: use a simple xorshift32 on seed to pick an index
@@ -405,7 +420,6 @@ const char *book_get_weighted_random_seeded(const char *fen, unsigned seed) {
     mwptr = mwptr->next;
   }
   return NULL;
-  return NULL;
 }
 
 void book_unload(void) {
@@ -413,7 +427,6 @@ void book_unload(void) {
     BookEntry *iter = buckets[i];
     while (iter) {
       BookEntry *next = iter->next;
-      /* free move weight list */
       struct MoveWeight *mwptr = iter->moves;
       while (mwptr) {
         struct MoveWeight *mnext = mwptr->next;
