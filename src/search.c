@@ -1,18 +1,19 @@
-/* @(#)search.c - NegaScout Search and pruning algorithms
+/**
+ * @file search.c
+ * @brief NegaScout search and pruning algorithms.
  *
- * Search implements the engine's move selection algorithms, including
- * iterative deepening and NegaScout search. It coordinates move
- * generation, evaluation and time control to produce a best-move choice
- * given a Board position.
- *
- * Copyright (C) 2025 John Yancey
+ * Implements the engine's move selection algorithms, including iterative
+ * deepening and NegaScout search. Coordinates move generation, evaluation,
+ * and time control to produce the best-move choice for a given Board.
  */
+
 #include "search.h"
 #include "board.h"
 #include "log.h"
 #include "mcts.h"
 #include "movegen.h"
 #include "search_helpers.h"
+#include "transposition.h"
 #include <limits.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -46,10 +47,17 @@ static inline void heuristics_reset(void) {
   memset(history_table, 0, sizeof(history_table));
 }
 
+/* Ensure TT is initialized for search usage. Callers that initialize the
+ * engine should call tt_init() during startup; guard here to be safe. */
+__attribute__((constructor)) static void search_tt_init(void) { tt_init(); }
+
 static inline int sq_index(int row, int col) {
   return (row * BOARD_SIZE) + col;
 }
 
+/**
+ * @brief Compare two moves for exact equality (including promotion).
+ */
 static inline int is_same_move(const Move *lhs, const Move *rhs) {
   return lhs->from_row == rhs->from_row && lhs->from_col == rhs->from_col &&
          lhs->to_row == rhs->to_row && lhs->to_col == rhs->to_col &&
@@ -572,6 +580,20 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
     return result;
   }
 
+  /* Transposition table probe: if we have an entry with sufficient depth,
+   * use it to possibly return early. */
+  uint64_t tt_key = board_zobrist_key(brd);
+  TTEntry *tt_e = tt_probe(tt_key);
+  if (tt_e && tt_e->depth >= depth) {
+    /* Translate stored score directly into result; caller expects
+     * score from current player's perspective, and our stored scores are
+     * absolute as used in search. */
+    result.score = tt_e->score;
+    /* best_move can be reconstructed partially; leave pv empty for now */
+    result.best_move.from_row = -1; /* unknown */
+    return result;
+  }
+
   MoveList move_list;
   if (!prepare_moves(brd, depth, &move_list, &result)) {
     return result;
@@ -627,6 +649,17 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
   result.best_move = best_move;
   build_result_pv(&result, best_move, &best_child);
   move_list_free(&move_list);
+
+  /* Store to transposition table: encode best_move compactly */
+  if (result.best_move.from_row != -1) {
+    int from_idx =
+        (result.best_move.from_row * BOARD_SIZE) + result.best_move.from_col;
+    int to_idx =
+        (result.best_move.to_row * BOARD_SIZE) + result.best_move.to_col;
+    tt_store(tt_key, depth, result.score, TT_EXACT, from_idx, to_idx);
+  } else {
+    tt_store(tt_key, depth, result.score, TT_EXACT, 0, 0);
+  }
 
   return result;
 }

@@ -1,22 +1,21 @@
-/* @(#)mcts_test.c - Unit tests for lightweight MCTS ordering prior
+/**
+ * @file mcts_test.c
+ * @brief Unit tests for lightweight MCTS ordering prioritization.
  *
  * Verifies basic behaviors:
  *  - Disabled mode yields zero scores
  *  - Enabled mode produces non-uniform scores and prefers obvious captures
  */
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 #include "board.h"
 #include "mcts.h"
+#include "move_list.h"
 #include "movegen.h"
 #include "test_decls.h"
 #include "theft.h"
-
-static int approx_gt(float lhs, float rhs, float eps) {
-  return (lhs - rhs) > eps;
-}
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 /* Helper to find a move by from/to coords */
 static int find_move_index(const MoveList *mlist, int from_r, int from_c,
@@ -30,6 +29,9 @@ static int find_move_index(const MoveList *mlist, int from_r, int from_c,
   }
   return -1;
 }
+
+/* Small helper: return non-zero if a > b + eps (approx greater). */
+static int approx_gt(float a, float b, float eps) { return (a - b) > eps; }
 
 /* Position: White to move, white pawn on e2 can capture a loose black queen on
  * d3. */

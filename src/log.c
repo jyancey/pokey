@@ -1,4 +1,6 @@
-/* @(#)log.c - Centralized logging implementation
+/**
+ * @file log.c
+ * @brief Centralized logging implementation (thread-safe helpers).
  *
  * Implements thread-safe logging used by UCI and other modules.
  *
@@ -42,6 +44,11 @@ void uci_emit(const char *format, ...) {
  * @param msg The log message to write.
  * @param len The length of the log message.
  */
+/**
+ * @brief Write a formatted log message to persistent storage.
+ *
+ * Falls back to stderr if the log file cannot be opened.
+ */
 static void write_log_file(const char *msg, size_t len) {
   FILE *logf = fopen("pokey_engine.log", "a");
   if (logf) {
@@ -58,6 +65,9 @@ static void write_log_file(const char *msg, size_t len) {
  *
  * @param buf The buffer to write the formatted timestamp to.
  * @param buflen The size of the buffer.
+ */
+/**
+ * @brief Produce a timestamp string suitable for log prefixes.
  */
 static void format_timestamp(char *buf, size_t buflen) {
   time_t now = time(NULL);

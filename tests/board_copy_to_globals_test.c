@@ -1,4 +1,6 @@
-/* @(#)board_copy_to_globals_test.c - Test: copy board into engine globals
+/**
+ * @file board_copy_to_globals_test.c
+ * @brief Test: copy board into engine globals
  *
  * Exercises the board_copy_into_globals helper (compatibility shim) to
  * ensure a locally-built Board can be copied into the global `engine_board`

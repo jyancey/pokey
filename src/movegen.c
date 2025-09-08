@@ -1,20 +1,18 @@
-/* @(#)movegen.c - Board-aware move generators
+/**
+ * @file movegen.c
+ * @brief Board-aware move generators (pseudo-legal move generation).
  *
- * Movegen implements compact, board-aware pseudo-legal move generators
- * for each piece type. Generators append candidate moves into a MoveList
- * which callers may filter to remove moves that leave the king in check.
- * The module exposes per-piece generators (pawn_moves, knight_moves, ...)
- * and a top-level `moves` function that returns all legal moves for a
- * given Board instance.
- *
- * Copyright (C) 2025 John Yancey
+ * Movegen implements compact, board-aware pseudo-legal move generators for
+ * each piece type. Generators append candidate moves into a MoveList which
+ * callers may filter to remove moves that leave the king in check. The
+ * module exposes per-piece generators and a top-level `moves` function.
  */
 
 #include "movegen.h"
 #include <stdlib.h>
 #include <string.h>
 
-/** Local constants */
+/* Local constants */
 #define KNIGHT_MOVE_COUNT 8
 #define KING_MOVE_COUNT 8
 #define DIR_COUNT_4 4
@@ -56,15 +54,7 @@ static int castling_moves_white(const Board *brd, int row, int col,
 static int castling_moves_black(const Board *brd, int row, int col,
                                 MoveList *move_list);
 
-/**
- * @brief Ensure that `mlist` has capacity for at least one more Move.
- *
- * If `mlist->moves` is NULL, allocate initial storage. If full, grow the
- * allocation.
- *
- * @param mlist pointer to MoveList to ensure capacity
- * @return 1 on success, 0 on allocation failure
- */
+/* Ensure that `mlist` has capacity for at least one more Move. */
 static int ensure_capacity(MoveList *mlist) {
   if (mlist->moves == NULL) {
     /* initial capacity */
@@ -116,13 +106,7 @@ static int ensure_capacity(MoveList *mlist) {
   return 1;
 }
 
-/**
- * @brief Append a Move to the MoveList.
- *
- * @param mlist Pointer to the MoveList to append to.
- * @param move The Move to append.
- * @return 1 on success, 0 on allocation failure.
- */
+/* Append a Move to the MoveList. */
 static int push_move(MoveList *mlist, Move move) {
   if (!ensure_capacity(mlist)) {
     return 0;
@@ -131,11 +115,7 @@ static int push_move(MoveList *mlist, Move move) {
   return 1;
 }
 
-/**
- * @brief Initialize a MoveList.
- *
- * @param mlist Pointer to the MoveList to initialize.
- */
+/* Initialize a MoveList. */
 void move_list_init(MoveList *mlist) {
   if (!mlist) {
     return;
@@ -157,11 +137,7 @@ void move_list_init_with_allocator(MoveList *mlist,
   mlist->allocator = allocator;
 }
 
-/**
- * @brief Free the resources held by a MoveList.
- *
- * @param mlist Pointer to the MoveList to free.
- */
+/* Free the resources held by a MoveList. */
 void move_list_free(MoveList *mlist) {
   if (!mlist) {
     return;
@@ -191,27 +167,17 @@ void move_list_reset(MoveList *mlist) {
   mlist->count = 0;
 }
 
-/**
- * @brief Access the piece at (row,col) on the board.
- * @param brd Pointer to the Board.
- * @param row The row index (0-based).
- * @param col The column index (0-based).
- * @return The piece at the specified square, or EMPTY if none.
- */
+/* Access the piece at (row,col) on the board. */
 static inline int BOARD_AT(const Board *brd, int row, int col) {
   return brd->squares[row][col];
 }
 
-/**
- * @brief Get the current player from the Board.
- * @param brd Pointer to the Board.
- * @return The current player.
- */
+/* Get the current player from the Board. */
 static inline int CURRENT_PLAYER_OF(const Board *brd) {
   return brd->current_player;
 }
 
-/** push_promotion_moves_from_move
+/* push_promotion_moves_from_move
  * Given a prepared `base_move` whose to-square is on the last rank for the
  * mover, append four promotion moves (Q,R,B,N) to `move_list`. Returns 1 on
  * success, 0 if push_move fails due to allocation.
@@ -236,7 +202,7 @@ static int push_promotion_moves_from_move(MoveList *move_list, Move base_move) {
   return 1;
 }
 
-/** filter_pseudo_legal_moves
+/* filter_pseudo_legal_moves
  * Simulate each move in `pseudo` on a Board copy and append only those moves
  * that do not leave the mover's king in check into `move_list`.
  * Returns 1 on success, 0 on allocation failure while pushing a filtered
@@ -278,7 +244,7 @@ static int filter_pseudo_legal_moves(const Board *brd, MoveList *pseudo,
   return 1;
 }
 
-/** moves
+/* moves
  * Top-level move generation for a given `brd` instance. Produces a list of
  * legal moves in `move_list`. Strategy:
  *  1) Build a pseudo-legal move list for every piece owned by the current
@@ -293,7 +259,7 @@ int moves(const Board *brd, MoveList *move_list) {
   MoveList pseudo;
   move_list_init(&pseudo);
 
-  /** Generate pseudo-legal moves for each piece owned by current player */
+  /* Generate pseudo-legal moves for each piece owned by current player */
   for (int row = 0; row < BOARD_SIZE; row++) {
     for (int col = 0; col < BOARD_SIZE; col++) {
       int piece = BOARD_AT(brd, row, col);

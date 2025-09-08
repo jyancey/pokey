@@ -1,4 +1,6 @@
-/* @(#)test_runner.c - Simple test runner that aggregates unit tests
+/**
+ * @file test_runner.c
+ * @brief Simple test runner that aggregates unit tests.
  *
  * Calls each test group in sequence and reports a simple pass/fail summary
  * suitable for CI and local verification. This file is intentionally small
@@ -81,6 +83,7 @@ int main(void) {
       {"ponder", run_ponder_test},
       {"integration_ponder", run_integration_ponder_test},
       {"book", run_book_test},
+      {"transposition", run_transposition_test},
   };
 
   const int total = (int)(sizeof(tests) / sizeof(tests[0]));

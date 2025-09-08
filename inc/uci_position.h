@@ -16,23 +16,19 @@
 #include <stddef.h>
 
 /**
- * @brief Parse a UCI 'position' command into a Board and extract moves
+ * @brief Parse a UCI 'position' command and populate a Board.
  *
- * @param command full 'position' command string
- * @param out_board pointer to Board to populate
- * @param moves_out buffer to receive whitespace-separated moves (may be NULL)
- * @param moves_out_size size of moves_out buffer in bytes
- * @return 1 on success, 0 on parse error
+ * Extracts an optional moves list into the provided buffer.
+ *
+ * @return 1 on success, 0 on parse error.
  */
 int uci_parse_position(const char *command, Board *out_board, char *moves_out,
                        size_t moves_out_size);
 
 /**
- * @brief Apply a whitespace-separated moves string to a board
+ * @brief Apply a whitespace-separated moves string to a board.
  *
- * @param target_board pointer to Board to apply moves to
- * @param moves_str whitespace-separated UCI moves (e.g. "e2e4 e7e5")
- * @return 1 on success, 0 on failure
+ * Returns 1 on success, 0 on failure.
  */
 int uci_apply_moves(Board *target_board, const char *moves_str);
 

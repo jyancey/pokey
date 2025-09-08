@@ -1,4 +1,6 @@
-/* @(#)book.c - Minimal opening book loader
+/**
+ * @file book.c
+ * @brief Minimal opening book loader
  *
  * This file implements a minimal opening book loader for the chess engine.
  * Text format (one entry per non-empty line):
@@ -13,7 +15,7 @@
  */
 
 #include "book.h"
-#include "movegen.h"
+#include "move_list.h"
 #include "uci_move.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -43,7 +45,8 @@ static int fen_equal_prefix(const char *stored_fen, const char *query_fen) {
   if (strcmp(stored_fen, query_fen) == 0) {
     return 1;
   }
-  if (strncmp(stored_fen, query_fen, stored_len) == 0 && query_fen[stored_len] == ' ') {
+  if (strncmp(stored_fen, query_fen, stored_len) == 0 &&
+      query_fen[stored_len] == ' ') {
     return 1;
   }
   return 0;
@@ -206,7 +209,7 @@ static int book_process_line(char *line) {
               addw = 1;
             }
           }
-            mwptr->weight += addw;
+          mwptr->weight += addw;
           return 1;
         }
         mwptr = mwptr->next;

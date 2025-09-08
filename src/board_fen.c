@@ -1,4 +1,6 @@
-/* @(#)board_fen.c - Brief FEN parsing helper implementations
+/**
+ * @file board_fen.c
+ * @brief Brief FEN parsing helper implementations
  *
  * Copyright (C) 2025 John Yancey
  */

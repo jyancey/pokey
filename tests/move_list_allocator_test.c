@@ -1,5 +1,6 @@
-/* @(#)move_list_allocator_test.c - Test MoveList alloc-only allocator grow/copy
- * semantics
+/**
+ * @file move_list_allocator_test.c
+ * @brief Tests for MoveList alloc-only allocator growth and copy behavior.
  *
  * This test simulates an "alloc-only" allocator (no realloc/dealloc hooks)
  * similar to an arena: allocator->alloc is provided, but realloc and dealloc

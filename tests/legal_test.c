@@ -1,4 +1,6 @@
-/* @(#)legal_test.c - Move legality unit tests (normalized filename)
+/**
+ * @file legal_test.c
+ * @brief Move legality unit tests.
  *
  * Tests that verify castling, en-passant, captures and basic legality
  * filtering behave as expected in a variety of small positions.

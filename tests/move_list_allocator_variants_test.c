@@ -1,5 +1,6 @@
-/* @(#)move_list_allocator_variants.c - Tests for realloc/dealloc allocator
- * paths
+/**
+ * @file move_list_allocator_variants_test.c
+ * @brief Tests for realloc/dealloc allocator paths.
  *
  * Verifies MoveList growth when allocator provides a realloc hook and when it
  * provides a dealloc hook (alloc-only + dealloc). Tests ensure sentinel

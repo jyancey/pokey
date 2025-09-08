@@ -1,15 +1,17 @@
-/* @(#)board_move.c - Move application and undo helpers (board-local)
+/**
+ * @file board_move.c
+ * @brief Move application and undo helpers (board-local).
  *
- * Apply/undo helpers that operate on a specific Board instance. These
- * are used by the public wrappers in board.c to keep instance-local
- * semantics suitable for multithreaded testing and temporary board copies.
+ * These helpers are used by the public wrappers in `board.c` to keep
+ * instance-local semantics suitable for multithreaded testing and
+ * temporary board copies.
  *
  * Copyright (C) 2025 John Yancey
  */
 #include "board_move.h"
-#include <stdlib.h>
-#include <assert.h>
 #include "log.h"
+#include <assert.h>
+#include <stdlib.h>
 
 /* Use castling target column macros from public header for clarity */
 
@@ -28,14 +30,14 @@ static void handle_castling_move_on(Board *board_ptr, Move *move_ptr) {
   }
   if (move_ptr->to_col > move_ptr->from_col) {
     int rook_row = move_ptr->from_row;
-  board_ptr->squares[rook_row][KING_SIDE_ROOK_TO_COL] =
-    board_ptr->squares[rook_row][KING_SIDE_ROOK_FROM_COL];
-  board_ptr->squares[rook_row][KING_SIDE_ROOK_FROM_COL] = EMPTY;
+    board_ptr->squares[rook_row][KING_SIDE_ROOK_TO_COL] =
+        board_ptr->squares[rook_row][KING_SIDE_ROOK_FROM_COL];
+    board_ptr->squares[rook_row][KING_SIDE_ROOK_FROM_COL] = EMPTY;
   } else {
     int rook_row = move_ptr->from_row;
-  board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_TO_COL] =
-    board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_FROM_COL];
-  board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_FROM_COL] = EMPTY;
+    board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_TO_COL] =
+        board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_FROM_COL];
+    board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_FROM_COL] = EMPTY;
   }
 }
 
@@ -166,10 +168,10 @@ void do_make_move_on(Board *board_ptr, Move *move) {
 
   if ((move->piece & PIECE_TYPE_MASK) == PAWN && from_col != to_col &&
       move->captured_piece == EMPTY) {
-  /* En-passant capture: capture pawn behind the target square */
-  move->captured_piece = board_ptr->squares[from_row][to_col];
-  board_ptr->squares[from_row][to_col] = EMPTY;
-  move->is_en_passant = 1;
+    /* En-passant capture: capture pawn behind the target square */
+    move->captured_piece = board_ptr->squares[from_row][to_col];
+    board_ptr->squares[from_row][to_col] = EMPTY;
+    move->is_en_passant = 1;
   }
 
   board_ptr->squares[from_row][from_col] = EMPTY;
@@ -236,7 +238,8 @@ void do_unmake_move_on(Board *board_ptr, Move *move) {
        * pawn of the opposite color to the mover and place it back on the
        * board. Also update move->captured_piece so subsequent logic sees
        * a consistent value. */
-      log_message("do_unmake_move_on: en-passant undo with empty captured_piece; attempting recovery");
+      log_message("do_unmake_move_on: en-passant undo with empty "
+                  "captured_piece; attempting recovery");
       int mover_color = get_piece_color(move->piece);
       int recovered_pawn = (mover_color == WHITE) ? BLACK_PAWN : WHITE_PAWN;
       move->captured_piece = recovered_pawn;
@@ -248,14 +251,14 @@ void do_unmake_move_on(Board *board_ptr, Move *move) {
       abs(move->to_col - move->from_col) == 2) {
     if (move->to_col > move->from_col) {
       int rook_row = move->from_row;
-    board_ptr->squares[rook_row][KING_SIDE_ROOK_FROM_COL] =
-      board_ptr->squares[rook_row][KING_SIDE_ROOK_TO_COL];
-    board_ptr->squares[rook_row][KING_SIDE_ROOK_TO_COL] = EMPTY;
+      board_ptr->squares[rook_row][KING_SIDE_ROOK_FROM_COL] =
+          board_ptr->squares[rook_row][KING_SIDE_ROOK_TO_COL];
+      board_ptr->squares[rook_row][KING_SIDE_ROOK_TO_COL] = EMPTY;
     } else {
       int rook_row = move->from_row;
-    board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_FROM_COL] =
-      board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_TO_COL];
-    board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_TO_COL] = EMPTY;
+      board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_FROM_COL] =
+          board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_TO_COL];
+      board_ptr->squares[rook_row][QUEEN_SIDE_ROOK_TO_COL] = EMPTY;
     }
   }
 
