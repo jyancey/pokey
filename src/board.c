@@ -1,13 +1,11 @@
-/* @(#)board.c - Implementation of chess board functionalities
- *
- * This file implements the Board abstraction used throughout the engine.
+/* @(#)board.c - Implementation of chess board functionalities */
+
+/* This file implements the Board abstraction used throughout the engine.
  * It contains routines for FEN parsing and serialization, board copy and
  * mutation (make/unmake), evaluation helpers, attack detection and the
- * canonical `engine_board` instance used during the staged migration away
- * from legacy global arrays.
- *
- * Copyright (C) 2025 John Yancey
+ * canonical `engine_board` instance.
  */
+
 #include "board.h"
 #include "board_eval.h"
 #include "board_fen.h"
@@ -18,9 +16,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-/* Local constants */
-/* PIECE_TYPE_MASK is defined in the public header */
 
 /* Local helpers declarations for extracted attack helpers */
 static int pawn_attacks_at(const Board *brd, int row, int col,
@@ -34,7 +29,7 @@ static int bishop_queen_attacks_at(const Board *brd, int row, int col,
 static int king_attacks_at(const Board *brd, int row, int col,
                            int attacker_color);
 
-/** Helper functions for piece operations */
+/* Helper functions for piece operations */
 int is_valid_position(int row, int col) {
   return (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE);
 }
@@ -52,37 +47,20 @@ int is_white_piece(int piece) { return (piece & WHITE); }
 
 int is_black_piece(int piece) { return (piece & BLACK); }
 
-/**
- * @brief The central Board instance representing the current game state.
- */
+/* The central Board instance representing the current game state. */
 Board engine_board;
 
-/**
- * @brief Initialize a Board struct to the standard chess starting position.
- *
- * This function sets up the board to the initial position used in chess.
- *
- * @param brd Pointer to the Board struct to initialize.
- */
+/* Initialize a Board struct to the standard chess starting position. */
 void board_init(Board *brd) {
   if (!brd) {
     return;
   }
-  /* Standard starting FEN */
   const char *start_fen =
       "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
   board_from_fen(brd, start_fen);
 }
 
-/**
- * @brief Copy one Board struct to another.
- *
- * This function performs a deep copy of the source Board struct into the
- * destination Board struct.
- *
- * @param dst Pointer to the destination Board struct.
- * @param src Pointer to the source Board struct.
- */
+/* Copy one Board struct to another (deep copy). */
 void board_copy(Board *dst, const Board *src) {
   if (!dst || !src) {
     return;
@@ -100,22 +78,13 @@ void board_copy(Board *dst, const Board *src) {
   dst->fullmove_number = src->fullmove_number;
 }
 
-/**
- * @brief Parse a FEN string into the provided Board instance.
- *
- * This function takes a FEN string and updates the Board instance to
- * reflect the position described by the FEN.
- *
- * @param brd Pointer to the Board struct to update.
- * @param fen The FEN string to parse.
- * @return 0 on success, non-zero on parse error.
- */
+/* Parse a FEN string into the provided Board instance. */
 int board_from_fen(Board *brd, const char *fen) {
   if (!brd || !fen) {
     return 1;
   }
 
-  /** Initialize board to empty/defaults */
+  /* Initialize board to empty/defaults */
   for (int row_i = 0; row_i < BOARD_SIZE; row_i++) {
     for (int col_i = 0; col_i < BOARD_SIZE; col_i++) {
       brd->squares[row_i][col_i] = EMPTY;
@@ -128,17 +97,14 @@ int board_from_fen(Board *brd, const char *fen) {
   brd->fullmove_number = 1;
 
   const char *ptr = fen;
-  /* Skip any leading whitespace so FENs with surrounding spaces are accepted */
   while (*ptr && isspace((unsigned char)*ptr)) {
     ptr++;
   }
 
-  /* Parse piece placement using extracted helper to reduce complexity */
   if (board_fen_parse_piece_placement(&ptr, brd) != 0) {
     return 1;
   }
 
-  /* Skip spaces */
   while (*ptr && isspace((unsigned char)*ptr)) {
     ptr++;
   }
@@ -146,7 +112,6 @@ int board_from_fen(Board *brd, const char *fen) {
     return 0; /* no more fields, accept defaults */
   }
 
-  /* Active color */
   if (*ptr == 'w' || *ptr == 'b') {
     brd->current_player = (*ptr == 'w') ? WHITE : BLACK;
     ptr++;
@@ -154,26 +119,22 @@ int board_from_fen(Board *brd, const char *fen) {
     return 1;
   }
 
-  /* Skip space */
   if (*ptr == ' ') {
     ptr++;
   }
 
-  /* Parse castling rights via helper */
   if (board_fen_parse_castling_rights(&ptr, brd) != 0) {
     return 1;
   }
 
-  /* Skip space */
   if (*ptr == ' ') {
     ptr++;
   }
 
-  /* En-passant target + move counters: delegate to board_fen helpers */
   if (board_fen_parse_en_passant(&ptr, brd) != 0) {
     return 1;
   }
-  /* Skip spaces then parse move counters */
+
   while (*ptr && isspace((unsigned char)*ptr)) {
     ptr++;
   }
@@ -183,14 +144,7 @@ int board_from_fen(Board *brd, const char *fen) {
   return 0;
 }
 
-/**
- * @brief Apply a move to a Board instance (instance-local, thread-safe).
- *
- * This function updates the Board instance to reflect the specified move.
- *
- * @param brd Pointer to the Board struct to update.
- * @param move Pointer to the Move struct to apply.
- */
+/* Apply a move to a Board instance (instance-local, thread-safe). */
 void board_make_move(Board *brd, Move *move) {
 
   if (!brd || !move) {

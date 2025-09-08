@@ -1,10 +1,4 @@
-/* @(#)log.h - Centralized logging API
- *
- * Shared logging helpers extracted from `uci.c` so all modules can use a
- * single, thread-safe logging implementation.
- *
- * Copyright (C) 2025 John Yancey
- */
+/* @(#)log.h - Centralized logging API */
 
 #ifndef LOG_H
 #define LOG_H

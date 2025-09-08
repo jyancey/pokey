@@ -25,5 +25,6 @@ int run_fen_extra_test(void);
 int run_board_copy_to_globals_test(void);
 int run_order_moves_test(void);
 int run_book_test(void);
+int run_transposition_test(void);
 
 #endif /* TEST_DECLS_H */

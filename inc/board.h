@@ -1,12 +1,5 @@
-/* @(#)board.h - Board data structures and constants
- *
- * Declarations for the Board structure, Move type and core constants used
- * across the engine. This header centralizes board dimensions, piece and
- * castling constants, and the public API for board manipulation and
- * evaluation.
- *
- * Copyright (C) 2025 John Yancey
- */
+/* @(#)board.h - Board data structures and constants */
+
 #ifndef BOARD_H
 #define BOARD_H
 
@@ -64,17 +57,17 @@
 /* En-passant sentinel */
 #define EP_NONE (-1)
 
-/* Castling target column constants (file indices) for an 8x8 board.
- * These name the destination columns used during castling to avoid
- * repeating magic expressions across the codebase. */
+/* Castling target column constants (file indices) for an 8x8 board. */
 #define KING_SIDE_KING_TO_COL (BOARD_SIZE - 2)   /* g-file -> 6 */
 #define KING_SIDE_ROOK_TO_COL (BOARD_SIZE - 3)   /* f-file -> 5 */
 #define QUEEN_SIDE_KING_TO_COL (BOARD_SIZE - 6)  /* c-file -> 2 */
 #define QUEEN_SIDE_ROOK_TO_COL (BOARD_SIZE - 5)  /* d-file -> 3 */
-/* Rook source columns for castling (file indices) */
 #define KING_SIDE_ROOK_FROM_COL (BOARD_SIZE - 1) /* h-file -> 7 */
 #define QUEEN_SIDE_ROOK_FROM_COL (0)             /* a-file -> 0 */
 
+/**
+ * @brief Board structure representing a game state.
+ */
 typedef struct Board {
   int squares[BOARD_SIZE][BOARD_SIZE];
   int current_player;
@@ -84,6 +77,9 @@ typedef struct Board {
   int fullmove_number;
 } Board;
 
+/**
+ * @brief Move representation.
+ */
 typedef struct {
   int from_row, from_col;
   int to_row, to_col;
