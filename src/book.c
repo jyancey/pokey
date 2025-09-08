@@ -112,7 +112,17 @@ static BookEntry *find_entry_for_fen(const char *fen) {
   }
   size_t plen = (size_t)(space_ptr - fen);
   unsigned pref_idx = fnv1a_hash_len(fen, plen) % BOOK_BUCKETS;
+  /* First, exact-match pass over prefix bucket (defensive: should rarely hit
+   * because full FENs hash differently, but supports future normalization). */
   iter = buckets[pref_idx];
+  BookEntry *scan = iter;
+  while (scan) {
+    if (strcmp(scan->fen, fen) == 0) {
+      return scan; /* exact match wins */
+    }
+    scan = scan->next;
+  }
+  /* Second pass: allow stored piece-placement prefixes to match full FEN. */
   while (iter) {
     if (fen_equal_prefix(iter->fen, fen)) {
       return iter;
