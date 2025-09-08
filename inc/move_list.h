@@ -1,4 +1,7 @@
-/* @(#)move_list.h - Minimal MoveList API */
+/**
+ * @file move_list.h
+ * @brief Minimal MoveList API and allocator hooks.
+ */
 
 #ifndef MOVE_LIST_H
 #define MOVE_LIST_H

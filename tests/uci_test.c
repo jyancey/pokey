@@ -1,4 +1,6 @@
-/* @(#)uci_test.c - Unit tests for UCI position parsing and ucinewgame
+/**
+ * @file uci_test.c
+ * @brief Unit tests for UCI position parsing and ucinewgame handling.
  *
  * Tests for uci_parse_position, uci_apply_moves, and handle_ucinewgame.
  * These are lightweight checks following existing test conventions.

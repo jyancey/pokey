@@ -1,7 +1,7 @@
-/* @(#)search_helpers.c - Helper functions for search.c
- *
- * These are pure helpers that operate using the public board/move APIs and do
- * not depend on internal search state.
+/**
+ * @file search_helpers.c
+ * @brief Helper functions used by the search implementation (repetition, node
+ * checks, etc.).
  *
  * Copyright (C) 2025 John Yancey
  */

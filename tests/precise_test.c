@@ -1,4 +1,6 @@
-/* @(#)precise_test.c - Precise tests for special chess rules and scenarios
+/**
+ * @file precise_test.c
+ * @brief Precise tests for special chess rules and scenarios.
  */
 #include "board.h"
 #include "movegen.h"

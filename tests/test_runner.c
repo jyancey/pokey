@@ -1,4 +1,6 @@
-/* @(#)test_runner.c - Simple test runner that aggregates unit tests
+/**
+ * @file test_runner.c
+ * @brief Simple test runner that aggregates unit tests.
  *
  * Calls each test group in sequence and reports a simple pass/fail summary
  * suitable for CI and local verification. This file is intentionally small

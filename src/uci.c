@@ -1,6 +1,8 @@
-/* @(#)uci.c - UCI protocol handling and I/O orchestration */
-
-/* Implements the Universal Chess Interface (UCI) protocol parsing and
+/**
+ * @file uci.c
+ * @brief UCI protocol handling and I/O orchestration.
+ *
+ * Implements the Universal Chess Interface (UCI) protocol parsing and
  * command dispatch used to control the engine. Handles input parsing,
  * option management, and coordinates search execution and reporting.
  */
@@ -41,7 +43,9 @@
 #define MCTS_NODE_BUDGET_MAX 1000
 #define MCTS_PLAYOUT_DEPTH_MAX 200
 
-/* Structure to pass parameters into the search thread */
+/**
+ * @brief Structure to pass parameters into the search thread.
+ */
 typedef struct {
   int depth;
   Board *board_copy;
@@ -49,7 +53,7 @@ typedef struct {
   SearchOptions opts;
 } SearchParams;
 
-/* Global variable to track search status */
+/** @brief Global variable to track search status. */
 static int search_active = 0;
 atomic_int stop_search = 0;
 static pthread_t search_thread;
@@ -75,7 +79,10 @@ static int option_mcts_root_budget = MCTS_DEFAULT_ROOT_BUDGET;
 static int option_mcts_node_budget = MCTS_DEFAULT_NODE_BUDGET;
 static int option_mcts_playout_depth = MCTS_DEFAULT_PLAYOUT_DEPTH;
 
-/* Suppress warnings about unused engine options until they are implemented. */
+/**
+ * @brief Suppress warnings about unused engine option variables until they
+ * are implemented.
+ */
 static void use_engine_options(void) __attribute__((unused));
 static void use_engine_options(void) {
   (void)option_hash;
@@ -94,8 +101,10 @@ static void use_engine_options(void) {
   (void)option_mcts_playout_depth;
 }
 
-/* Ponder control flag set by handle_ponderhit() when the GUI signals the
- * engine that the move the engine was pondering was played. */
+/**
+ * @brief Ponder control flag set by handle_ponderhit() when the GUI signals
+ * the engine that the move the engine was pondering was played.
+ */
 volatile int ponder_hit = 0;
 
 /* Parse a boolean-like option value. Empty value or "true" -> 1, else 0. */
@@ -109,7 +118,9 @@ static int parse_bool_option(const char *value) {
   return (strcasecmp(value, "true") == 0) ? 1 : 0;
 }
 
-/* Thread function that runs the search and prints bestmove */
+/**
+ * @brief Thread function that runs the synchronous search and emits bestmove.
+ */
 static void *search_thread_func(void *arg) __attribute__((unused));
 static void *search_thread_func(void *arg) {
   SearchParams *params = (SearchParams *)arg;
@@ -186,7 +197,10 @@ static void *search_thread_func(void *arg) {
   return NULL;
 }
 
-/* Watchdog thread: sleeps for the provided milliseconds then signals stop */
+/**
+ * @brief Watchdog thread: sleeps for the provided milliseconds then signals
+ * a search stop request.
+ */
 static void *watchdog_thread_func(void *arg) __attribute__((unused));
 static void *watchdog_thread_func(void *arg) {
   long millis = *(long *)arg;

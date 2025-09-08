@@ -15,7 +15,7 @@
 #include <stddef.h>
 
 /**
- * @brief Format a Move into a UCI move string
+ * @brief Format a Move into a short UCI move string (e.g. "e2e4").
  *
  * @param move pointer to Move to format
  * @param buf output buffer

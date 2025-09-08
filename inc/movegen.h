@@ -1,4 +1,7 @@
-/* @(#)movegen.h - Move generation public API */
+/**
+ * @file movegen.h
+ * @brief Move generation public API.
+ */
 
 #ifndef MOVEGEN_H
 #define MOVEGEN_H

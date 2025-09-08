@@ -1,4 +1,6 @@
-/* @(#)mcts.c - Lightweight MCTS-based move ordering (UCT + shallow rollouts)
+/**
+ * @file mcts.c
+ * @brief Lightweight MCTS-based move ordering (UCT + shallow rollouts).
  *
  * Minimal, inexpensive Monte Carlo Tree Search (MCTS) scoring for move
  * ordering only. Provides a tiny UCT loop per node that runs a small
@@ -225,7 +227,8 @@ static void mcts_seed_initial_rollouts(const Board *node,
         const int BOOK_PSEUDO_SCALE = 8;
         /* Use a safe conversion with explicit precedence */
         /* Use 64-bit intermediate to prevent overflow */
-        int pseudo = 1 + (int)(((long long)book_w * BOOK_PSEUDO_SCALE) / (1 + book_w));
+        int pseudo =
+            1 + (int)(((long long)book_w * BOOK_PSEUDO_SCALE) / (1 + book_w));
         visits[i] = pseudo;
         totals[i] = mixed * (float)visits[i];
       }

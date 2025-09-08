@@ -1,4 +1,7 @@
-/* @(#)constants.h - Shared project-wide constants and macros */
+/**
+ * @file constants.h
+ * @brief Project-wide constants and buffer size definitions.
+ */
 
 #ifndef POKEY_CONSTANTS_H
 #define POKEY_CONSTANTS_H

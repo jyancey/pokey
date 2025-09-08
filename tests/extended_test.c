@@ -1,4 +1,6 @@
-/* @(#)extended_test.c - Extended tests for special chess rules and scenarios
+/**
+ * @file extended_test.c
+ * @brief Extended tests for special chess rules and scenarios.
  */
 #include "board.h"
 #include "movegen.h"

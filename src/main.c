@@ -1,9 +1,11 @@
-/* @(#)main.c - Main entry point for the Pokey chess engine
+/**
+ * @file main.c
+ * @brief Main entry point for the Pokey chess engine (CLI + test runner hooks).
  *
- * The program entry point. It initializes any global or process-wide
- * resources and transfers control to the UCI protocol loop
- * implemented in `uci.c`. The file is intentionally small and delegates
- * most functionality to other modules (board, search, uci).
+ * This module initializes small runtime resources and transfers control to
+ * the UCI protocol loop implemented in `uci.c`. The file delegates most
+ * functionality to other modules (board, search, uci) and remains intentionally
+ * compact for testability.
  *
  * Copyright (C) 2025 John Yancey
  */

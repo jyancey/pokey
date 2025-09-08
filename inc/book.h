@@ -1,4 +1,7 @@
-/* @(#)book.h - Minimal opening book API */
+/**
+ * @file book.h
+ * @brief Minimal opening book API.
+ */
 
 #ifndef BOOK_H
 #define BOOK_H

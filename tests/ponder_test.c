@@ -1,4 +1,6 @@
-/* @(#)ponder_test.c - Unit test for ponder hit handling
+/**
+ * @file ponder_test.c
+ * @brief Unit test for ponder hit handling.
  *
  * Lightweight test that calls the `handle_ponderhit()` hook and verifies
  * `ponder_hit` is set. The full integration of ponder behavior is covered

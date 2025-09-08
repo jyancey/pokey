@@ -1,7 +1,6 @@
-/* @(#)uci_move.c - UCI move formatting helpers
- *
- * Small helpers to convert internal Move representations into UCI string
- * notation and vice-versa.
+/**
+ * @file uci_move.c
+ * @brief UCI move formatting and parsing helpers.
  *
  * Copyright (C) 2025 John Yancey
  */

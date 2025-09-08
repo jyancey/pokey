@@ -1,4 +1,7 @@
-/* @(#)search.h - Public search API declarations */
+/**
+ * @file search.h
+ * @brief Public search API declarations.
+ */
 
 #ifndef SEARCH_H
 #define SEARCH_H

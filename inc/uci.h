@@ -15,14 +15,16 @@
 #include "log.h"
 
 /**
- * @brief Primary UCI input loop (blocks reading stdin)
+ * @brief Primary UCI input loop.
+ *
+ * Blocks reading stdin and dispatches UCI commands to internal handlers.
  */
 void uci_loop(void);
 
 /**
- * @brief Handle 'setoption' UCI command
+ * @brief Handle the UCI 'setoption' command.
  *
- * @param command full UCI 'setoption' command string
+ * Parses the provided command string and updates engine options.
  */
 void handle_setoption(const char *command);
 

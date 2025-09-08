@@ -1,9 +1,10 @@
-/* @(#)search.c - NegaScout Search and pruning algorithms */
-
-/* Search implements the engine's move selection algorithms, including
- * iterative deepening and NegaScout search. It coordinates move generation,
- * evaluation and time control to produce a best-move choice given a Board
- * position.
+/**
+ * @file search.c
+ * @brief NegaScout search and pruning algorithms.
+ *
+ * Implements the engine's move selection algorithms, including iterative
+ * deepening and NegaScout search. Coordinates move generation, evaluation,
+ * and time control to produce the best-move choice for a given Board.
  */
 
 #include "search.h"
@@ -54,6 +55,9 @@ static inline int sq_index(int row, int col) {
   return (row * BOARD_SIZE) + col;
 }
 
+/**
+ * @brief Compare two moves for exact equality (including promotion).
+ */
 static inline int is_same_move(const Move *lhs, const Move *rhs) {
   return lhs->from_row == rhs->from_row && lhs->from_col == rhs->from_col &&
          lhs->to_row == rhs->to_row && lhs->to_col == rhs->to_col &&

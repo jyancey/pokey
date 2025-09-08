@@ -1,4 +1,6 @@
-/* @(#)board_eval.h - Board evaluation and scoring helpers
+/**
+ * @file board_eval.h
+ * @brief Board evaluation and scoring helpers.
  *
  * Copyright (C) 2025 John Yancey
  */

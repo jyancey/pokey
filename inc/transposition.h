@@ -1,4 +1,7 @@
-/* @(#)transposition.h - Minimal transposition table API for Pokey */
+/**
+ * @file transposition.h
+ * @brief Minimal transposition table API for Pokey.
+ */
 
 #ifndef TRANSPOSITION_H
 #define TRANSPOSITION_H

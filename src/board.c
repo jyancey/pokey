@@ -1,9 +1,9 @@
-/* @(#)board.c - Implementation of chess board functionalities */
-
-/* This file implements the Board abstraction used throughout the engine.
- * It contains routines for FEN parsing and serialization, board copy and
- * mutation (make/unmake), evaluation helpers, attack detection and the
- * canonical `engine_board` instance.
+/**
+ * @file board.c
+ * @brief Implementation of the Board abstraction used by the engine.
+ *
+ * Contains routines for FEN parsing/serialization, make/unmake, evaluation
+ * helpers, attack detection, and the canonical `engine_board` instance.
  */
 
 #include "board.h"

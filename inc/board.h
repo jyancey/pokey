@@ -1,5 +1,7 @@
-/* @(#)board.h - Board data structures and constants */
-
+/**
+ * @file board.h
+ * @brief Board data structures and constants.
+ */
 #ifndef BOARD_H
 #define BOARD_H
 

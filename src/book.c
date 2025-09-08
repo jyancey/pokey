@@ -1,4 +1,6 @@
-/* @(#)book.c - Minimal opening book loader
+/**
+ * @file book.c
+ * @brief Minimal opening book loader
  *
  * This file implements a minimal opening book loader for the chess engine.
  * Text format (one entry per non-empty line):

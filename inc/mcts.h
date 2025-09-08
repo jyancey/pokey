@@ -1,4 +1,7 @@
-/* @(#)mcts.h - Lightweight MCTS-based move ordering (scaffolding) */
+/**
+ * @file mcts.h
+ * @brief Lightweight MCTS-based move ordering (scaffolding).
+ */
 
 #ifndef POKEY_MCTS_H
 #define POKEY_MCTS_H

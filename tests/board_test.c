@@ -1,4 +1,6 @@
-/* @(#)board_test.c - Board unit tests (normalized filename)
+/**
+ * @file board_test.c
+ * @brief Board unit tests (normalized filename).
  */
 #include "board.h"
 #include "test_decls.h"

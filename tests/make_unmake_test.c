@@ -1,4 +1,6 @@
-/* @(#)make_unmake_test.c - Make/unmake move test (normalized filename)
+/**
+ * @file make_unmake_test.c
+ * @brief Unit test covering make/unmake move semantics.
  */
 #include "asserts.h"
 #include "board.h"

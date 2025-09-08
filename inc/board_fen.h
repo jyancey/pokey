@@ -1,4 +1,6 @@
-/* @(#)board_fen.h - Board FEN (Forsyth-Edwards Notation) helpers
+/**
+ * @file board_fen.h
+ * @brief Board FEN (Forsyth-Edwards Notation) helpers.
  *
  * Copyright (C) 2025 John Yancey
  */
