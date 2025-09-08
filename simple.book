@@ -1,0 +1,31 @@
+# Simple sample book: using 'startpos' as a key
+# Opening: King's Pawn (White plays e4)
+startpos e2e4
+# After White e4, common Black replies (weights reflect preference):
+# - e7e5 : Classical King's Pawn reply (King's Pawn Game)
+# - e7e6 : French Defence
+rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1 e7e5 10
+rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1 e7e6 5
+
+# Common follow-ups for 1.e4
+startpos e2e4 g8f6 2
+startpos e2e4 e7e5 g1f3 8
+startpos e2e4 e7e5 g1f3 b8c6 6
+startpos e2e4 c7c5 9
+
+# Ruy Lopez
+startpos e2e4 e7e5 g1f3 b8c6 f1b5 7
+
+# French continuation
+startpos e2e4 e7e6 d2d4 d7d5 4
+
+# Queen's Pawn
+startpos d2d4 6
+startpos d2d4 d7d5 5
+startpos d2d4 g8f6 4
+
+# King's Gambit (rare example)
+startpos e2e4 e7e5 f2f4 1
+
+# Scandinavian
+startpos e2e4 d7d5 3
