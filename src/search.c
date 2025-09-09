@@ -21,7 +21,7 @@
 #include <string.h>
 #include <time.h>
 
-/* Local constants */
+/* Local constants to avoid magic numbers */
 #define PVBUF_SIZE 256
 #define TMPSTR_SIZE 32
 #define NODE_PROGRESS_REPORT_INTERVAL 10000
@@ -38,32 +38,38 @@
 volatile long nodes_searched = 0;
 extern _Atomic int stop_search;
 
+/* Ensure TT is initialized for search usage. Callers that initialize the
+ * engine should call tt_init() during startup; guard here to be safe. */
+__attribute__((constructor)) static void search_tt_init(void) { tt_init(); }
+
 static SearchResult negascout(Board *brd, int depth, int alpha, int beta);
 static Move killers[POKEY_MAX_PLY][2];
 static int history_table[SQUARE_COUNT][SQUARE_COUNT];
 
+/** Reset move heuristics. */
 static inline void heuristics_reset(void) {
   memset(killers, 0, sizeof(killers));
   memset(history_table, 0, sizeof(history_table));
 }
 
-/* Ensure TT is initialized for search usage. Callers that initialize the
- * engine should call tt_init() during startup; guard here to be safe. */
-__attribute__((constructor)) static void search_tt_init(void) { tt_init(); }
-
+/** Get the square index from row and column. */
 static inline int sq_index(int row, int col) {
   return (row * BOARD_SIZE) + col;
 }
 
-/**
- * @brief Compare two moves for exact equality (including promotion).
- */
+/** Check if a move is a capture. */
+static inline int is_capture_move(const Move *move) {
+  return move->captured_piece != EMPTY;
+}
+
+/** Compare two moves for exact equality (including promotion). */
 static inline int is_same_move(const Move *lhs, const Move *rhs) {
   return lhs->from_row == rhs->from_row && lhs->from_col == rhs->from_col &&
          lhs->to_row == rhs->to_row && lhs->to_col == rhs->to_col &&
          lhs->promotion == rhs->promotion;
 }
 
+/** Get the piece type value for a given piece. */
 static inline int piece_type_value(int type) {
   switch (type) {
   case PAWN:
@@ -83,10 +89,6 @@ static inline int piece_type_value(int type) {
   }
 }
 
-static inline int is_capture_move(const Move *move) {
-  return move->captured_piece != EMPTY;
-}
-
 /* Safely negate a signed int avoiding undefined behavior on INT_MIN */
 static inline int safe_negate_int(int value) {
   if (value == INT_MIN) {
@@ -95,7 +97,16 @@ static inline int safe_negate_int(int value) {
   return -value;
 }
 
-/* MVV-LVA scoring (Most Valuable Victim - Least Valuable Attacker) */
+/**
+ * @brief Compute the MVV-LVA score for a move.
+ * @details This function calculates the Most Valuable Victim - Least
+ * Valuable Aggressor (MVV-LVA) score for a given move. It assigns higher
+ * scores to captures of more valuable pieces by less valuable pieces, which
+ * helps prioritize such moves during move ordering.
+ *
+ * @param move Pointer to the move to score (must be non-null)
+ * @return int The MVV-LVA score for the move.
+ */
 static inline int mvv_lva_score(const Move *move) {
   if (!is_capture_move(move)) {
     return 0;
@@ -156,9 +167,17 @@ static int score_move(const Move *move, int depth) {
   return score;
 }
 
-/*
- * NOTE: This function is complex due to move ordering heuristics and MCTS
- * blending. Refactor if maintainability becomes an issue.
+/**
+ * @brief Order moves in the move list using heuristics and optional MCTS
+ * scores.
+ * @details This function orders the moves in the provided move list based on
+ * a combination of heuristic scores (MVV-LVA, promotion, killer moves, history)
+ * and optional MCTS scores if MCTS is enabled. The moves are sorted in
+ * descending order of their combined scores to improve search efficiency.
+ *
+ * @param brd
+ * @param move_list_ptr
+ * @param depth
  */
 static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   if (!move_list_ptr || move_list_ptr->count <= 1) {
@@ -179,7 +198,6 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   }
 
   /* Precompute heuristic scores and track min/max for normalization */
-
   int *heur_scores = mcts_arena_alloc(sizeof(int) * move_list_ptr->count);
   if (!heur_scores) {
     return;
@@ -242,11 +260,18 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
     move_list_ptr->moves[insert_index + 1] = key;
     combined[insert_index + 1] = key_score;
   }
-
-  /* Arrays allocated from thread-local arena; reset will be done by caller
-   * or by mcts implementations between nodes. No explicit free required. */
 }
 
+/**
+ * @brief Update killer moves and history for a given search depth and move.
+ * @details This function updates the killer move heuristics and history
+ * table based on the provided move and search depth. It only updates these
+ * heuristics for non-capture, non-promotion moves to improve move ordering
+ * in future searches.
+ *
+ * @param depth The search depth.
+ * @param move The move to update killers and history for.
+ */
 static inline void update_killers_and_history(int depth, const Move *move) {
   if (!is_capture_move(move) && move->promotion == 0) {
     if (depth < 0) {
@@ -283,8 +308,7 @@ enum MoveEvalAction {
 
 /**
  * @brief Handle pre-search checks and initialize the search result.
- *
- * This function performs initial checks before starting the search,
+ * @details This function performs initial checks before starting the search,
  * such as validating the board state and setting up the search result
  * structure.
  *
@@ -319,9 +343,8 @@ static int handle_pre_search_checks(Board *board_ptr, int depth_val,
 
 /**
  * @brief Prepare moves for the node.
- *
- * This function initializes the move list and handles allocation failure
- * and terminal-node detection (checkmate/stalemate). It returns 1 on
+ * @details This function initializes the move list and handles allocation
+ * failure and terminal-node detection (checkmate/stalemate). It returns 1 on
  * success (moves populated and search should continue), 0 if the caller
  * should return early (result filled).
  *
@@ -368,9 +391,8 @@ static int prepare_moves(Board *brd, int depth, MoveList *move_list,
 
 /**
  * @brief Build the principal variation (PV) for a search result.
- *
- * This function constructs the PV for a given search result by combining
- * the best move with the PV of its child node.
+ * @details This function constructs the PV for a given search result by
+ * combining the best move with the PV of its child node.
  *
  * @param result Pointer to the search result to update.
  * @param best_move The best move found.
@@ -396,11 +418,10 @@ static void build_result_pv(SearchResult *result, Move best_move,
 
 /**
  * @brief Evaluate root moves by performing a shallow search.
- *
- * This function iterates over the candidate moves in the provided move list
- * and evaluates each move using a shallow search (calling alphabeta on each
- * candidate). It populates the provided search result structure with the best
- * result found.
+ * @details This function iterates over the candidate moves in the provided move
+ * list and evaluates each move using a shallow search (calling alphabeta on
+ * each candidate). It populates the provided search result structure with the
+ * best result found.
  *
  * @param working Pointer to the working board state.
  * @param out_ml Pointer to the move list containing candidate moves.
@@ -465,9 +486,8 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
 
 /**
  * @brief Search for the best move at a given depth.
- *
- * This function performs a search for the best move at a specific depth,
- * considering any search options provided.
+ * @details This function performs a search for the best move at a specific
+ * depth, considering any search options provided.
  *
  * @param search_board Pointer to the board state to search.
  * @param depth_iter The current search depth.
@@ -496,9 +516,8 @@ static SearchResult search_at_depth(Board *search_board, int depth_iter,
 
 /**
  * @brief Find the best move for a given position.
- *
- * This function searches for the best move using iterative deepening and
- * alpha-beta pruning.
+ * @details This function searches for the best move using iterative deepening
+ * and alpha-beta pruning.
  *
  * @param root_board The board position to search from.
  * @param depth The maximum search depth.
@@ -554,8 +573,7 @@ Move find_best_move(const Board *root_board, int depth,
 
 /**
  * @brief Perform NegaScout (Principal Variation Search) pruning search.
- *
- * This function implements the NegaScout algorithm to search for the
+ * @details This function implements the NegaScout algorithm to search for the
  * best move in a given board state. NegaScout is a variant of alpha-beta
  * that uses a zero-window search for all but the first move, re-searching
  * with a full window on fail-high. This can reduce the number of nodes

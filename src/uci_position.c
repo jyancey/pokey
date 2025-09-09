@@ -14,9 +14,9 @@
 #include <stdio.h>
 #include <string.h>
 
+/* Named constants to avoid magic numbers and improve readability */
 #define FEN_PREFIX "fen "
 #define MOVES_PREFIX "moves"
-/* Named constants to avoid magic numbers and improve readability */
 #define STARTPOS_TOKEN "startpos"
 #define TOKEN_DELIMS " \t\n"
 #define UCI_TOKEN_BUF_SIZE 64
