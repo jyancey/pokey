@@ -13,6 +13,32 @@
 /* Use shared constants */
 #include "constants.h"
 
+/**
+ * @brief Parse the "movestogo" field from a UCI command string.
+ *
+ * @param command full UCI command string
+ * @return number of moves to go, or DEFAULT_MOVES_TO_GO if not specified
+ */
+static long parse_movestogo(const char *command) {
+  const char *movestogo_pos = strstr(command, "movestogo");
+  long movestogo = DEFAULT_MOVES_TO_GO;
+  if (movestogo_pos) {
+    long moves_to_go_val =
+        strtol(movestogo_pos + MOVESTOGO_KEYWORD_LEN, NULL, DECIMAL_BASE);
+    if (moves_to_go_val > 0) {
+      movestogo = moves_to_go_val;
+    }
+  }
+  return movestogo;
+}
+
+/**
+ * @brief Parse depth from a full UCI command string.
+ *
+ * @param command full UCI command string
+ * @param default_depth fallback depth to return if absent
+ * @return parsed depth or default_depth on failure/absence
+ */
 int uci_parse_depth(const char *command, int default_depth) {
   if (!command) {
     return default_depth;
@@ -28,19 +54,14 @@ int uci_parse_depth(const char *command, int default_depth) {
   return default_depth;
 }
 
-static long parse_movestogo(const char *command) {
-  const char *movestogo_pos = strstr(command, "movestogo");
-  long movestogo = DEFAULT_MOVES_TO_GO;
-  if (movestogo_pos) {
-    long moves_to_go_val =
-        strtol(movestogo_pos + MOVESTOGO_KEYWORD_LEN, NULL, DECIMAL_BASE);
-    if (moves_to_go_val > 0) {
-      movestogo = moves_to_go_val;
-    }
-  }
-  return movestogo;
-}
-
+/**
+ * @brief Parse time for move in milliseconds from UCI command using the
+ * provided canonical board to determine side-to-move.
+ *
+ * @param command full UCI 'go' command string
+ * @param board_ctx pointer to Board used to determine side-to-move
+ * @return milliseconds allocated for the move, or -1 if not specified
+ */
 long uci_parse_time_for_move_ms(const char *command, const Board *board_ctx) {
   if (!command) {
     return -1;

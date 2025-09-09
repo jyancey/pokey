@@ -66,6 +66,15 @@ static _Thread_local size_t mcts_arena_off = 0;
 static _Thread_local void *mcts_arena_fallbacks[MCTS_ARENA_MAX_FALLBACKS];
 static _Thread_local int mcts_arena_fallback_count = 0;
 
+/**
+ * @brief Allocate memory from the MCTS arena.
+ * @details This function allocates a block of memory of the specified size
+ * from a pre-allocated arena buffer. If the arena does not have enough space,
+ * it falls back to using malloc and records the pointer for later cleanup.
+ *
+ * @param size Size of the memory block to allocate.
+ * @return void* Pointer to the allocated memory, or NULL on failure.
+ */
 void *mcts_arena_alloc(size_t size) {
   if (size == 0) {
     return NULL;
@@ -87,6 +96,14 @@ void *mcts_arena_alloc(size_t size) {
   return ptr;
 }
 
+/**
+ * @brief Reset the MCTS arena.
+ * @details This function resets the MCTS arena by freeing any memory
+ * allocated from it and resetting the allocation pointer.
+ *
+ * @param void
+ * @return void
+ */
 void mcts_arena_reset(void) {
   /* Free any malloc fallbacks recorded during allocations */
   for (int i = 0; i < mcts_arena_fallback_count; ++i) {
@@ -99,29 +116,72 @@ void mcts_arena_reset(void) {
   mcts_arena_off = 0;
 }
 
+/**
+ * @brief Set the MCTS enabled state.
+ *
+ * @param enabled Whether MCTS is enabled (1) or disabled (0).
+ */
 void mcts_set_enabled(int enabled) { g_enabled = enabled ? 1 : 0; }
 
+/**
+ * @brief Set the root budget for MCTS.
+ *
+ * @param budget The budget value to set.
+ */
 void mcts_set_root_budget(int budget) {
   if (budget >= 0) {
     g_root_budget = budget;
   }
 }
+
+/**
+ * @brief Set the node budget for MCTS.
+ *
+ * @param budget The budget value to set.
+ * @return void
+ */
 void mcts_set_node_budget(int budget) {
   if (budget >= 0) {
     g_node_budget = budget;
   }
 }
+
+/**
+ * @brief Set the playout depth for MCTS.
+ *
+ * @param depth The depth value to set.
+ * @return void
+ */
 void mcts_set_playout_depth(int depth) {
   if (depth > 0) {
     g_playout_depth = depth;
   }
 }
+
+/**
+ * @brief Get the current MCTS enabled state.
+ *
+ * @param void
+ * @return int 1 if enabled, 0 if disabled.
+ */
 int mcts_is_enabled(void) { return g_enabled; }
 
+/**
+ * @brief Reset the MCTS iteration.
+ *
+ * This function resets the MCTS iteration by clearing any cached
+ * information and preparing for a new search.
+ */
 void mcts_reset_iteration(void) {
   /* For now no persistent per-iteration cache; placeholder for future. */
 }
 
+/**
+ * @brief Xorshift32 random number generator.
+ *
+ * @param state_ptr Pointer to the internal state.
+ * @return unsigned Random number.
+ */
 static inline unsigned xorshift32(unsigned *state_ptr) {
   unsigned state_val = *state_ptr;
   state_val ^= state_val << XSFT_A;
@@ -131,7 +191,18 @@ static inline unsigned xorshift32(unsigned *state_ptr) {
   return *state_ptr;
 }
 
-/* Build a deterministic seed from a board snapshot and child list. */
+/**
+ * @brief Generate a deterministic seed for a given board position and its child
+ * moves.
+ * @details This function computes a hash-based seed value based on the
+ * board position and the list of child moves. It uses a combination of FNV
+ * hashing and bit manipulation to create a unique seed.
+ *
+ * @param board_ptr Pointer to the current board state.
+ * @param children Pointer to the list of child moves.
+ * @param is_root Indicates if the current node is the root.
+ * @return unsigned The generated seed value.
+ */
 static unsigned make_seed(const Board *board_ptr, const MoveList *children,
                           int is_root) {
 
@@ -166,9 +237,14 @@ static unsigned make_seed(const Board *board_ptr, const MoveList *children,
   return hash_val ? hash_val : FALLBACK_SEED;
 }
 
-/* If an arena allocation fell back to malloc it is recorded in
- * mcts_arena_fallbacks; free a specific fallback pointer and remove it from
- * the recorded list to avoid double-free when mcts_arena_reset() runs.
+/**
+ * @brief Free a fallback memory allocation.
+ * @details This function frees a memory block that was allocated
+ * using malloc as a fallback when the MCTS arena was full. It also
+ * removes the pointer from the list of fallback allocations.
+ *
+ * @param ptr Pointer to the memory block to free.
+ * @return void
  */
 static void mcts_free_fallback(void *ptr) {
   if (!ptr) {
@@ -187,7 +263,12 @@ static void mcts_free_fallback(void *ptr) {
   }
 }
 
-/* Helper to free a pointer if it appears in the arena fallback list. */
+/**
+ * @brief Maybe free a fallback memory allocation.
+ *
+ * @param ptr Pointer to the memory block to free.
+ * @return void
+ */
 static void mcts_maybe_free_fallback(void *ptr) {
   if (ptr == NULL) {
     return;
@@ -195,7 +276,28 @@ static void mcts_maybe_free_fallback(void *ptr) {
   mcts_free_fallback(ptr);
 }
 
-/* Seed initial rollouts: one rollout per child to initialize totals/visits */
+/**
+ * @brief   Evaluate a board position and convert to a [0,1] reward.
+ * @details This function evaluates the given board position from the
+ * perspective of the parent node's color and converts the centipawn evaluation
+ * into a reward value in the range [0,1] using a logistic-like scaling
+ * function. The scaling is designed to map typical centipawn values to a smooth
+ * reward curve, with diminishing returns for extreme values.
+ *
+ * @param node Pointer to the current board position.
+ * @param children Pointer to the list of child moves.
+ * @param parent_color The color of the parent node.
+ * @param baseline_cp The baseline centipawn value for the position.
+ * @param totals Array to accumulate total rewards for each child.
+ * @param visits Array to count visits for each child.
+ * @param rng Pointer to the random number generator state.
+ * @param plies The number of plies to simulate.
+ * @param book_weights Array of book move weights.
+ *                     If non-NULL, must have length equal to children->count.
+ *                     Used to seed initial visits/totals with pseudo-counts.
+ *                     If NULL, no book bias is applied.
+ * @return void
+ */
 static void mcts_seed_initial_rollouts(const Board *node,
                                        const MoveList *children,
                                        int parent_color, int baseline_cp,
@@ -239,7 +341,15 @@ static void mcts_seed_initial_rollouts(const Board *node,
   }
 }
 
-/* Compute mean rewards and clamp to [0,1] into out_scores */
+/**
+ * @brief Write mean rewards to the output scores array.
+ *
+ * @param out_scores Pointer to the output scores array.
+ * @param totals Pointer to the total rewards array.
+ * @param visits Pointer to the visit counts array.
+ * @param child_count Number of child moves.
+ * @return void
+ */
 static void mcts_write_mean_rewards(float *out_scores, const float *totals,
                                     const int *visits, size_t child_count) {
   for (size_t i = 0; i < child_count; ++i) {
@@ -254,9 +364,18 @@ static void mcts_write_mean_rewards(float *out_scores, const float *totals,
   }
 }
 
-/* Allocate and initialize transient stats arrays (visits, totals) from the
- * per-thread arena or malloc fallback. On failure free any allocated
- * fallback and return 0. On success returns 1 and sets out pointers. */
+/**
+ * @brief Allocate and initialize transient stats arrays (visits, totals) for
+ * MCTS.
+ * @details This function allocates and initializes the visits and totals
+ * arrays used in MCTS simulations. The arrays are allocated from the MCTS
+ * arena and initialized to zero.
+ *
+ * @param child_count Number of child moves.
+ * @param out_visits Pointer to the output visits array.
+ * @param out_totals Pointer to the output totals array.
+ * @return int 1 on success, 0 on failure.
+ */
 static int mcts_alloc_init_stats(size_t child_count, int **out_visits,
                                  float **out_totals) {
   if (child_count == 0 || !out_visits || !out_totals) {
@@ -280,8 +399,20 @@ static int mcts_alloc_init_stats(size_t child_count, int **out_visits,
   return 1;
 }
 
-/* Select the best child index by UCT given totals/visits and total visits.
- * Returns a valid index in [0, child_count) assuming child_count > 0. */
+/**
+ * @brief Select the best child index by UCT given totals/visits and total
+ * visits.
+ * @details This function computes the UCT value for each child based on
+ * the provided total rewards and visit counts. It selects the child with the
+ * highest UCT value.
+ *
+ * @param totals Array of total rewards for each child.
+ * @param visits Array of visit counts for each child.
+ * @param child_count Number of children.
+ * @param total_visits Total visit count across all children.
+ * @param exploration Exploration parameter for UCT.
+ * @return size_t Index of the best child.
+ */
 static size_t mcts_select_best_uct(const float *totals, const int *visits,
                                    size_t child_count, int total_visits,
                                    float exploration) {
@@ -300,8 +431,26 @@ static size_t mcts_select_best_uct(const float *totals, const int *visits,
   return best_i;
 }
 
-/* Run the remaining budget iterations: select best child by UCT and update
- * visits/totals. Extracted to reduce cognitive complexity in the caller. */
+/**
+ * @brief Score child moves using MCTS with UCT and shallow rollouts.
+ * @details This function performs MCTS simulations to score the provided
+ * child moves from the given board position. It uses UCT to select moves
+ * and performs shallow rollouts to estimate the value of each move. The
+ * resulting scores are written to the out_scores array.
+ *
+ * @param node Pointer to the current board state.
+ * @param children Pointer to the list of child moves.
+ * @param visits Array of visit counts for each child.
+ * @param totals Array of total rewards for each child.
+ * @param total_visits  Pointer to the total visit count across all children.
+ * @param remaining Number of remaining budget iterations.
+ * @param rng Pointer to the random number generator state.
+ * @param plies Number of plies to simulate.
+ * @param parent_color Color of the parent node.
+ * @param baseline_cp Baseline centipawn value for the position.
+ * @param exploration Exploration parameter for UCT.
+ * @return void
+ */
 static void mcts_run_budget_loop(const Board *node, const MoveList *children,
                                  int *visits, float *totals, int *total_visits,
                                  int remaining, unsigned *rng, int plies,
@@ -326,7 +475,12 @@ static void mcts_run_budget_loop(const Board *node, const MoveList *children,
   }
 }
 
-/* Quick-and-dirty move score for rollout policy (captures/promotions first) */
+/**
+ * @brief Get the material value of a piece type.
+ *
+ * @param type The piece type.
+ * @return int The material value of the piece.
+ */
 static inline int piece_type_value_local(int type) {
   switch (type) {
   case PAWN:
@@ -346,12 +500,27 @@ static inline int piece_type_value_local(int type) {
   }
 }
 
+/**
+ * @brief Check if a move is a capture.
+ *
+ * @param mv_ptr Pointer to the move to check.
+ * @return int Non-zero if the move is a capture, zero otherwise.
+ */
 static inline int is_capture_local(const Move *mv_ptr) {
   return mv_ptr->captured_piece != EMPTY;
 }
 
+/**
+ * @brief Evaluate the quality of a move during rollout.
+ * @details This function assigns a score to a move based on whether it
+ * is a capture or a promotion. Captures are scored based on the value of
+ * the victim piece and the attacker piece, while promotions are scored
+ * based on the value of the promoted piece.
+ *
+ * @param mv_ptr Pointer to the move to evaluate.
+ * @return int A score representing the move's quality.
+ */
 static int rollout_move_score(const Move *mv_ptr) {
-
   int score = 0;
   if (is_capture_local(mv_ptr)) {
     int victim = piece_type_value_local(get_piece_type(mv_ptr->captured_piece));
@@ -364,7 +533,17 @@ static int rollout_move_score(const Move *mv_ptr) {
   return score;
 }
 
-/* Select one move index with greedy-by-score and random tie-break */
+/**
+ * @brief Select a rollout move from the given move list using a random
+ *        selection strategy.
+ * @details This function selects a move from the provided move list based
+ * on a simple scoring heuristic that prioritizes captures and promotions.
+ * In the case of ties, it randomly selects among the best-scoring moves.
+ *
+ * @param mlist_ptr Pointer to the move list.
+ * @param rng Pointer to the random number generator state.
+ * @return int Index of the selected move.
+ */
 static int select_rollout_move(const MoveList *mlist_ptr, unsigned *rng) {
   ptrdiff_t best_idx = -1;
 
@@ -394,8 +573,21 @@ static int select_rollout_move(const MoveList *mlist_ptr, unsigned *rng) {
   return best_idx != -1 ? (int)best_idx : 0;
 }
 
-/* Rollout from the given board for up to plies, return reward in [0,1]
- * from the perspective of parent_color (the side to move at the root node). */
+/**
+ * @brief Rollout value from the given board for up to plies.
+ * @details This function performs a rollout simulation from the given board
+ * position for a specified number of plies. It uses a simple move selection
+ * strategy that prioritizes captures and promotions. The final board position
+ * is evaluated, and the result is converted into a reward value in the range
+ * [0,1] based on the evaluation difference from a baseline.
+ *
+ * @param board_ptr Pointer to the board state.
+ * @param plies Maximum number of plies to simulate.
+ * @param parent_color Color of the parent node.
+ * @param baseline_cp Baseline centipawn evaluation.
+ * @param rng Pointer to the random number generator state.
+ * @return float Reward value in [0,1].
+ */
 static float rollout_value(Board *board_ptr, int plies, int parent_color,
                            int baseline_cp, unsigned *rng) {
   Board work;
@@ -424,7 +616,17 @@ static float rollout_value(Board *board_ptr, int plies, int parent_color,
   return HALF * (smooth + 1.0F); /* [0,1] */
 }
 
-/* Convert a board's static evaluation delta vs baseline into a reward in [0,1].
+/**
+ * @brief Convert a board's static evaluation delta.
+ * @details This function evaluates the given board position and computes
+ * the reward value based on the difference from a baseline centipawn
+ * evaluation. The reward is scaled using a hyperbolic tangent function to
+ * map the evaluation difference into the range [0,1].
+ *
+ * @param brd_ptr Pointer to the board state.
+ * @param parent_color Color of the parent node.
+ * @param baseline_cp Baseline centipawn evaluation.
+ * @return float Reward value in [0,1].
  */
 static float eval_reward_for_board(const Board *brd_ptr, int parent_color,
                                    int baseline_cp) {
@@ -436,6 +638,19 @@ static float eval_reward_for_board(const Board *brd_ptr, int parent_color,
   return HALF * (smooth + 1.0F);
 }
 
+/**
+ * @brief Score child moves using MCTS with UCT and shallow rollouts.
+ * @details This function performs MCTS simulations to score the provided
+ * child moves from the given board position. It uses UCT to select moves
+ * and performs shallow rollouts to estimate the value of each move. The
+ * resulting scores are written to the out_scores array.
+ *
+ * @param node Pointer to the current board state.
+ * @param children Pointer to the list of child moves.
+ * @param is_root Indicates if the current node is the root.
+ * @param out_scores Array to store the resulting scores for each child move.
+ * @return void
+ */
 void mcts_score_children(const Board *node, const MoveList *children,
                          int is_root, float *out_scores) {
   if (!children || !out_scores) {

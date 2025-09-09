@@ -1,6 +1,4 @@
-/**
- * @file log.h
- * @brief Centralized logging API
+/* @(#) log.h - Centralized logging API
  *
  * Thread-safe logging helpers used by the UCI frontend and internal code.
  *
@@ -13,6 +11,10 @@
 #include "board.h"
 #include <stdarg.h>
 #include <stdio.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #if defined(__GNUC__) || defined(__clang__)
 #define POKEY_FMT_CHECK(fmtpos, argpos)                                        \
@@ -48,5 +50,9 @@ void log_board_state(void);
  * Log a human-readable representation of a single move.
  */
 void log_move(const Move *move);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
 
 #endif /* LOG_H */

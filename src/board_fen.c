@@ -1,6 +1,26 @@
 /* @(#)board_fen.c - Brief FEN parsing helper implementations
  *
- * Copyright (C) 2025 John Yancey
+ * Serialize a Board into a FEN string (snprintf-like semantics).
+ * Return value:
+ *   Number of characters that would have been written (excluding the
+ *   terminating NUL) if the buffer were sufficiently large.
+ * Buffer handling:
+ *   If out_buf != NULL and out_bufsz > 0 a NUL-terminated string is written;
+ *   if the return value >= out_bufsz the output was truncated but is still
+ *   NUL-terminated.
+ * Dry-run:
+ *   If out_buf == NULL and out_bufsz == 0 no data is written; only the
+ *   required length is computed and returned.
+ * Truncation detection:
+ *   Compare the return value to out_bufsz; truncation occurred when
+ *   (out_bufsz > 0 && return_value >= out_bufsz).
+ * Example usage:
+ *   int need = board_to_fen(b, NULL, 0);            // query required size
+ *   char buf[256];
+ *   int wrote = board_to_fen(b, buf, sizeof buf);   // write (maybe truncate)
+ *   int truncated = (wrote >= (int)sizeof buf);     // non-zero if truncated
+ *
+ * Copyright(C) 2025 John Yancey
  */
 #include "board_fen.h"
 #include <ctype.h>
@@ -9,8 +29,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Indirect pointer to vsnprintf to avoid -Wformat-nonliteral when the format
- * string is a runtime value under strict compiler flags. */
+/* Indirect pointer to vsnprintf to avoid -Wformat-nonliteral when the
+ * format string is a runtime value under strict compiler flags. */
 static int (*vsnprintf_ptr)(char *, size_t, const char *, va_list) = vsnprintf;
 
 /**

@@ -1,12 +1,14 @@
-/**
- * @file constants.h
- * @brief Project-wide constants and buffer size definitions.
+/* @(#)constants.h - Project-wide constants and buffer size definitions.
  *
  * Copyright (C) 2025 John Yancey
  */
 
 #ifndef POKEY_CONSTANTS_H
 #define POKEY_CONSTANTS_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Buffer size used when printing a board into a string for logs or UI. */
 #define BOARD_PRINT_BUF_SIZE 1024
@@ -57,5 +59,9 @@
 
 #define HASH_MAX 1024
 #define THREADS_MAX 32
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
 
 #endif /* POKEY_CONSTANTS_H */

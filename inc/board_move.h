@@ -1,6 +1,4 @@
-/**
- * @file board_move.h
- * @brief Move application and undo helpers (board-local).
+/* @(#)board_move.h - Move application and undo helpers (board-local).
  *
  * Copyright (C) 2025 John Yancey
  */
@@ -8,11 +6,17 @@
 #define BOARD_MOVE_H
 
 #include "board.h"
-#include "constants.h"
 #include <stdio.h>
 
-/* Board Moves - board_move.c */
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 void do_make_move_on(Board *board_ptr, Move *move);
 void do_unmake_move_on(Board *board_ptr, Move *move);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
 
 #endif /* BOARD_MOVE_H */

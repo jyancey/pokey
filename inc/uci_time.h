@@ -1,6 +1,4 @@
-/**
- * @file uci_time.h
- * @brief UCI time parsing helpers
+/* @(#)uci_time.h - UCI time parsing helpers
  *
  * Declarations for helpers that interpret UCI time control fields (wtime,
  * btime, movetime, movestogo, etc.) and compute milliseconds-per-move
@@ -13,23 +11,15 @@
 
 #include "board.h"
 
-/**
- * @brief Parse depth from a full UCI command string.
- *
- * @param command full UCI command string
- * @param default_depth fallback depth to return if absent
- * @return parsed depth or default_depth on failure/absence
- */
-int uci_parse_depth(const char *command, int default_depth);
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-/**
- * @brief Parse time for move in milliseconds from UCI command using the
- * provided canonical board to determine side-to-move.
- *
- * @param command full UCI 'go' command string
- * @param board_ctx pointer to Board used to determine side-to-move
- * @return milliseconds allocated for the move, or -1 if not specified
- */
+int uci_parse_depth(const char *command, int default_depth);
 long uci_parse_time_for_move_ms(const char *command, const Board *board_ctx);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
 
 #endif /* UCI_TIME_H */

@@ -1,6 +1,4 @@
-/**
- * @file board_eval.h
- * @brief Board evaluation and scoring helpers.
+/* @(#)board_eval.h - Board evaluation and scoring helpers.
  *
  * Copyright (C) 2025 John Yancey
  */
@@ -11,7 +9,14 @@
 #include "constants.h"
 #include <stdio.h>
 
-/* Piece Scoring - board_eval.c */
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 int score_of_piece(const Board *brd, int piece, int square_index);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
 
 #endif /* BOARD_EVAL_H */

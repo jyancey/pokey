@@ -1,6 +1,4 @@
-/**
- * @file board.h
- * @brief Board data structures and constants.
+/* @(#)board.h - Board data structures and constants.
  *
  * Copyright (C) 2025 John Yancey
  */
@@ -9,6 +7,10 @@
 
 #include "constants.h"
 #include <stdio.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define BOARD_SIZE 8
 #define SQUARE_COUNT (BOARD_SIZE * BOARD_SIZE)
@@ -71,8 +73,17 @@
 
 /**
  * @brief Board structure representing a game state.
+ * @details This structure holds the current state of the chess board,
+ * including the positions of all pieces, the current player, and
+ * additional game state information.
+ * @note The board is represented as an 8x8 array, with each square
+ * corresponding to a specific position on the chessboard.
+  * Piece values are encoded as integers, with specific bits representing
+  * the piece type and color.
+  *
+  @see constants.h for piece value definitions.
  */
-typedef struct Board {
+typedef struct Baord {
   int squares[BOARD_SIZE][BOARD_SIZE];
   int current_player;
   int castling_rights;
@@ -84,7 +95,7 @@ typedef struct Board {
 /**
  * @brief Move representation.
  */
-typedef struct {
+typedef struct Move {
   int from_row, from_col;
   int to_row, to_col;
   int piece;
@@ -115,5 +126,9 @@ int is_black_piece(int piece);
 int is_square_attacked_board(const Board *brd, int row, int col,
                              int attacker_color);
 int find_king_position_board(const Board *brd, int color, int *row, int *col);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
 
 #endif /* BOARD_H */
