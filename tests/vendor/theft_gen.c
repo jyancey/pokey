@@ -1,5 +1,7 @@
 /* Simple generators for the vendored Theft harness.
  * Uses the engine's move generation to pick and apply random legal moves.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include "theft_gen.h"
 #include "theft.h"

@@ -1,3 +1,10 @@
+/* @(#)theft_adapter.c - Adapter layer to use the Theft.
+ *
+ * This allows tests to use a single PRNG source and seed
+ * for both Pokey and Theft.
+ *
+ * Copyright(C) 2025 John Yancey
+ */
 #include "theft_adapter.h"
 #include "theft.h"
 #include "theft_random.h"

@@ -1,4 +1,7 @@
-/* Generators for minimal Theft harness: random legal moves and positions. */
+/* Generators for minimal Theft harness: random legal moves and positions.
+ *
+ * Copyright (C) 2025 John Yancey
+ */
 #ifndef THEFT_GEN_H
 #define THEFT_GEN_H
 
