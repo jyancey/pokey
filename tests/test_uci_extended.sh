@@ -1,5 +1,8 @@
 #!/bin/sh
 # Extended UCI smoke tests: position handling, malformed FEN, and ponder flow
+#
+# Copyright (C) 2025 John Yancey
+#
 set -eu
 
 # Helper to run Pokey with a script and capture output

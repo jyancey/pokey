@@ -5,8 +5,7 @@
  * These functions are implementation helpers; expose them so they can be
  * tested independently. Keep signatures minimal and stable.
  *
- * @author John Yancey
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #ifndef SEARCH_HELPERS_H
 #define SEARCH_HELPERS_H

@@ -1,4 +1,7 @@
-/* Minimal transposition table test integrated into test runner */
+/* Minimal transposition table test integrated into test runner
+ *
+ * Copyright (C) 2025 John Yancey
+ */
 #include "asserts.h"
 #include "board.h"
 #include "test_decls.h"

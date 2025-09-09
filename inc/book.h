@@ -1,6 +1,8 @@
 /**
  * @file book.h
  * @brief Minimal opening book API.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #ifndef BOOK_H

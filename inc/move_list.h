@@ -1,6 +1,8 @@
 /**
  * @file move_list.h
  * @brief Minimal MoveList API and allocator hooks.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #ifndef MOVE_LIST_H

@@ -4,6 +4,8 @@
  *
  * Validates that the compatibility helper which copies a local Board into the
  * engine globals works as expected for test interop.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include "board.h"
 #include "test_decls.h"

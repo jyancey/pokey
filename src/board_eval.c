@@ -1,6 +1,4 @@
-/**
- * @file board_eval.c
- * @brief Piece-square tables and scoring helper
+/* @(#)file board_eval.c - Piece-square tables and scoring helper
  *
  * This file centralizes evaluation data (PSTs) and the small
  * score_of_piece helper to keep board.c focused on board state and

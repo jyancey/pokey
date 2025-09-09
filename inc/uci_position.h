@@ -6,8 +6,7 @@
  * a Board instance. The implementation supports FEN input and whitespace-
  * separated move sequences.
  *
- * @author John Yancey
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #ifndef UCI_POSITION_H
 #define UCI_POSITION_H

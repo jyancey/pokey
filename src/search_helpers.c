@@ -1,7 +1,4 @@
-/**
- * @file search_helpers.c
- * @brief Helper functions used by the search implementation (repetition, node
- * checks, etc.).
+/* @(#)search_helpers.c - Helper functions used by the search
  *
  * Copyright (C) 2025 John Yancey
  */

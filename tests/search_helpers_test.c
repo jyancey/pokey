@@ -1,4 +1,7 @@
-/* Tests for search_helpers.c parsing/formatting helpers */
+/* Tests for search_helpers.c parsing/formatting helpers
+ *
+ * Copyright (C) 2025 John Yancey
+ */
 #include "../inc/board.h"
 #include "../inc/search_helpers.h"
 #include "test_decls.h"

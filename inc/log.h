@@ -3,6 +3,8 @@
  * @brief Centralized logging API
  *
  * Thread-safe logging helpers used by the UCI frontend and internal code.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #ifndef LOG_H

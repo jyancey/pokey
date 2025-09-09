@@ -1,6 +1,8 @@
 /**
  * @file transposition.h
  * @brief Minimal transposition table API for Pokey.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #ifndef TRANSPOSITION_H

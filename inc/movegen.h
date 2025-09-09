@@ -1,6 +1,8 @@
 /**
  * @file movegen.h
  * @brief Move generation public API.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #ifndef MOVEGEN_H

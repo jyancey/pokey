@@ -5,6 +5,8 @@
  * Verifies MoveList growth when allocator provides a realloc hook and when it
  * provides a dealloc hook (alloc-only + dealloc). Tests ensure sentinel
  * contents are preserved and that expected hooks are invoked.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include <stdio.h>
 #include <stdlib.h>

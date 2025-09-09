@@ -1,6 +1,8 @@
 /**
  * @file board.h
  * @brief Board data structures and constants.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #ifndef BOARD_H
 #define BOARD_H

@@ -1,11 +1,11 @@
-/**
- * @file mcts.c
- * @brief Lightweight MCTS-based move ordering (UCT + shallow rollouts).
+/* @(#)mcts.c - Lightweight MCTS-based move ordering (UCT + shallow rollouts).
  *
  * Minimal, inexpensive Monte Carlo Tree Search (MCTS) scoring for move
  * ordering only. Provides a tiny UCT loop per node that runs a small
  * number of shallow rollouts to estimate per-child Q values. Returned
  * scores are blended with heuristic ordering in search.c when enabled.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include "mcts.h"
 #include "board.h"

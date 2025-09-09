@@ -1,6 +1,8 @@
 /**
  * @file make_unmake_test.c
  * @brief Unit test covering make/unmake move semantics.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include "asserts.h"
 #include "board.h"

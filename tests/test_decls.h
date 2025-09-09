@@ -1,4 +1,7 @@
-/* Declarations for test entry points used by test_runner.c */
+/* Declarations for test entry points used by test_runner.c
+ *
+ * Copyright (C) 2025 John Yancey
+ */
 #ifndef TEST_DECLS_H
 #define TEST_DECLS_H
 

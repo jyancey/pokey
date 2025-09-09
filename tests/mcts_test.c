@@ -5,6 +5,8 @@
  * Verifies basic behaviors:
  *  - Disabled mode yields zero scores
  *  - Enabled mode produces non-uniform scores and prefers obvious captures
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #include "board.h"

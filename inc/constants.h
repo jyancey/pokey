@@ -1,6 +1,8 @@
 /**
  * @file constants.h
  * @brief Project-wide constants and buffer size definitions.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #ifndef POKEY_CONSTANTS_H

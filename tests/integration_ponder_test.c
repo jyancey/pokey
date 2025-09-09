@@ -4,6 +4,8 @@
  *
  * This test is intentionally simple: it starts a search at small depth and
  * then signals ponderhit after a short sleep to ensure the search proceeds.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #include "board.h"

@@ -4,6 +4,8 @@
  *
  * Tests for uci_parse_position, uci_apply_moves, and handle_ucinewgame.
  * These are lightweight checks following existing test conventions.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include "board.h"
 #include "test_decls.h"

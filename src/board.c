@@ -1,9 +1,9 @@
-/**
- * @file board.c
- * @brief Implementation of the Board abstraction used by the engine.
+/* @(#)board.c -Implementation of the Board abstraction used by the engine.
  *
  * Contains routines for FEN parsing/serialization, make/unmake, evaluation
  * helpers, attack detection, and the canonical `engine_board` instance.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #include "board.h"

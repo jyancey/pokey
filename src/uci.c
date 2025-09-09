@@ -1,10 +1,10 @@
-/**
- * @file uci.c
- * @brief UCI protocol handling and I/O orchestration.
+/* @(#0uci.c - UCI protocol handling and I/O orchestration.
  *
  * Implements the Universal Chess Interface (UCI) protocol parsing and
  * command dispatch used to control the engine. Handles input parsing,
  * option management, and coordinates search execution and reporting.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #include "uci.h"

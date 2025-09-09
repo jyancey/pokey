@@ -1,3 +1,7 @@
+/* @(#)test_helpers.c - Lightweight test helpers: do not touch engine globals.
+ *
+ * Copyright (C) 2025 John Yancey
+ */
 #ifndef TEST_HELPERS_H
 #define TEST_HELPERS_H
 

@@ -1,6 +1,8 @@
 /**
  * @file search.h
  * @brief Public search API declarations.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #ifndef SEARCH_H

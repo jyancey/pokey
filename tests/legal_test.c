@@ -4,6 +4,8 @@
  *
  * Tests that verify castling, en-passant, captures and basic legality
  * filtering behave as expected in a variety of small positions.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include "board.h"
 #include "movegen.h"

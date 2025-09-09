@@ -1,6 +1,8 @@
 /* fen_malformed_test.c - Tests for malformed/partial FEN handling (normalized)
  *
  * Adapted from fen_malformed_test.c; exposes run_fen_malformed_test().
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #include "board.h"

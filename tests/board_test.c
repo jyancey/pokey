@@ -1,6 +1,8 @@
 /**
  * @file board_test.c
  * @brief Board unit tests (normalized filename).
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include "board.h"
 #include "test_decls.h"

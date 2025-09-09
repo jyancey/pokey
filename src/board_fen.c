@@ -1,6 +1,4 @@
-/**
- * @file board_fen.c
- * @brief Brief FEN parsing helper implementations
+/* @(#)board_fen.c - Brief FEN parsing helper implementations
  *
  * Copyright (C) 2025 John Yancey
  */
@@ -14,17 +12,6 @@
 /* Indirect pointer to vsnprintf to avoid -Wformat-nonliteral when the format
  * string is a runtime value under strict compiler flags. */
 static int (*vsnprintf_ptr)(char *, size_t, const char *, va_list) = vsnprintf;
-
-/* NOTE on row indexing vs FEN ranks:
- * The engine stores the board as `brd->squares[row][col]` with `row` in the
- * range [0, BOARD_SIZE-1]. Row 0 corresponds to the top of the board (the
- * 8th rank in FEN), and row (BOARD_SIZE-1) corresponds to the bottom of the
- * board (the 1st rank in FEN). When parsing FEN ranks (which are given from
- * rank 8 to rank 1, separated by '/'), we fill rows starting at 0 and
- * incrementing downward. This mapping is important when validating square
- * coordinates (for example, en-passant squares) and when writing tests that
- * reference particular squares by (row,col).
- */
 
 /**
  * @brief Parse piece placement field; advances *ptrp past the field.

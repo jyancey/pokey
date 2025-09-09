@@ -6,8 +6,7 @@
  * UCI module parses commands provided via stdin, dispatches to handlers and
  * coordinates search execution and reporting.
  *
- * @author John Yancey
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #ifndef UCI_H
 #define UCI_H

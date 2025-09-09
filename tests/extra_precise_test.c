@@ -1,4 +1,6 @@
 /* Extra precise tests for move generation and board state handling (normalized)
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include "board.h"
 #include "movegen.h"

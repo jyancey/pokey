@@ -1,6 +1,4 @@
-/**
- * @file board_move.c
- * @brief Move application and undo helpers (board-local).
+/* @(#)board_move.c - Move application and undo helpers (board-local).
  *
  * These helpers are used by the public wrappers in `board.c` to keep
  * instance-local semantics suitable for multithreaded testing and
@@ -12,8 +10,6 @@
 #include "log.h"
 #include <assert.h>
 #include <stdlib.h>
-
-/* Use castling target column macros from public header for clarity */
 
 /**
  * @brief Handle castling move on a Board instance.

@@ -3,6 +3,8 @@
  * shallow search by calling find_best_move with depth=1 which will trigger
  * move ordering. The test passes if no crash occurs and a best move is
  * returned.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include "board.h"
 #include "search.h"

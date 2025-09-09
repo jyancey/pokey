@@ -1,6 +1,8 @@
 /* castling_rights_test.c - Unit tests for castling-rights edge cases
  *
  * Adapted from castling_rights_test.c; exposes run_castling_rights_test().
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #include "board.h"

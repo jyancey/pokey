@@ -6,6 +6,8 @@
  * similar to an arena: allocator->alloc is provided, but realloc and dealloc
  * are NULL. We record allocations to free them manually after the test to
  * avoid leaks during unit test runs.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include <stdio.h>
 #include <stdlib.h>

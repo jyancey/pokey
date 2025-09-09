@@ -1,4 +1,6 @@
 /* uci_move_roundtrip.c - tests for UCI move formatting and searchmoves_allows
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include "board.h"
 #include "search_helpers.h"

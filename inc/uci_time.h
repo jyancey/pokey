@@ -6,8 +6,7 @@
  * btime, movetime, movestogo, etc.) and compute milliseconds-per-move
  * estimates used by the search controller.
  *
- * @author John Yancey
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #ifndef UCI_TIME_H
 #define UCI_TIME_H

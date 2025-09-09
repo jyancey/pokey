@@ -1,11 +1,9 @@
-/**
- * @file uci_time.c
- * @brief UCI time parsing helpers
+/* @(#)uci_time.c - UCI time parsing helpers
  *
  * Small functions to interpret UCI time control fields (wtime/btime/movetime
  * etc.) into milliseconds-per-move estimates used by the search control.
  *
- * @copyright Copyright (C) 2025 John Yancey
+ * Copyright (C) 2025 John Yancey
  */
 #include "uci_time.h"
 #include <ctype.h>
@@ -23,8 +21,7 @@ int uci_parse_depth(const char *command, int default_depth) {
   if (!depth_pos) {
     return default_depth;
   }
-  long parsed_long =
-      strtol(depth_pos + DEPTH_KEYWORD_LEN, NULL, DECIMAL_BASE);
+  long parsed_long = strtol(depth_pos + DEPTH_KEYWORD_LEN, NULL, DECIMAL_BASE);
   if (parsed_long > 0 && parsed_long <= MAX_SEARCH_DEPTH) {
     return (int)parsed_long;
   }
@@ -44,8 +41,7 @@ static long parse_movestogo(const char *command) {
   return movestogo;
 }
 
-long uci_parse_time_for_move_ms(const char *command,
-                                const Board *board_ctx) {
+long uci_parse_time_for_move_ms(const char *command, const Board *board_ctx) {
   if (!command) {
     return -1;
   }
@@ -64,14 +60,14 @@ long uci_parse_time_for_move_ms(const char *command,
   long movestogo = parse_movestogo(command);
 
   if (wtime_pos || btime_pos) {
-  if (board_ctx && board_ctx->current_player == WHITE) {
+    if (board_ctx && board_ctx->current_player == WHITE) {
       if (wtime_pos) {
-          long wtime_val =
-              strtol(wtime_pos + WTIME_KEYWORD_LEN, NULL, DECIMAL_BASE);
-          if (wtime_val > 0) {
-            return wtime_val / movestogo;
-          }
+        long wtime_val =
+            strtol(wtime_pos + WTIME_KEYWORD_LEN, NULL, DECIMAL_BASE);
+        if (wtime_val > 0) {
+          return wtime_val / movestogo;
         }
+      }
     } else {
       if (btime_pos) {
         long btime_val =

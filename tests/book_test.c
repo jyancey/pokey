@@ -1,6 +1,9 @@
-/* Simple unit test for the minimal book loader */
-#include "../inc/book.h"
+/* Simple unit test for the minimal book loader
+ *
+ * Copyright (C) 2025 John Yancey
+ */
 #include "asserts.h"
+#include "book.h"
 #include "test_decls.h"
 #include <stdio.h>
 #include <string.h>

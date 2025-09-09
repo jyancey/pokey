@@ -1,6 +1,4 @@
-/**
- * @file uci_move.c
- * @brief UCI move formatting and parsing helpers.
+/* @(#)uci_move.c - UCI move formatting and parsing helpers.
  *
  * Copyright (C) 2025 John Yancey
  */

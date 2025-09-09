@@ -1,10 +1,10 @@
-/**
- * @file transposition.c
- * @brief Minimal transposition table implementation.
+/* @(#)transposition.c - Minimal transposition table implementation.
  *
  * Provides a simple fixed-size transposition table with a basic
  * replacement policy (prefer deeper entries) and a deterministic
  * zobrist-like key generator suitable for initial integration and tests.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #include "transposition.h"

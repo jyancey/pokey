@@ -1,6 +1,4 @@
-/**
- * @file log.c
- * @brief Centralized logging implementation (thread-safe helpers).
+/* @(#)log.c - Centralized logging implementation (thread-safe helpers).
  *
  * Implements thread-safe logging used by UCI and other modules.
  *

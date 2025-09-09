@@ -1,5 +1,8 @@
 #!/bin/sh
 # External ponder smoke test with FIFO and timeout guard
+#
+# Copyright (C) 2025 John Yancey
+#
 set -eu
 
 TMPOUT=$(mktemp /tmp/pokey_ponder_out.XXXXXX)

@@ -1,6 +1,8 @@
 /**
  * @file mcts.h
  * @brief Lightweight MCTS-based move ordering (scaffolding).
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #ifndef POKEY_MCTS_H

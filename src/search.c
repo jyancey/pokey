@@ -1,10 +1,10 @@
-/**
- * @file search.c
- * @brief NegaScout search and pruning algorithms.
+/* @(#)search.c - NegaScout search and pruning algorithms.
  *
  * Implements the engine's move selection algorithms, including iterative
  * deepening and NegaScout search. Coordinates move generation, evaluation,
  * and time control to produce the best-move choice for a given Board.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #include "search.h"

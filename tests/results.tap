@@ -1,0 +1,25 @@
+TAP version 13
+1..23
+ok 1 - attack
+ok 2 - board
+ok 3 - fen_malformed
+ok 4 - fen_extra
+ok 5 - uci_move_roundtrip
+ok 6 - uci
+ok 7 - legal
+ok 8 - castling_rights
+ok 9 - copy_into_engine_board
+ok 10 - search_helpers
+ok 11 - move_list_allocator
+ok 12 - move_list_realloc
+ok 13 - move_list_dealloc
+ok 14 - make_unmake
+ok 15 - precise
+ok 16 - extra_precise
+ok 17 - extended
+ok 18 - order_moves
+ok 19 - mcts
+ok 20 - ponder
+ok 21 - integration_ponder
+ok 22 - book
+ok 23 - transposition

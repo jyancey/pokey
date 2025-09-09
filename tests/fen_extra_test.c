@@ -1,6 +1,8 @@
 /* fen_extra_test.c - Additional FEN edge-case tests (normalized)
  *
  * Adapted from fen_extra_test.c and exposes run_fen_extra_test().
+ *
+ * Copyright (C) 2025 John Yancey
  */
 
 #include "board.h"

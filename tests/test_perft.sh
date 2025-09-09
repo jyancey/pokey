@@ -1,5 +1,8 @@
 #!/bin/sh
 # Simple perft-style node count checks using UCI go depth 1 (fast)
+#
+# Copyright (C) 2025 John Yancey
+#
 set -eu
 
 # Known position: starting position perft depth 1 = 20

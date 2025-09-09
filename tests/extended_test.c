@@ -1,6 +1,8 @@
 /**
  * @file extended_test.c
  * @brief Extended tests for special chess rules and scenarios.
+ *
+ * Copyright (C) 2025 John Yancey
  */
 #include "board.h"
 #include "movegen.h"
