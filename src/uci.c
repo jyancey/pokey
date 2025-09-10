@@ -369,6 +369,22 @@ void handle_go(const char *command) {
 
 int uci_is_search_active(void) { return search_active; }
 
+/* Return non-zero if input starts with kw and is either an exact match (end of
+ * string) or is followed by a single space when allow_args is non-zero. This
+ * prevents prefix collisions like matching "uci" inside "ucinewgame". */
+static inline int cmd_match(const char *input_str, const char *keyword,
+                            int allow_args_flag) {
+  size_t kw_len = strlen(keyword);
+  if (strncmp(input_str, keyword, kw_len) != 0) {
+    return 0;
+  }
+  char next = input_str[kw_len];
+  if (next == '\0') {
+    return 1;
+  }
+  return allow_args_flag && next == ' ';
+}
+
 void uci_loop(void) {
   char input[UCI_INPUT_MAX];
 
@@ -381,27 +397,27 @@ void uci_loop(void) {
 
     log_message("Received command: %s", input);
 
-    if (strncmp(input, "uci", CMD_UCI_LEN) == 0) {
+    if (cmd_match(input, "uci", 0)) {
       handle_uci();
-    } else if (strncmp(input, "isready", CMD_ISREADY_LEN) == 0) {
+    } else if (cmd_match(input, "isready", 0)) {
       handle_is_ready();
-    } else if (strncmp(input, "position", CMD_POSITION_LEN) == 0) {
+    } else if (cmd_match(input, "position", 1)) {
       handle_position(input);
-    } else if (strncmp(input, "setoption", SETOPTION_KEYWORD_LEN) == 0) {
+    } else if (cmd_match(input, "setoption", 1)) {
       handle_setoption(input);
-    } else if (strncmp(input, "ucinewgame", UCINEWGAME_LEN) == 0) {
+    } else if (cmd_match(input, "ucinewgame", 0)) {
       handle_ucinewgame();
-    } else if (strncmp(input, "go", CMD_GO_LEN) == 0) {
+    } else if (cmd_match(input, "go", 1)) {
       handle_go(input);
-    } else if (strncmp(input, "stop", CMD_STOP_LEN) == 0) {
+    } else if (cmd_match(input, "stop", 0)) {
       handle_stop();
-    } else if (strncmp(input, "ponderhit", CMD_PONDERHIT_LEN) == 0) {
+    } else if (cmd_match(input, "ponderhit", 0)) {
       handle_ponderhit();
-    } else if (strncmp(input, "info", CMD_INFO_LEN) == 0) {
+    } else if (cmd_match(input, "info", 1)) {
       handle_info(input);
-    } else if (strncmp(input, "print", CMD_PRINT_LEN) == 0) {
+    } else if (cmd_match(input, "print", 0)) {
       print_board(&engine_board);
-    } else if (strncmp(input, "quit", CMD_QUIT_LEN) == 0) {
+    } else if (cmd_match(input, "quit", 0)) {
       handle_quit();
       break; /* exit UCI loop on quit */
     }
