@@ -22,11 +22,10 @@
 extern "C" {
 #endif
 
-/* Defaults (used for UCI advertisement as well) */
-#define MCTS_DEFAULT_ENABLED 0
-#define MCTS_DEFAULT_ROOT_BUDGET 1000
+/* Default MCTS parameters (internal; not exposed via UCI) */
+#define MCTS_DEFAULT_ROOT_BUDGET 64
 #define MCTS_DEFAULT_NODE_BUDGET 16
-#define MCTS_DEFAULT_PLAYOUT_DEPTH 12
+#define MCTS_DEFAULT_PLAYOUT_DEPTH 8
 
 /**
  * @brief Runtime configuration for MCTS-based ordering.
@@ -47,11 +46,6 @@ typedef struct {
   int playout_depth;
 } MctsOrderingCfg;
 
-void mcts_set_enabled(int enabled);
-void mcts_set_root_budget(int budget);
-void mcts_set_node_budget(int budget);
-void mcts_set_playout_depth(int depth);
-int mcts_is_enabled(void);
 void mcts_reset_iteration(void);
 void mcts_score_children(const Board *node, const MoveList *children,
                          int is_root, float *out_scores);

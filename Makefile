@@ -125,7 +125,7 @@ THEFT_UPSTREAM_OBJS := $(THEFT_UPSTREAM_SRCS:.c=.o)
 tests/vendor/theft_upstream/src/%.o: tests/vendor/theft_upstream/src/%.c
 	$(CC) $(CFLAGS) -w -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src -c $< -o $@
 
-.PHONY: all clean real-clean test unit_tests unit_tests_asan lint uci_smoke docs docs-clean
+.PHONY: all clean real-clean test unit_tests unit_tests_asan lint lint_file lint_search uci_smoke docs docs-clean debug
 
 all: $(TARGET)
 
@@ -135,6 +135,11 @@ all: $(TARGET)
 # Build the pokey chess engine
 $(TARGET): $(ENGINE_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
+
+# Build a debug-friendly engine (symbols, no optimizations). Cleans first to avoid mixing objects.
+debug: clean $(TARGET)
+debug: CFLAGS := $(filter-out -O%,$(CFLAGS))
+debug: CFLAGS += -g -O0 -DDEBUG
 
 # Convenience: build+run tests
 test: $(TARGET) unit_tests
@@ -199,7 +204,7 @@ docs-clean:
 theft-clean:
 	rm -fr $(THEFT_UPSTREAM_OBJS)
 
-realclean: clean docs-clean theft-clean
+clobber: clean docs-clean theft-clean
 	rm -rf $(TARGET) pokey_engine.log
 
 lint:
@@ -207,4 +212,16 @@ lint:
 	(clang-tidy --header-filter='.*' $(ENGINE_SRCS) -- -Iinc || true) || \
 	(echo "clang-tidy not found; running clang -fsyntax-only" && \
 	$(CC) $(CFLAGS) -Iinc -fsyntax-only $(ENGINE_SRCS) || true)
+
+# Lint a single file with clang-tidy for focused diagnostics.
+# Usage: make lint_file FILE=src/search.c
+lint_file:
+	@command -v clang-tidy >/dev/null 2>&1 && \
+	( test -n "$(FILE)" || { echo "FILE is not set. Example: make lint_file FILE=src/search.c"; exit 1; } ; \
+	  clang-tidy --header-filter='.*' $(FILE) -- -Iinc || true ) || \
+		( echo "clang-tidy not found; cannot lint single file" ; exit 1 )
+
+# Convenience alias to lint the search module
+lint_search:
+	$(MAKE) lint_file FILE=src/search.c
 

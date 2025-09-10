@@ -15,11 +15,9 @@
 #include "board_fen.h"
 #include "book.h"
 #include "log.h"
-#include "mcts.h"
 #include "search.h"
 #include "uci_move.h"
 #include "uci_position.h"
-#include "uci_time.h"
 #include <ctype.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -39,12 +37,15 @@
 #define NAME_KEYWORD_LEN 5  /* length of "name" */
 #define VALUE_KEYWORD_LEN 6 /* length of "value" */
 #define UCINEWGAME_LEN 9    /* length of "ucinewgame" */
+#define DEPTH_KEYWORD_LEN 5 /* length of "depth" */
 #define FEN_BUF_SZ 256
+#define SETOPTION_KEYWORD_LEN 9 /* length of "setoption" */
+#define OPT_NAME_BUF_SZ 128
+#define OPT_VALUE_BUF_SZ 512
+#define CMD_INFO_LEN 4 /* length of "info" */
 
 #define BOOK_PATH_MAX 256
-#define MCTS_ROOT_BUDGET_MAX 100000
-#define MCTS_NODE_BUDGET_MAX 1000
-#define MCTS_PLAYOUT_DEPTH_MAX 200
+#define DEFAULT_BOOK_FILENAME "simple.book"
 
 /**
  * @brief Structure to pass parameters into the search thread.
@@ -56,7 +57,7 @@ typedef struct {
   SearchOptions opts;
 } SearchParams;
 
-/** @brief Global variable to track search status. */
+/* Global variable to track search status. */
 static int search_active = 0;
 atomic_int stop_search = 0;
 static pthread_t search_thread;
@@ -71,16 +72,15 @@ static int option_ponder = 0;
 static int option_ownbook = 0;
 static int option_use_book = 0;
 static char option_book_path[BOOK_PATH_MAX] = "";
+/* Keep the last 'moves' list seen in a position command for book key reuse */
+static char last_moves_buf[MOVES_BUF_SIZE] = {0};
+const char *uci_get_last_moves(void) { return last_moves_buf; }
 static int option_multipv = 1;
 static int option_ucishowcurrline = 0;
 static int option_ucishowrefutations = 0;
 static int option_uci_limit_strength = 0;
 static int option_uci_elo = DEFAULT_UCI_ELO;
 static int option_uci_analyse_mode = 0;
-static int option_mcts_ordering = MCTS_DEFAULT_ENABLED;
-static int option_mcts_root_budget = MCTS_DEFAULT_ROOT_BUDGET;
-static int option_mcts_node_budget = MCTS_DEFAULT_NODE_BUDGET;
-static int option_mcts_playout_depth = MCTS_DEFAULT_PLAYOUT_DEPTH;
 
 /**
  * @brief Suppress warnings about unused engine option variables until they
@@ -98,10 +98,6 @@ static void use_engine_options(void) {
   (void)option_uci_limit_strength;
   (void)option_uci_elo;
   (void)option_uci_analyse_mode;
-  (void)option_mcts_ordering;
-  (void)option_mcts_root_budget;
-  (void)option_mcts_node_budget;
-  (void)option_mcts_playout_depth;
 }
 
 /**
@@ -236,13 +232,6 @@ static void *watchdog_thread_func(void *arg) {
   return NULL;
 }
 
-static void handle_uci(void);
-static void handle_is_ready(void);
-static void handle_position(const char *command);
-
-static void handle_stop(void);
-static void handle_quit(void);
-
 /* Minimal internal handler implementations. These were accidentally removed
  * during a prior edit; reintroduce them with behavior required by tests and
  * the public API. Keep logic small so unit tests that call the exposed
@@ -257,6 +246,9 @@ static void handle_uci(void) {
            DEFAULT_HASH);
   uci_emit("option name Threads type spin default %d min 1 max 128",
            DEFAULT_THREADS);
+  /* Opening book options */
+  uci_emit("option name OwnBook type check default false");
+  uci_emit("option name BookFile type string default ");
   uci_emit("uciok");
 }
 
@@ -278,6 +270,9 @@ static void handle_position(const char *command) {
      * rely on engine_board see the updated state. */
     (void)uci_apply_moves(&parsed, moves);
     board_copy(&engine_board, &parsed);
+    /* Cache last moves string for book lookup */
+    strncpy(last_moves_buf, moves, sizeof last_moves_buf - 1);
+    last_moves_buf[sizeof last_moves_buf - 1] = '\0';
   }
 }
 
@@ -298,6 +293,20 @@ static void handle_quit(void) {
   handle_stop();
 }
 
+/* Handle a non-standard UCI input command 'info' to print engine state.
+ * We emit 'info string ...' lines so it remains compliant with UCI output. */
+static void handle_info(const char *command) {
+  (void)command; /* Currently unused; reserved for future subcommands */
+  const char *stm = (engine_board.current_player == WHITE) ? "white" : "black";
+  int eval_cp = evaluate_board(&engine_board);
+  uci_emit("info string search_active=%d", search_active);
+  uci_emit("info string ownbook=%d bookfile=%s", option_use_book,
+           (option_book_path[0] != '\0') ? option_book_path : "<none>");
+  uci_emit("info string last_moves=%s",
+           (last_moves_buf[0] != '\0') ? last_moves_buf : "<none>");
+  uci_emit("info string side_to_move=%s eval_cp=%d", stm, eval_cp);
+}
+
 /* Public API: handle_go starts a search (possibly in ponder mode). The full
  * implementation is larger; here we implement a minimal version that parses
  * a depth and the 'ponder' flag which is sufficient for the tests in this
@@ -315,7 +324,7 @@ void handle_go(const char *command) {
   const char *depth_pos = strstr(command, "depth");
   int depth = 1;
   if (depth_pos) {
-    depth_pos += 5; /* move past 'depth' */
+    depth_pos += DEPTH_KEYWORD_LEN; /* move past 'depth' */
     while (*depth_pos && isspace((unsigned char)*depth_pos)) {
       depth_pos++;
     }
@@ -378,6 +387,8 @@ void uci_loop(void) {
       handle_is_ready();
     } else if (strncmp(input, "position", CMD_POSITION_LEN) == 0) {
       handle_position(input);
+    } else if (strncmp(input, "setoption", SETOPTION_KEYWORD_LEN) == 0) {
+      handle_setoption(input);
     } else if (strncmp(input, "ucinewgame", UCINEWGAME_LEN) == 0) {
       handle_ucinewgame();
     } else if (strncmp(input, "go", CMD_GO_LEN) == 0) {
@@ -386,10 +397,13 @@ void uci_loop(void) {
       handle_stop();
     } else if (strncmp(input, "ponderhit", CMD_PONDERHIT_LEN) == 0) {
       handle_ponderhit();
-    } else if (strncmp(input, "quit", CMD_QUIT_LEN) == 0) {
-      handle_quit();
+    } else if (strncmp(input, "info", CMD_INFO_LEN) == 0) {
+      handle_info(input);
     } else if (strncmp(input, "print", CMD_PRINT_LEN) == 0) {
       print_board(&engine_board);
+    } else if (strncmp(input, "quit", CMD_QUIT_LEN) == 0) {
+      handle_quit();
+      break; /* exit UCI loop on quit */
     }
   }
 }
@@ -411,12 +425,23 @@ void handle_ucinewgame(void) {
   }
 
   board_init(&engine_board);
-  if (option_use_book && option_book_path[0] != '\0') {
+  if (option_use_book) {
     book_unload();
-    if (!book_load(option_book_path)) {
-      log_message("Failed to load book from %s", option_book_path);
+    if (option_book_path[0] != '\0') {
+      if (!book_load(option_book_path)) {
+        log_message("Failed to load book from %s", option_book_path);
+      } else {
+        log_message("Loaded book from %s", option_book_path);
+      }
     } else {
-      log_message("Loaded book from %s", option_book_path);
+      /* Try default book in current working directory */
+      if (!book_load(DEFAULT_BOOK_FILENAME)) {
+        log_message(
+            "Opening book not found at default '%s'; continuing without book",
+            DEFAULT_BOOK_FILENAME);
+      } else {
+        log_message("Loaded default opening book: %s", DEFAULT_BOOK_FILENAME);
+      }
     }
   }
   log_board_state();
@@ -461,7 +486,8 @@ static int set_option_bool_named(const char *name_buf, const char *value_buf,
   return 1;
 }
 
-/* Helper: parse "setoption name ... value ..." into name_buf and value_buf. */
+/* Helper: parse "setoption name ... value ..." into name_buf and value_buf.
+ */
 static void parse_setoption_kv(const char *command, char *name_buf,
                                size_t name_bufsz, char *value_buf,
                                size_t value_bufsz) __attribute__((unused));
@@ -504,4 +530,37 @@ static void parse_setoption_kv(const char *command, char *name_buf,
       name_buf[0] = '\0';
     }
   }
+}
+
+/* Apply UCI setoption commands for OwnBook/BookFile */
+void handle_setoption(const char *command) {
+  if (!command) {
+    return;
+  }
+  char name_buf[OPT_NAME_BUF_SZ];
+  char value_buf[OPT_VALUE_BUF_SZ];
+  parse_setoption_kv(command, name_buf, sizeof name_buf, value_buf,
+                     sizeof value_buf);
+  /* Normalize name/value (trim trailing whitespace in value) */
+  size_t vlen = strlen(value_buf);
+  while (vlen > 0 && isspace((unsigned char)value_buf[vlen - 1])) {
+    value_buf[--vlen] = '\0';
+  }
+  int handled = 0;
+  handled |=
+      set_option_bool_named(name_buf, value_buf, "OwnBook", &option_use_book);
+  if (!handled) {
+    if (strcasecmp(name_buf, "BookFile") == 0) {
+      /* Copy path as-is; empty value clears it */
+      if (value_buf[0] == '\0') {
+        option_book_path[0] = '\0';
+      } else {
+        strncpy(option_book_path, value_buf, sizeof option_book_path - 1);
+        option_book_path[sizeof option_book_path - 1] = '\0';
+      }
+      log_message("Set option BookFile=%s", option_book_path);
+      handled = 1;
+    }
+  }
+  (void)handled; /* ignore if unknown */
 }

@@ -9,6 +9,9 @@
  * table; suitable for tiny hobby books. All strings heap-allocated and
  * freed on unload.
  *
+ * For more information on opening books in chess engines, see:
+ * https://www.chessprogramming.org/Opening_Books
+ *
  * Copyright (c) 2025 by John Yancey
  */
 
@@ -348,11 +351,34 @@ static int uci_move_to_child_index(const char *move_str,
   if (!move_str || !children || !out_index) {
     return 0;
   }
+  /* Accept optional leading piece letter before coordinate move, e.g.,
+   * "Qe2e4" or "qe7e1q" (promotion). Strip a single leading [KQBNRkqbnr] */
+  const char *cmp_str = move_str;
+  if ((*cmp_str >= 'A' && *cmp_str <= 'Z') ||
+      (*cmp_str >= 'a' && *cmp_str <= 'z')) {
+    switch (*cmp_str) {
+    case 'K':
+    case 'Q':
+    case 'B':
+    case 'N':
+    case 'R':
+    case 'k':
+    case 'q':
+    case 'b':
+    case 'n':
+    case 'r':
+      cmp_str++;
+      break;
+    default:
+      /* leave cmp_str as-is */
+      break;
+    }
+  }
   enum { UCI_BUF_SZ = 8 };
   char uci_buf[UCI_BUF_SZ];
   for (size_t ci = 0; ci < children->count; ++ci) {
     format_uci_move(&children->moves[ci], uci_buf, sizeof uci_buf);
-    if (strcmp(uci_buf, move_str) == 0) {
+    if (strcmp(uci_buf, cmp_str) == 0) {
       *out_index = (int)ci;
       return 1;
     }

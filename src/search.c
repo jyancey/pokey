@@ -4,6 +4,9 @@
  * deepening and NegaScout search. Coordinates move generation, evaluation,
  * and time control to produce the best-move choice for a given Board.
  *
+ * For more information on NegaScout, see:
+ * https://www.chessprogramming.org/NegaScout
+ *
  * Copyright (C) 2025 John Yancey
  */
 
@@ -35,13 +38,24 @@
 /* MCTS blend weight (internal nodes) */
 #define SCORE_W_MCTS 0.4
 
+/* Move evaluation actions. */
+enum MoveEvalAction {
+  MOVE_ACTION_CONTINUE = 0,
+  MOVE_ACTION_PRUNE = 1,
+  MOVE_ACTION_STOP = 2
+};
+
 volatile long nodes_searched = 0;
 extern _Atomic int stop_search;
+/* Track selective depth for UCI info reporting */
+static int g_seldepth_target = 0;
+static int g_seldepth_max = 0;
 
 /* Ensure TT is initialized for search usage. Callers that initialize the
  * engine should call tt_init() during startup; guard here to be safe. */
 __attribute__((constructor)) static void search_tt_init(void) { tt_init(); }
 
+/* NegaScout search function forward declaration */
 static SearchResult negascout(Board *brd, int depth, int alpha, int beta);
 static Move killers[POKEY_MAX_PLY][2];
 static int history_table[SQUARE_COUNT][SQUARE_COUNT];
@@ -95,6 +109,18 @@ static inline int safe_negate_int(int value) {
     return INT_MIN;
   }
   return -value;
+}
+
+/* Clamp a double value to [0.0, 1.0] range (branch extraction to reduce
+ * cognitive complexity in callers). */
+static inline double clamp01(double value) {
+  if (value < 0.0) {
+    return 0.0;
+  }
+  if (value > 1.0) {
+    return 1.0;
+  }
+  return value;
 }
 
 /**
@@ -168,12 +194,11 @@ static int score_move(const Move *move, int depth) {
 }
 
 /**
- * @brief Order moves in the move list using heuristics and optional MCTS
- * scores.
+ * @brief Order moves in the move list using heuristics and MCTS scores.
  * @details This function orders the moves in the provided move list based on
  * a combination of heuristic scores (MVV-LVA, promotion, killer moves, history)
- * and optional MCTS scores if MCTS is enabled. The moves are sorted in
- * descending order of their combined scores to improve search efficiency.
+ * blended with lightweight MCTS scores. The moves are sorted in descending
+ * order of their combined scores to improve search efficiency.
  *
  * @param brd
  * @param move_list_ptr
@@ -183,18 +208,12 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   if (!move_list_ptr || move_list_ptr->count <= 1) {
     return;
   }
-  /* Optional: get MCTS priors (tiny budget, used only for ordering) */
-  float *mcts_scores = NULL;
-  if (mcts_is_enabled()) {
-    /* Use per-thread arena to avoid malloc/free churn for small transient
-     * arrays. Reset will be called by mcts implementation after scoring. */
-
-    mcts_scores = mcts_arena_alloc(sizeof(float) * move_list_ptr->count);
-    if (mcts_scores) {
-      mcts_score_children(brd, move_list_ptr, 0 /* not root here */,
-                          mcts_scores);
-      /* mcts_score_children resets the arena after use */
-    }
+  /* Get MCTS priors (tiny budget, used only for ordering). Use per-thread
+   * arena to avoid malloc/free churn; arena is reset by mcts after scoring. */
+  float *mcts_scores = mcts_arena_alloc(sizeof(float) * move_list_ptr->count);
+  if (mcts_scores) {
+    mcts_score_children(brd, move_list_ptr, 0 /* not root here */, mcts_scores);
+    /* mcts_score_children resets the arena after use */
   }
 
   /* Precompute heuristic scores and track min/max for normalization */
@@ -220,20 +239,19 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   if (!combined) {
     return;
   }
+
   /* Normalize helper */
-  double w_mcts = (mcts_scores != NULL) ? SCORE_W_MCTS : 0.0;
+  double w_mcts = SCORE_W_MCTS;
   double w_heur = 1.0 - w_mcts;
   double range = (double)(max_h - min_h);
   if (range <= 0.0) {
     range = 1.0;
   }
+
+  /* Blend normalized heuristic and MCTS scores */
   for (size_t i = 0; i < move_list_ptr->count; ++i) {
     double hnorm = ((double)(heur_scores[i] - min_h)) / range;
-    if (hnorm < 0.0) {
-      hnorm = 0.0;
-    } else if (hnorm > 1.0) {
-      hnorm = 1.0;
-    }
+    hnorm = clamp01(hnorm);
     double mnorm =
         (mcts_scores ? (double)mcts_scores[i] : 0.0); /* already tiny */
     combined[i] = (w_mcts * mnorm) + (w_heur * hnorm);
@@ -298,15 +316,6 @@ static inline void update_killers_and_history(int depth, const Move *move) {
 }
 
 /**
- * @brief Move evaluation actions.
- */
-enum MoveEvalAction {
-  MOVE_ACTION_CONTINUE = 0,
-  MOVE_ACTION_PRUNE = 1,
-  MOVE_ACTION_STOP = 2
-};
-
-/**
  * @brief Handle pre-search checks and initialize the search result.
  * @details This function performs initial checks before starting the search,
  * such as validating the board state and setting up the search result
@@ -368,6 +377,10 @@ static int prepare_moves(Board *brd, int depth, MoveList *move_list,
 
   nodes_searched++;
   /* Increment the nodes searched counter */
+  if ((nodes_searched % NODE_PROGRESS_REPORT_INTERVAL) == 0) {
+    /* Light-weight progress log; avoid flooding */
+    log_message("Progress: %ld nodes searched", nodes_searched);
+  }
   if (move_list->count == 0) {
     int king_row;
     int king_col;
@@ -447,7 +460,7 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
     /* Defensive: avoid uninitialized pv_length */
     sub.pv_length = 0;
 
-    /* Call alpha-beta */
+    /* Call negascout */
     sub = negascout(working, 0, INT_MIN, INT_MAX);
 
     /* Negate for root perspective (guard INT_MIN) */
@@ -535,16 +548,31 @@ Move find_best_move(const Board *root_board, int depth,
   best.prev_castling_rights = root_board->castling_rights;
   best.prev_en_passant_sq = root_board->en_passant_sq;
 
-  log_message("find_best_move: begin");
+  log_message("find_best_move: begin (depth=%d)", depth);
   for (int depth_iter = 1; depth_iter <= depth; depth_iter++) {
     nodes_searched = 0;
     mcts_reset_iteration();
     heuristics_reset();
+    g_seldepth_target = depth_iter;
+    g_seldepth_max = 0;
     Board search_board;
     board_copy(&search_board, root_board);
     SearchResult res = {0};
     res.pv_length = 0;
+    log_message("search depth %d: starting", depth_iter);
+    struct timespec t_start = {0};
+    struct timespec t_end = {0};
+    clock_gettime(CLOCK_MONOTONIC, &t_start);
     res = search_at_depth(&search_board, depth_iter, opts);
+    clock_gettime(CLOCK_MONOTONIC, &t_end);
+    enum { MS_PER_SEC = 1000L, NS_PER_MS = 1000000L };
+    long elapsed_ms = ((t_end.tv_sec - t_start.tv_sec) * MS_PER_SEC) +
+                      ((t_end.tv_nsec - t_start.tv_nsec) / NS_PER_MS);
+    if (elapsed_ms < 0) {
+      elapsed_ms = 0;
+    }
+    long nps = (elapsed_ms > 0) ? (nodes_searched * MS_PER_SEC) / elapsed_ms
+                                : (nodes_searched * MS_PER_SEC);
     if (res.best_move.from_row != -1) {
       best = res.best_move;
     } else {
@@ -556,11 +584,19 @@ Move find_best_move(const Board *root_board, int depth,
     char pvbuf[PVBUF_SIZE] = {0};
     build_pv_string(&res, pvbuf, sizeof(pvbuf));
     if (pvbuf[0] != '\0') {
-      uci_emit("info depth %d nodes %ld score cp %d pv %s", depth_iter,
-               nodes_searched, res.score, pvbuf);
+      uci_emit("info depth %d seldepth %d time %ld nodes %ld nps %ld score cp "
+               "%d pv %s",
+               depth_iter, g_seldepth_max, elapsed_ms, nodes_searched, nps,
+               res.score, pvbuf);
+      log_message("depth %d: score=%d nodes=%ld pv=%s", depth_iter, res.score,
+                  nodes_searched, pvbuf);
     } else {
-      uci_emit("info depth %d nodes %ld score cp %d", depth_iter,
-               nodes_searched, res.score);
+      uci_emit(
+          "info depth %d seldepth %d time %ld nodes %ld nps %ld score cp %d",
+          depth_iter, g_seldepth_max, elapsed_ms, nodes_searched, nps,
+          res.score);
+      log_message("depth %d: score=%d nodes=%ld", depth_iter, res.score,
+                  nodes_searched);
     }
     if (stop_search != 0) {
       break;
@@ -592,6 +628,12 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
   result.score = INT_MIN;
   result.pv_length = 0;
   result.best_move = (Move){-1, -1, -1, -1, EMPTY, EMPTY, 0, 0, 0, EP_NONE};
+
+  /* Update selective depth reached (relative to current target) */
+  int reached = g_seldepth_target - depth;
+  if (reached > g_seldepth_max) {
+    g_seldepth_max = reached;
+  }
 
   /* Early exit for leaf, null board, or stop */
   if (handle_pre_search_checks(brd, depth, &result)) {

@@ -2,6 +2,7 @@
  *
  * Copyright (C) 2025 John Yancey
  */
+
 #include "uci_move.h"
 #include "board.h"
 #include <stdio.h>

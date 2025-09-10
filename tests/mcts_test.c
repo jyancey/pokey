@@ -65,31 +65,7 @@ static enum theft_trial_res mcts_property(struct theft *thr, void *arg) {
     return THEFT_TRIAL_FAIL;
   }
 
-  /* Case 1: disabled => all zeros */
-  mcts_set_enabled(0);
-  mcts_score_children(&brd, &mlist, 1, scores);
-  int any_nonzero = 0;
-  for (size_t i = 0; i < mlist.count; ++i) {
-    if (scores[i] != 0.0F) {
-      any_nonzero = 1;
-      break;
-    }
-  }
-  if (any_nonzero) {
-    printf("FAIL: mcts disabled should yield zero scores\n");
-    failures++;
-  } else {
-    printf("PASS: mcts disabled yields zero scores\n");
-  }
-
-  /* Case 2: enabled => non-uniform and capture preferred */
-  mcts_set_enabled(1);
-#define TEST_ROOT_BUDGET 64
-#define TEST_NODE_BUDGET 32
-#define TEST_PLAYOUT_DEPTH 8
-  mcts_set_root_budget(TEST_ROOT_BUDGET);
-  mcts_set_node_budget(TEST_NODE_BUDGET);
-  mcts_set_playout_depth(TEST_PLAYOUT_DEPTH);
+  /* Always-on MCTS => non-uniform and capture preferred */
   mcts_reset_iteration();
   memset(scores, 0, sizeof(float) * mlist.count);
   mcts_score_children(&brd, &mlist, 1, scores);

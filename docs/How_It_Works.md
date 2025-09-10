@@ -125,9 +125,9 @@ Integration points in code (see `src/search.c`):
 
 These heuristics improve NegaScout effectiveness by making the first move more likely to be on the PV and by causing earlier beta cutoffs on inferior branches.
 
-Optional MCTS prior for ordering:
+MCTS prior for ordering (always on):
 
-- When enabled via the `MCTSOrdering` UCI option, Pokey blends a lightweight MCTS-based prior with the heuristic score to bias ordering. Tuning knobs include `MCTSRootBudget`, `MCTSNodeBudget`, and `MCTSPlayoutDepth`. The prior only influences move order, never evaluation, so correctness is unchanged.
+- Pokey blends a lightweight MCTS-based prior with the heuristic score to bias ordering. This only influences move order, never evaluation, so correctness is unchanged. The budgets are internal defaults sized to keep overhead small.
 
 - Note on reward shaping: the MCTS prior uses a delta-based mapping to keep scores well-scaled and avoid saturation. Concretely, both the immediate static prior and shallow rollout rewards are computed from the evaluation delta relative to the parent node (child_eval − parent_eval), then squashed with a tanh and mapped to [0,1]. This stabilizes the prior across positions with large material imbalances while preserving meaningful differences between moves (e.g., captures vs. quiet moves).
 

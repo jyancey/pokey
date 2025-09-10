@@ -21,6 +21,9 @@ void handle_ucinewgame(void);
 void handle_ponderhit(void);
 void handle_go(const char *command);
 int uci_is_search_active(void);
+/* Returns the last parsed moves string from the most recent 'position' cmd,
+ * or an empty string if none. Ownership retained by UCI module. */
+const char *uci_get_last_moves(void);
 extern _Atomic int stop_search;
 
 #ifdef __cplusplus

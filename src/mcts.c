@@ -5,24 +5,23 @@
  * number of shallow rollouts to estimate per-child Q values. Returned
  * scores are blended with heuristic ordering in search.c when enabled.
  *
+ * For more information on MCTS in chess engines, see:
+ * https://www.chessprogramming.org/Monte_Carlo_Tree_Search
+ *
  * Copyright (C) 2025 John Yancey
  */
+
 #include "mcts.h"
 #include "board.h"
 #include "board_fen.h"
 #include "book.h"
 #include "movegen.h"
+#include "uci.h"
 #include <math.h>
 #include <pthread.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-
-/* Forward declarations for functions defined later in this file */
-static float rollout_value(Board *board_ptr, int plies, int parent_color,
-                           int baseline_cp, unsigned *rng);
-static float eval_reward_for_board(const Board *brd_ptr, int parent_color,
-                                   int baseline_cp);
 
 /* Reward scaling constants used to map centipawns to [0,1] */
 #define REWARD_SCALE 1200.0F
@@ -55,9 +54,11 @@ static float eval_reward_for_board(const Board *brd_ptr, int parent_color,
 #define FALLBACK_SEED 0xBEEF1234U
 #define PRIOR_WEIGHT 0.7F
 #define NEG_INF_APPROX (-1.0e9F)
+/* Local buffer sizes (avoid magic numbers) */
+#define MCTS_FEN_BUF_SZ 256
+#define MCTS_BOOK_KEY_BUF_SZ 512
 
 /* Global config (single search thread, so simple statics are fine) */
-static int g_enabled = MCTS_DEFAULT_ENABLED;
 static int g_root_budget = MCTS_DEFAULT_ROOT_BUDGET;
 static int g_node_budget = MCTS_DEFAULT_NODE_BUDGET;
 static int g_playout_depth = MCTS_DEFAULT_PLAYOUT_DEPTH;
@@ -65,6 +66,12 @@ static _Thread_local unsigned char mcts_arena_buf[MCTS_ARENA_SIZE];
 static _Thread_local size_t mcts_arena_off = 0;
 static _Thread_local void *mcts_arena_fallbacks[MCTS_ARENA_MAX_FALLBACKS];
 static _Thread_local int mcts_arena_fallback_count = 0;
+
+/* Forward declarations for functions defined later in this file */
+static float rollout_value(Board *board_ptr, int plies, int parent_color,
+                           int baseline_cp, unsigned *rng);
+static float eval_reward_for_board(const Board *brd_ptr, int parent_color,
+                                   int baseline_cp);
 
 /**
  * @brief Allocate memory from the MCTS arena.
@@ -115,56 +122,6 @@ void mcts_arena_reset(void) {
   mcts_arena_fallback_count = 0;
   mcts_arena_off = 0;
 }
-
-/**
- * @brief Set the MCTS enabled state.
- *
- * @param enabled Whether MCTS is enabled (1) or disabled (0).
- */
-void mcts_set_enabled(int enabled) { g_enabled = enabled ? 1 : 0; }
-
-/**
- * @brief Set the root budget for MCTS.
- *
- * @param budget The budget value to set.
- */
-void mcts_set_root_budget(int budget) {
-  if (budget >= 0) {
-    g_root_budget = budget;
-  }
-}
-
-/**
- * @brief Set the node budget for MCTS.
- *
- * @param budget The budget value to set.
- * @return void
- */
-void mcts_set_node_budget(int budget) {
-  if (budget >= 0) {
-    g_node_budget = budget;
-  }
-}
-
-/**
- * @brief Set the playout depth for MCTS.
- *
- * @param depth The depth value to set.
- * @return void
- */
-void mcts_set_playout_depth(int depth) {
-  if (depth > 0) {
-    g_playout_depth = depth;
-  }
-}
-
-/**
- * @brief Get the current MCTS enabled state.
- *
- * @param void
- * @return int 1 if enabled, 0 if disabled.
- */
-int mcts_is_enabled(void) { return g_enabled; }
 
 /**
  * @brief Reset the MCTS iteration.
@@ -660,10 +617,7 @@ void mcts_score_children(const Board *node, const MoveList *children,
   if (child_count == 0) {
     return;
   }
-  if (!g_enabled) {
-    memset(out_scores, 0, sizeof(float) * (size_t)child_count);
-    return;
-  }
+  /* No enabled switch: MCTS is always on for ordering. */
 
   /* Determine simulation budget */
   int budget = is_root ? g_root_budget : g_node_budget;
@@ -700,17 +654,37 @@ void mcts_score_children(const Board *node, const MoveList *children,
       for (size_t i = 0; i < child_count; ++i) {
         book_weights[i] = 0;
       }
-      /* Attempt to fill with book weights for this node's FEN; ignore if
-       * no entry. If board_to_fen fails, fall back to "startpos" key. */
-      char fenbuf[256];
-      if (board_to_fen(node, fenbuf, sizeof fenbuf) == 0) {
-        (void)book_get_weights_for_children(fenbuf, children, book_weights);
-      } else {
-        (void)book_get_weights_for_children("startpos", children, book_weights);
+      /* Attempt to seed from opening book using (in order):
+       *  1) "startpos moves <...>" using the last UCI 'moves' string (if any)
+       *  2) full FEN for current node
+       *  3) fallback to "startpos"
+       */
+      int seeded = 0;
+      const char *last_moves = uci_get_last_moves();
+      if (last_moves && last_moves[0] != '\0') {
+        char keybuf[MCTS_BOOK_KEY_BUF_SZ];
+        int bytes_written =
+            snprintf(keybuf, sizeof keybuf, "startpos moves %s", last_moves);
+        if (bytes_written > 0) {
+          if (book_get_weights_for_children(keybuf, children, book_weights)) {
+            log_message("MCTS root: seeded book weights via key '%s'", keybuf);
+            seeded = 1;
+          }
+        }
       }
-      /* Note: caller might want to use board->FEN for non-startpos; the
-       * UCI layer already translates positions for immediate book lookups.
-       * For MCTS we use startpos-keyed book only to keep logic simple. */
+      if (!seeded) {
+        char fenbuf[MCTS_FEN_BUF_SZ];
+        if (board_to_fen(node, fenbuf, sizeof fenbuf) == 0) {
+          if (book_get_weights_for_children(fenbuf, children, book_weights)) {
+            log_message("MCTS root: seeded book weights via FEN");
+          }
+        } else {
+          if (book_get_weights_for_children("startpos", children,
+                                            book_weights)) {
+            log_message("MCTS root: seeded book weights via 'startpos'");
+          }
+        }
+      }
     } else {
       /* Allocation failed; leave as NULL to indicate no book seeding */
       book_weights = NULL;
