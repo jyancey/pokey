@@ -313,6 +313,10 @@ static void handle_uci(void) {
   /* Opening book options */
   uci_emit("option name OwnBook type check default false");
   uci_emit("option name BookFile type string default ");
+  /* A/B testing toggles */
+  uci_emit("option name EnableDevelopmentHeuristics type check default true");
+  uci_emit("option name EnableOpeningCaptureScaling type check default true");
+  uci_emit("option name EnableMCTSOrdering type check default true");
   uci_emit("uciok");
 }
 
@@ -690,6 +694,30 @@ void handle_setoption(const char *command) {
   int handled = 0;
   handled |=
       set_option_bool_named(name_buf, value_buf, "OwnBook", &option_use_book);
+  if (!handled) {
+    int opt_bool = 0;
+    if (set_option_bool_named(name_buf, value_buf,
+                              "EnableDevelopmentHeuristics", &opt_bool)) {
+      search_set_enable_dev_heuristics(opt_bool);
+      handled = 1;
+    }
+  }
+  if (!handled) {
+    int opt_bool = 0;
+    if (set_option_bool_named(name_buf, value_buf,
+                              "EnableOpeningCaptureScaling", &opt_bool)) {
+      search_set_enable_opening_capture_scaling(opt_bool);
+      handled = 1;
+    }
+  }
+  if (!handled) {
+    int opt_bool = 0;
+    if (set_option_bool_named(name_buf, value_buf, "EnableMCTSOrdering",
+                              &opt_bool)) {
+      search_set_enable_mcts_ordering(opt_bool);
+      handled = 1;
+    }
+  }
   if (!handled) {
     handled |= set_option_int_named(name_buf, value_buf, "DefaultDepth",
                                     &option_default_depth, 1,

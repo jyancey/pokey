@@ -70,6 +70,20 @@ __attribute__((constructor)) static void search_tt_init(void) { tt_init(); }
 static SearchResult negascout(Board *brd, int depth, int alpha, int beta);
 static Move killers[POKEY_MAX_PLY][2];
 static int history_table[SQUARE_COUNT][SQUARE_COUNT];
+/* Runtime-tunable knobs (default enabled) */
+static int g_enable_dev_heuristics = 1;
+static int g_enable_opening_capture_scaling = 1;
+static int g_enable_mcts_ordering = 1;
+
+void search_set_enable_dev_heuristics(int enable) {
+  g_enable_dev_heuristics = (enable != 0);
+}
+void search_set_enable_opening_capture_scaling(int enable) {
+  g_enable_opening_capture_scaling = (enable != 0);
+}
+void search_set_enable_mcts_ordering(int enable) {
+  g_enable_mcts_ordering = (enable != 0);
+}
 
 /** Reset move heuristics. */
 static inline void heuristics_reset(void) {
@@ -202,7 +216,7 @@ static int score_move(const Board *brd, const Move *move, int depth) {
 
   /* Opening development incentives first to promote balanced play */
   const int is_cap = is_capture_move(move);
-  if (phase == OPENING_PHASE) {
+  if (phase == OPENING_PHASE && g_enable_dev_heuristics) {
     if (is_development_move(move)) {
       score += SCORE_DEVELOPMENT;
     }
@@ -225,7 +239,7 @@ static int score_move(const Board *brd, const Move *move, int depth) {
   /* Captures after development weighting */
   if (is_cap) {
     const int base = mvv_lva_score(move);
-    if (phase == OPENING_PHASE) {
+    if (phase == OPENING_PHASE && g_enable_opening_capture_scaling) {
       const int threshold = SCORE_CAPTURE_BASE + OPENING_GOOD_CAPTURE_DELTA;
       const int pct = (base > threshold) ? OPENING_GOOD_CAPTURE_PCT
                                          : OPENING_BAD_CAPTURE_PCT;
@@ -257,10 +271,14 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   }
   /* Get MCTS priors (tiny budget, used only for ordering). Use per-thread
    * arena to avoid malloc/free churn; arena is reset by mcts after scoring. */
-  float *mcts_scores = mcts_arena_alloc(sizeof(float) * move_list_ptr->count);
-  if (mcts_scores) {
-    mcts_score_children(brd, move_list_ptr, 0 /* not root here */, mcts_scores);
-    /* mcts_score_children resets the arena after use */
+  float *mcts_scores = NULL;
+  if (g_enable_mcts_ordering) {
+    mcts_scores = mcts_arena_alloc(sizeof(float) * move_list_ptr->count);
+    if (mcts_scores) {
+      mcts_score_children(brd, move_list_ptr, 0 /* not root here */,
+                          mcts_scores);
+      /* mcts_score_children resets the arena after use */
+    }
   }
 
   /* Precompute heuristic scores and track min/max for normalization */
@@ -288,7 +306,7 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   }
 
   /* Normalize helper */
-  double w_mcts = SCORE_W_MCTS;
+  double w_mcts = g_enable_mcts_ordering ? SCORE_W_MCTS : 0.0;
   double w_heur = 1.0 - w_mcts;
   double range = (double)(max_h - min_h);
   if (range <= 0.0) {

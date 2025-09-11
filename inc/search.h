@@ -49,4 +49,9 @@ Move find_best_move(const Board *root_board, int depth,
 /** Number of nodes searched (updated by the search implementation). */
 extern volatile long nodes_searched;
 
+/* Runtime-tunable search heuristics (for UCI A/B testing) */
+void search_set_enable_dev_heuristics(int enable);
+void search_set_enable_opening_capture_scaling(int enable);
+void search_set_enable_mcts_ordering(int enable);
+
 #endif /* SEARCH_H */
