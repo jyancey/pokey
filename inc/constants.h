@@ -76,7 +76,7 @@ extern "C" {
 #define NAME_BUF_SIZE 64
 #define VALUE_BUF_SIZE 64
 
-#define DEFAULT_SEARCH_DEPTH 20
+#define DEFAULT_SEARCH_DEPTH 10
 /* UCI default search depth and bounds — keep in sync with compile-time */
 #define UCI_DEFAULT_DEPTH DEFAULT_SEARCH_DEPTH
 /* Ensure UCI upper bound does not exceed the engine's compile-time max */
