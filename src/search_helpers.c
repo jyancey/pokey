@@ -5,6 +5,7 @@
 #include "search_helpers.h"
 #include "board.h"
 #include "movegen.h"
+#include "uci_move.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -18,16 +19,14 @@ int searchmoves_allows(const char *searchmoves, const Move *move) {
     return 1;
   }
   enum { UCI_MOVE_BUFSZ = 8 };
-  char buf[UCI_MOVE_BUFSZ];
-  int num_chars =
-      snprintf(buf, sizeof(buf), "%c%c%c%c", 'a' + move->from_col,
-               (char)('0' + (BOARD_SIZE - move->from_row)), 'a' + move->to_col,
-               (char)('0' + (BOARD_SIZE - move->to_row)));
-  if (num_chars <= 0) {
+  char full_uci[UCI_MOVE_BUFSZ];
+  full_uci[0] = '\0';
+  format_uci_move(move, full_uci, sizeof full_uci);
+  size_t full_len = strlen(full_uci);
+  if (full_len < 4) {
     return 0;
   }
   const char *ptr = searchmoves;
-  size_t len = (size_t)num_chars;
   while (*ptr) {
     while (*ptr == ' ') {
       ptr++;
@@ -48,7 +47,12 @@ int searchmoves_allows(const char *searchmoves, const Move *move) {
     } else {
       toklen = (size_t)tdiff;
     }
-    if (toklen == len && strncmp(start, buf, len) == 0) {
+    /* Match exact full UCI (includes promotion suffix when present) */
+    if (toklen == full_len && strncmp(start, full_uci, full_len) == 0) {
+      return 1;
+    }
+    /* Backward-compat: allow 4-char tokens for non-promotion moves */
+    if (full_len == 4 && toklen == 4 && strncmp(start, full_uci, 4) == 0) {
       return 1;
     }
     if (*ptr == ' ') {
@@ -90,7 +94,8 @@ void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz) {
   }
   size_t pvpos = 0;
   pvbuf[0] = '\0';
-  char tmpstr[32];
+  enum { TMPSTR_SIZE = 32 };
+  char tmpstr[TMPSTR_SIZE];
   /* Clamp pv_length to the PV_SIZE declared in the public header to avoid
    * reading beyond the array if a SearchResult is corrupted. */
   int max_moves = res->pv_length;
@@ -105,19 +110,19 @@ void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz) {
     if (pv_move.from_row == -1) {
       break;
     }
-    int nbytes = snprintf(
-        tmpstr, sizeof(tmpstr), "%c%c%c%c", 'a' + pv_move.from_col,
-        (char)('0' + (BOARD_SIZE - pv_move.from_row)), 'a' + pv_move.to_col,
-        (char)('0' + (BOARD_SIZE - pv_move.to_row)));
+    /* Use full UCI (with promotion suffix when present) */
+    format_uci_move(&pv_move, tmpstr, sizeof tmpstr);
+    int nbytes = (int)strlen(tmpstr);
     if (nbytes <= 0) {
       continue;
     }
     /* Sanitize tmpstr: only allow printable ASCII (space..~). Replace
      * non-printable bytes with '?' to avoid emitting invalid UTF-8. */
-    for (int t = 0; t < nbytes; t++) {
-      unsigned char c = (unsigned char)tmpstr[t];
-      if (c < 0x20 || c > 0x7e) {
-        tmpstr[t] = '?';
+    for (int idx = 0; idx < nbytes; idx++) {
+      unsigned char ch_value = (unsigned char)tmpstr[idx];
+      enum { ASCII_MIN_PRINT = 0x20, ASCII_MAX_PRINT = 0x7e };
+      if (ch_value < ASCII_MIN_PRINT || ch_value > ASCII_MAX_PRINT) {
+        tmpstr[idx] = '?';
       }
     }
     if (pvpos + (size_t)nbytes + 2 >= pvbufsz) {

@@ -18,6 +18,7 @@
 #include "search.h"
 #include "uci_move.h"
 #include "uci_position.h"
+#include "uci_time.h"
 #include <ctype.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -31,6 +32,30 @@
 /* Local constants to avoid magic numbers */
 #define DEFAULT_HASH 16
 #define DEFAULT_THREADS 1
+#define DEFAULT_DEPTH 10
+#define MAX_DEFAULT_DEPTH 128
+/* Time budget thresholds (ms) for dynamic depth selection */
+static const long TB_MS_50 = 50L;
+static const long TB_MS_100 = 100L;
+static const long TB_MS_200 = 200L;
+static const long TB_MS_400 = 400L;
+static const long TB_MS_800 = 800L;
+static const long TB_MS_1600 = 1600L;
+static const long TB_MS_3200 = 3200L;
+static const long TB_MS_6400 = 6400L;
+static const long TB_MS_12800 = 12800L;
+enum {
+  DEPTH_1 = 1,
+  DEPTH_2,
+  DEPTH_3,
+  DEPTH_4,
+  DEPTH_5,
+  DEPTH_6,
+  DEPTH_7,
+  DEPTH_8,
+  DEPTH_9,
+  DEPTH_10
+};
 #define PROMO_MASK 0x07
 #define FEN_PREFIX_LEN 4    /* length of "fen " */
 #define MOVES_PREFIX_LEN 5  /* length of "moves" */
@@ -68,6 +93,7 @@ static pthread_mutex_t watchdog_mutex = PTHREAD_MUTEX_INITIALIZER;
 /* Engine options */
 static int option_hash = DEFAULT_HASH;
 static int option_threads = DEFAULT_THREADS;
+static int option_default_depth = DEFAULT_DEPTH;
 static int option_ponder = 0;
 static int option_ownbook = 0;
 static int option_use_book = 0;
@@ -81,6 +107,53 @@ static int option_ucishowrefutations = 0;
 static int option_uci_limit_strength = 0;
 static int option_uci_elo = DEFAULT_UCI_ELO;
 static int option_uci_analyse_mode = 0;
+/* --- Opening detection (very small heuristic by move prefix) ------------- */
+static const char *detect_opening_from_moves(const char *moves_str) {
+  if (!moves_str || moves_str[0] == '\0') {
+    return "Start Position";
+  }
+  /* Prefer longer, more specific prefixes first */
+  if (strncmp(moves_str, "e2e4 e7e5 g1f3 b8c6 f1b5",
+              sizeof "e2e4 e7e5 g1f3 b8c6 f1b5" - 1) == 0) {
+    return "Ruy Lopez";
+  }
+  if (strncmp(moves_str, "e2e4 e7e5 g1f3 b8c6 f1c4",
+              sizeof "e2e4 e7e5 g1f3 b8c6 f1c4" - 1) == 0) {
+    return "Italian Game";
+  }
+  if (strncmp(moves_str, "e2e4 e7e5 g1f3 g8f6",
+              sizeof "e2e4 e7e5 g1f3 g8f6" - 1) == 0) {
+    return "Petrov Defence";
+  }
+  if (strncmp(moves_str, "e2e4 e7e5 f2f4", sizeof "e2e4 e7e5 f2f4" - 1) == 0) {
+    return "King's Gambit";
+  }
+  if (strncmp(moves_str, "e2e4 e7e6", sizeof "e2e4 e7e6" - 1) == 0) {
+    return "French Defence";
+  }
+  if (strncmp(moves_str, "e2e4 c7c5", sizeof "e2e4 c7c5" - 1) == 0) {
+    return "Sicilian Defence";
+  }
+  if (strncmp(moves_str, "e2e4 c7c6", sizeof "e2e4 c7c6" - 1) == 0) {
+    return "Caro-Kann Defence";
+  }
+  if (strncmp(moves_str, "d2d4 d7d5", sizeof "d2d4 d7d5" - 1) == 0) {
+    return "Queen's Pawn Game";
+  }
+  if (strncmp(moves_str, "d2d4 g8f6", sizeof "d2d4 g8f6" - 1) == 0) {
+    return "Indian Defence";
+  }
+  if (strncmp(moves_str, "e2e4 d7d5", sizeof "e2e4 d7d5" - 1) == 0) {
+    return "Scandinavian Defence";
+  }
+  if (strncmp(moves_str, "e2e4", sizeof "e2e4" - 1) == 0) {
+    return "King's Pawn Game";
+  }
+  if (strncmp(moves_str, "d2d4", sizeof "d2d4" - 1) == 0) {
+    return "Queen's Pawn";
+  }
+  return "Unknown/Book";
+}
 
 /**
  * @brief Suppress warnings about unused engine option variables until they
@@ -246,6 +319,8 @@ static void handle_uci(void) {
            DEFAULT_HASH);
   uci_emit("option name Threads type spin default %d min 1 max 128",
            DEFAULT_THREADS);
+  uci_emit("option name DefaultDepth type spin default %d min 1 max %d",
+           DEFAULT_DEPTH, MAX_DEFAULT_DEPTH);
   /* Opening book options */
   uci_emit("option name OwnBook type check default false");
   uci_emit("option name BookFile type string default ");
@@ -293,18 +368,19 @@ static void handle_quit(void) {
   handle_stop();
 }
 
-/* Handle a non-standard UCI input command 'info' to print engine state.
- * We emit 'info string ...' lines so it remains compliant with UCI output. */
+/* Handle a non-standard UCI input command 'info' to record engine state.
+ * Note: We log details to pokey_engine.log (no 'info string ...' to stdout). */
 static void handle_info(const char *command) {
   (void)command; /* Currently unused; reserved for future subcommands */
   const char *stm = (engine_board.current_player == WHITE) ? "white" : "black";
   int eval_cp = evaluate_board(&engine_board);
-  uci_emit("info string search_active=%d", search_active);
-  uci_emit("info string ownbook=%d bookfile=%s", option_use_book,
-           (option_book_path[0] != '\0') ? option_book_path : "<none>");
-  uci_emit("info string last_moves=%s",
-           (last_moves_buf[0] != '\0') ? last_moves_buf : "<none>");
-  uci_emit("info string side_to_move=%s eval_cp=%d", stm, eval_cp);
+  /* Log these details. */
+  log_message("UCI info search_active=%d", search_active);
+  log_message("UCI info ownbook=%d bookfile=%s", option_use_book,
+              (option_book_path[0] != '\0') ? option_book_path : "<none>");
+  log_message("UCI info last_moves=%s",
+              (last_moves_buf[0] != '\0') ? last_moves_buf : "<none>");
+  log_message("UCI info side_to_move=%s eval_cp=%d", stm, eval_cp);
 }
 
 /* Public API: handle_go starts a search (possibly in ponder mode). The full
@@ -322,7 +398,7 @@ void handle_go(const char *command) {
 
   /* Parse depth and ponder flag in a very small parser. */
   const char *depth_pos = strstr(command, "depth");
-  int depth = 1;
+  int depth = option_default_depth;
   if (depth_pos) {
     depth_pos += DEPTH_KEYWORD_LEN; /* move past 'depth' */
     while (*depth_pos && isspace((unsigned char)*depth_pos)) {
@@ -330,11 +406,56 @@ void handle_go(const char *command) {
     }
     depth = atoi(depth_pos);
     if (depth <= 0) {
-      depth = 1;
+      depth = option_default_depth;
     }
   }
   if (strstr(command, "ponder") != NULL) {
     opts.ponder = 1;
+  }
+
+  /* If no explicit depth provided, try to infer from time control. */
+  if (!depth_pos) {
+    long budget_ms = uci_parse_time_for_move_ms(command, &engine_board);
+    if (budget_ms > 0) {
+      /* Map time budget to a reasonable depth cap. Keep conservative. */
+      if (budget_ms < TB_MS_50) {
+        depth = DEPTH_1;
+      } else if (budget_ms < TB_MS_100) {
+        depth = DEPTH_2;
+      } else if (budget_ms < TB_MS_200) {
+        depth = DEPTH_3;
+      } else if (budget_ms < TB_MS_400) {
+        depth = DEPTH_4;
+      } else if (budget_ms < TB_MS_800) {
+        depth = DEPTH_5;
+      } else if (budget_ms < TB_MS_1600) {
+        depth = DEPTH_6;
+      } else if (budget_ms < TB_MS_3200) {
+        depth = DEPTH_7;
+      } else if (budget_ms < TB_MS_6400) {
+        depth = DEPTH_8;
+      } else if (budget_ms < TB_MS_12800) {
+        depth = DEPTH_9;
+      } else {
+        depth = DEPTH_10;
+      }
+      log_message("Time-based depth selection: budget=%ld ms -> depth=%d",
+                  budget_ms, depth);
+      /* Start watchdog to enforce time budget. */
+      long *budget_ptr = malloc(sizeof(long));
+      if (budget_ptr) {
+        *budget_ptr = budget_ms;
+        pthread_mutex_lock(&watchdog_mutex);
+        if (!watchdog_active) {
+          watchdog_active = 1;
+          pthread_create(&watchdog_thread, NULL, watchdog_thread_func,
+                         budget_ptr);
+        } else {
+          free(budget_ptr);
+        }
+        pthread_mutex_unlock(&watchdog_mutex);
+      }
+    }
   }
 
   /* If a search is already active, request stop and wait. */
@@ -357,6 +478,21 @@ void handle_go(const char *command) {
   }
   params->opts = opts;
   params->searchmoves_buf[0] = '\0';
+
+  /* Log opening detection and book suggestion (if book is enabled/loaded). */
+  const char *moves_hist = (last_moves_buf[0] != '\0') ? last_moves_buf : "";
+  const char *opening_name = detect_opening_from_moves(moves_hist);
+  char fen_buf[FEN_BUF_SZ] = {0};
+  if (board_to_fen(&engine_board, fen_buf, sizeof fen_buf) == 0) {
+    const char *book_suggest = NULL;
+    if (option_use_book) {
+      book_suggest = book_get(fen_buf);
+    }
+    log_message("Opening: %s | book move: %s", opening_name,
+                book_suggest ? book_suggest : "<none>");
+  } else {
+    log_message("Opening: %s | FEN unavailable", opening_name);
+  }
 
   atomic_store(&stop_search, 0);
   search_active = 1;
@@ -565,6 +701,11 @@ void handle_setoption(const char *command) {
   int handled = 0;
   handled |=
       set_option_bool_named(name_buf, value_buf, "OwnBook", &option_use_book);
+  if (!handled) {
+    handled |= set_option_int_named(name_buf, value_buf, "DefaultDepth",
+                                    &option_default_depth, 1, MAX_DEFAULT_DEPTH,
+                                    DEFAULT_DEPTH);
+  }
   if (!handled) {
     if (strcasecmp(name_buf, "BookFile") == 0) {
       /* Copy path as-is; empty value clears it */

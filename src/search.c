@@ -361,8 +361,6 @@ static int handle_pre_search_checks(Board *board_ptr, int depth_val,
  * @param depth The search depth.
  * @param move_list Pointer to the move list to populate.
  * @param result Pointer to the search result to fill.
- * @param alpha The alpha value for the search.
- * @param beta The beta value for the search.
  * @return 1 on success, 0 if the caller should return early.
  */
 static int prepare_moves(Board *brd, int depth, MoveList *move_list,

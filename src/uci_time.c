@@ -78,24 +78,35 @@ long uci_parse_time_for_move_ms(const char *command, const Board *board_ctx) {
 
   const char *wtime_pos = strstr(command, "wtime");
   const char *btime_pos = strstr(command, "btime");
+  const char *winc_pos = strstr(command, "winc");
+  const char *binc_pos = strstr(command, "binc");
   long movestogo = parse_movestogo(command);
 
   if (wtime_pos || btime_pos) {
-    if (board_ctx && board_ctx->current_player == WHITE) {
-      if (wtime_pos) {
-        long wtime_val =
-            strtol(wtime_pos + WTIME_KEYWORD_LEN, NULL, DECIMAL_BASE);
-        if (wtime_val > 0) {
-          return wtime_val / movestogo;
+    enum { PCT_BASE = 100, SAFETY_PCT = 90 };
+    int stm_white = (board_ctx && board_ctx->current_player == WHITE);
+    const char *time_pos = stm_white ? wtime_pos : btime_pos;
+    const char *inc_pos = stm_white ? winc_pos : binc_pos;
+    if (time_pos) {
+      long time_val =
+          strtol(time_pos + (stm_white ? WTIME_KEYWORD_LEN : BTIME_KEYWORD_LEN),
+                 NULL, DECIMAL_BASE);
+      long inc_val = 0;
+      if (inc_pos) {
+        long parsed_inc =
+            strtol(inc_pos + (stm_white ? WINC_KEYWORD_LEN : BINC_KEYWORD_LEN),
+                   NULL, DECIMAL_BASE);
+        if (parsed_inc > 0) {
+          inc_val = parsed_inc;
         }
       }
-    } else {
-      if (btime_pos) {
-        long btime_val =
-            strtol(btime_pos + BTIME_KEYWORD_LEN, NULL, DECIMAL_BASE);
-        if (btime_val > 0) {
-          return btime_val / movestogo;
+      if (time_val > 0) {
+        long budget = (time_val / movestogo) + inc_val;
+        budget = (budget * SAFETY_PCT) / PCT_BASE;
+        if (budget < 1) {
+          budget = 1;
         }
+        return budget;
       }
     }
   }

@@ -25,8 +25,8 @@ static void write_startup_diag(void) {
   const mode_t DIAG_FILE_MODE = (mode_t)0644;
   struct stat stat_buf;
   int fstat_rc = fstat(STDOUT_FILENO, &stat_buf);
-  int diagfd = open("/tmp/pokey_diag.log", O_WRONLY | O_CREAT | O_APPEND,
-                    DIAG_FILE_MODE);
+  int diagfd =
+      open("pokey_diag.log", O_WRONLY | O_CREAT | O_APPEND, DIAG_FILE_MODE);
   if (diagfd >= 0) {
     char buf[DIAG_BUF_SZ];
     int len = snprintf(
