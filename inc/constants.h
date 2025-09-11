@@ -77,9 +77,10 @@ extern "C" {
 #define VALUE_BUF_SIZE 64
 
 #define DEFAULT_SEARCH_DEPTH 20
-/* UCI default search depth and bounds */
-#define UCI_DEFAULT_DEPTH 20
-#define UCI_MAX_DEFAULT_DEPTH 128
+/* UCI default search depth and bounds — keep in sync with compile-time */
+#define UCI_DEFAULT_DEPTH DEFAULT_SEARCH_DEPTH
+/* Ensure UCI upper bound does not exceed the engine's compile-time max */
+#define UCI_MAX_DEFAULT_DEPTH MAX_SEARCH_DEPTH
 
 #define MULTIPV_MAX 32
 #define UCI_ELO_MIN 100
