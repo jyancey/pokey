@@ -305,7 +305,7 @@ static void handle_uci(void) {
   uci_emit("option name Threads type spin default %d min 1 max 128",
            DEFAULT_THREADS);
   uci_emit("option name DefaultDepth type spin default %d min 1 max %d",
-           UCI_DEFAULT_DEPTH, UCI_MAX_DEFAULT_DEPTH);
+           UCI_DEFAULT_DEPTH, MAX_SEARCH_DEPTH);
   /* Opening book options */
   uci_emit("option name OwnBook type check default false");
   uci_emit("option name BookFile type string default ");
@@ -510,6 +510,13 @@ void handle_go(const char *command) {
 
   atomic_store(&stop_search, 0);
   search_active = 1;
+  /* Defensive clamp: ensure requested depth does not exceed compile-time max */
+  if (params->depth > MAX_SEARCH_DEPTH) {
+    log_message(
+        "handle_go: requested depth %d exceeds MAX_SEARCH_DEPTH %d; clamping",
+        params->depth, MAX_SEARCH_DEPTH);
+    params->depth = MAX_SEARCH_DEPTH;
+  }
   if (pthread_create(&search_thread, NULL, search_thread_func, params) != 0) {
     search_active = 0;
     free(params->board_copy);
@@ -743,6 +750,15 @@ void handle_setoption(const char *command) {
     handled |= set_option_int_named(name_buf, value_buf, "DefaultDepth",
                                     &option_default_depth, 1,
                                     UCI_MAX_DEFAULT_DEPTH, UCI_DEFAULT_DEPTH);
+    /* Belt-and-suspenders: clamp to compile-time MAX_SEARCH_DEPTH and log */
+    if (strcasecmp(name_buf, "DefaultDepth") == 0) {
+      if (option_default_depth > MAX_SEARCH_DEPTH) {
+        log_message("Setoption: DefaultDepth %d exceeds compile-time max %d; "
+                    "clamping to %d",
+                    option_default_depth, MAX_SEARCH_DEPTH, MAX_SEARCH_DEPTH);
+        option_default_depth = MAX_SEARCH_DEPTH;
+      }
+    }
   }
   if (!handled) {
     if (strcasecmp(name_buf, "BookFile") == 0) {
