@@ -32,5 +32,7 @@ int run_book_test(void);
 int run_transposition_test(void);
 int run_phase_aware_scoring_test(void);
 int run_phase_helpers_test(void);
+int run_material_balance_test(void);
+int run_phase_thresholds_test(void);
 
 #endif /* TEST_DECLS_H */

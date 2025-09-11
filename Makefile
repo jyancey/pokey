@@ -109,10 +109,12 @@ UNIT_TEST_SRCS := \
 	tests/extra_precise_test.c \
 	tests/extended_test.c \
 	tests/mcts_test.c \
-		tests/mcts_deadline_test.c \
+	tests/mcts_deadline_test.c \
+	tests/material_balance_test.c \
 	tests/order_moves_test.c \
 	tests/phase_aware_scoring_test.c \
 	tests/phase_helpers_test.c \
+	tests/phase_thresholds_test.c \
 	tests/ponder_test.c \
 	tests/integration_ponder_test.c \
 	tests/book_test.c \
@@ -126,9 +128,10 @@ THEFT_UPSTREAM_OBJS := $(THEFT_UPSTREAM_SRCS:.c=.o)
 
 # Compile upstream Theft sources with warnings suppressed to avoid -Werror failures
 tests/vendor/theft_upstream/src/%.o: tests/vendor/theft_upstream/src/%.c
-	$(CC) $(CFLAGS) -w -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src -c $< -o $@
+	$(CC) $(CFLAGS) -w -Itests/vendor/theft_upstream/inc \
+	-Itests/vendor/theft_upstream/src -c $< -o $@
 
-.PHONY: all clean real-clean test unit_tests unit_tests_asan lint lint_file lint_search uci_smoke docs docs-clean debug
+.PHONY: all clean real-clean test unit_tests unit_tests_asan lint lint_file uci_smoke docs docs-clean debug
 
 all: $(TARGET)
 
@@ -139,7 +142,8 @@ all: $(TARGET)
 $(TARGET): $(ENGINE_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
 
-# Build a debug-friendly engine (symbols, no optimizations). Cleans first to avoid mixing objects.
+# Build a debug-friendly engine (symbols, no optimizations). Cleans first to 
+# avoid mixing objects.
 debug: clean $(TARGET)
 debug: CFLAGS := $(filter-out -O%,$(CFLAGS))
 debug: CFLAGS += -g -O0 -DDEBUG
@@ -161,11 +165,12 @@ run_one:
 ifndef TEST
 	$(error TEST is not set. Example: make run_one TEST=make_unmake)
 endif
-	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc -Itests/vendor/theft_upstream/src \
-		-DRUNNER=run_$(TEST)_test \
+	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc \
+		-Itests/vendor/theft_upstream/src -DRUNNER=run_$(TEST)_test \
 		src/board.c src/board_eval.c src/board_fen.c src/board_move.c src/movegen.c \
-		src/search.c src/search_ordering.c src/transposition.c src/mcts.c src/book.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c \
-		src/uci_time.c src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c \
+		src/search.c src/search_ordering.c src/transposition.c src/mcts.c src/book.c \
+		src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c \
+		src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c \
 		tests/$(TEST)_test.c tests/run_one.c $(THEFT_UPSTREAM_OBJS) -o run_$(TEST)
 
 # Build a single test runner binary that uses the real UCI implementation
@@ -173,9 +178,10 @@ endif
 unit_tests: $(filter-out src/main.o,$(ENGINE_OBJS)) $(UNIT_TEST_SRCS) $(UNIT_RUNNER) $(THEFT_UPSTREAM_OBJS)
 	$(CC) $(CFLAGS) -Iinc -Itests/vendor -Itests/vendor/theft_upstream/inc \
 	-Itests/vendor/theft_upstream/src -o $@ src/board.c src/board_eval.c \
-	src/board_fen.c src/board_move.c src/movegen.c src/search.c src/search_ordering.c src/transposition.c src/mcts.c \
-	src/book.c src/search_helpers.c src/uci.c src/log.c src/uci_move.c src/uci_time.c \
-	src/uci_position.c tests/vendor/theft_gen.c tests/vendor/theft_repro_hooks.c \
+	src/board_fen.c src/board_move.c src/movegen.c src/search.c src/search_ordering.c \
+	src/transposition.c src/mcts.c src/book.c src/search_helpers.c src/uci.c src/log.c \
+	src/uci_move.c src/uci_time.c src/uci_position.c tests/vendor/theft_gen.c \
+	tests/vendor/theft_repro_hooks.c \
 	$(THEFT_UPSTREAM_OBJS) $(UNIT_TEST_SRCS) $(UNIT_RUNNER)
 
 # ASAN-enabled test build
@@ -223,8 +229,3 @@ lint_file:
 	( test -n "$(FILE)" || { echo "FILE is not set. Example: make lint_file FILE=src/search.c"; exit 1; } ; \
 	  clang-tidy --header-filter='.*' $(FILE) -- -Iinc || true ) || \
 		( echo "clang-tidy not found; cannot lint single file" ; exit 1 )
-
-# Convenience alias to lint the search module
-lint_search:
-	$(MAKE) lint_file FILE=src/search.c
-

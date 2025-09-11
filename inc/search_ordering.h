@@ -19,4 +19,7 @@ int is_castling_move(const Move *move);
 int is_center_control_move(const Move *move);
 int is_development_move(const Move *move);
 
+/* Material helpers (signed white minus black, kings excluded) */
+int material_balance(const Board *brd);
+
 #endif /* SEARCH_ORDERING_H */

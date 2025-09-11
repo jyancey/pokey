@@ -103,3 +103,26 @@ int is_development_move(const Move *move) {
     return 0;
   }
 }
+
+/*
+ * material_balance - compute material balance (white - black) excluding kings
+ * returns centipawn-style sum using piece base values defined in board.h
+ */
+int material_balance(const Board *brd) {
+  int total = 0;
+  for (int row_idx = 0; row_idx < BOARD_SIZE; ++row_idx) {
+    for (int col_idx = 0; col_idx < BOARD_SIZE; ++col_idx) {
+      int piece = brd->squares[row_idx][col_idx];
+      if (piece == EMPTY) {
+        continue;
+      }
+      int type = get_piece_type(piece);
+      if (type == KING) {
+        continue; /* exclude kings */
+      }
+      int val = piece_type_value_local(type);
+      total += is_white_piece(piece) ? val : -val;
+    }
+  }
+  return total;
+}

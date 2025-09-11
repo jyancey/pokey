@@ -1,5 +1,5 @@
 TAP version 13
-1..26
+1..28
 ok 1 - attack
 ok 2 - board
 ok 3 - fen_malformed
@@ -19,10 +19,12 @@ ok 16 - extra_precise
 ok 17 - extended
 ok 18 - order_moves
 ok 19 - phase_helpers
-ok 20 - phase_aware_scoring
-ok 21 - mcts
-ok 22 - mcts_deadline
-ok 23 - ponder
-ok 24 - integration_ponder
-ok 25 - book
-ok 26 - transposition
+ok 20 - phase_thresholds
+ok 21 - phase_aware_scoring
+ok 22 - material_balance
+ok 23 - mcts
+ok 24 - mcts_deadline
+ok 25 - ponder
+ok 26 - integration_ponder
+ok 27 - book
+ok 28 - transposition
