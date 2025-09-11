@@ -1,10 +1,14 @@
 /* @(#)constants.h - Project-wide constants and buffer size definitions.
  *
+ * This file contains various constants and buffer size definitions used
+ * throughout the project. These constants help maintain consistency and
+ * avoid magic numbers in the code.
+ *
  * Copyright (C) 2025 John Yancey
  */
 
-#ifndef POKEY_CONSTANTS_H
-#define POKEY_CONSTANTS_H
+#ifndef CONSTANTS_H
+#define CONSTANTS_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,14 +49,37 @@ extern "C" {
 #define CMD_PRINT_LEN 5
 #define CMD_DEBUG_LEN 5
 #define CMD_PONDERHIT_LEN 9
+#define CMD_INFO_LEN 4
+#define CMD_UCINEWGAME_LEN 9
 
 #define SEARCHMOVES_KEYWORD "searchmoves"
 #define SEARCHMOVES_KEYWORD_LEN 11
+
+/* Setoption and option parsing keywords */
+#define NAME_KEYWORD_LEN 5      /* "name" */
+#define VALUE_KEYWORD_LEN 6     /* "value" */
+#define SETOPTION_KEYWORD_LEN 9 /* "setoption" */
+
+/* UCI parsing tokens and buffers */
+#define FEN_PREFIX "fen "
+#define MOVES_PREFIX "moves"
+#define STARTPOS_TOKEN "startpos"
+#define TOKEN_DELIMS " \t\n"
+#define UCI_TOKEN_BUF_SIZE 64
+#define MIN_MOVE_LEN 4
+#define FILE_A 'a'
+#define FILE_H 'h'
+#define RANK_1 '1'
+#define RANK_8 '8'
+#define DIGIT_ZERO '0'
 
 #define NAME_BUF_SIZE 64
 #define VALUE_BUF_SIZE 64
 
 #define DEFAULT_SEARCH_DEPTH 20
+/* UCI default search depth and bounds */
+#define UCI_DEFAULT_DEPTH 20
+#define UCI_MAX_DEFAULT_DEPTH 128
 
 #define MULTIPV_MAX 32
 #define UCI_ELO_MIN 100
@@ -62,8 +89,23 @@ extern "C" {
 #define HASH_MAX 1024
 #define THREADS_MAX 32
 
+/* Opening book defaults */
+#define BOOK_PATH_MAX 256
+#define DEFAULT_BOOK_FILENAME "pokey.book"
+#define BOOK_BUCKETS 4096U
+#define BOOK_LINE_MAX 1024
+
+/* Castling rights string buffer size for FEN emission */
+#define CASTLING_RIGHTS_BUF_SIZE 8
+
+/* Move encoding mask for promotions */
+#define PROMO_MASK 0x07
+
+/* Optional: PV print buffer for UCI info lines */
+#define PV_PRINT_BUF_SIZE 256
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif
 
-#endif /* POKEY_CONSTANTS_H */
+#endif /* CONSTANTS_H */

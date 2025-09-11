@@ -14,6 +14,7 @@
 #include "board.h"
 #include "board_fen.h"
 #include "book.h"
+#include "constants.h"
 #include "log.h"
 #include "search.h"
 #include "uci_move.h"
@@ -32,8 +33,6 @@
 /* Local constants to avoid magic numbers */
 #define DEFAULT_HASH 16
 #define DEFAULT_THREADS 1
-#define DEFAULT_DEPTH 10
-#define MAX_DEFAULT_DEPTH 128
 /* Time budget thresholds (ms) for dynamic depth selection */
 static const long TB_MS_50 = 50L;
 static const long TB_MS_100 = 100L;
@@ -56,21 +55,11 @@ enum {
   DEPTH_9,
   DEPTH_10
 };
-#define PROMO_MASK 0x07
-#define FEN_PREFIX_LEN 4    /* length of "fen " */
-#define MOVES_PREFIX_LEN 5  /* length of "moves" */
-#define NAME_KEYWORD_LEN 5  /* length of "name" */
-#define VALUE_KEYWORD_LEN 6 /* length of "value" */
-#define UCINEWGAME_LEN 9    /* length of "ucinewgame" */
-#define DEPTH_KEYWORD_LEN 5 /* length of "depth" */
-#define FEN_BUF_SZ 256
-#define SETOPTION_KEYWORD_LEN 9 /* length of "setoption" */
-#define OPT_NAME_BUF_SZ 128
-#define OPT_VALUE_BUF_SZ 512
-#define CMD_INFO_LEN 4 /* length of "info" */
-
-#define BOOK_PATH_MAX 256
-#define DEFAULT_BOOK_FILENAME "simple.book"
+/* Keyword lengths use constants.h tokens & existing lengths. */
+/* NAME_KEYWORD_LEN, VALUE_KEYWORD_LEN, DEPTH_KEYWORD_LEN are in constants.h */
+/* CMD_INFO_LEN, CMD_UCINEWGAME_LEN are in constants.h */
+/* FEN buffer size is FEN_BUF_SIZE in constants.h */
+/* Book defaults in constants.h */
 
 /**
  * @brief Structure to pass parameters into the search thread.
@@ -93,7 +82,7 @@ static pthread_mutex_t watchdog_mutex = PTHREAD_MUTEX_INITIALIZER;
 /* Engine options */
 static int option_hash = DEFAULT_HASH;
 static int option_threads = DEFAULT_THREADS;
-static int option_default_depth = DEFAULT_DEPTH;
+static int option_default_depth = UCI_DEFAULT_DEPTH;
 static int option_ponder = 0;
 static int option_ownbook = 0;
 static int option_use_book = 0;
@@ -320,10 +309,14 @@ static void handle_uci(void) {
   uci_emit("option name Threads type spin default %d min 1 max 128",
            DEFAULT_THREADS);
   uci_emit("option name DefaultDepth type spin default %d min 1 max %d",
-           DEFAULT_DEPTH, MAX_DEFAULT_DEPTH);
+           UCI_DEFAULT_DEPTH, UCI_MAX_DEFAULT_DEPTH);
   /* Opening book options */
   uci_emit("option name OwnBook type check default false");
   uci_emit("option name BookFile type string default ");
+  /* A/B testing toggles */
+  uci_emit("option name EnableDevelopmentHeuristics type check default true");
+  uci_emit("option name EnableOpeningCaptureScaling type check default true");
+  uci_emit("option name EnableMCTSOrdering type check default true");
   uci_emit("uciok");
 }
 
@@ -482,7 +475,7 @@ void handle_go(const char *command) {
   /* Log opening detection and book suggestion (if book is enabled/loaded). */
   const char *moves_hist = (last_moves_buf[0] != '\0') ? last_moves_buf : "";
   const char *opening_name = detect_opening_from_moves(moves_hist);
-  char fen_buf[FEN_BUF_SZ] = {0};
+  char fen_buf[FEN_BUF_SIZE] = {0};
   if (board_to_fen(&engine_board, fen_buf, sizeof fen_buf) == 0) {
     const char *book_suggest = NULL;
     if (option_use_book) {
@@ -689,8 +682,8 @@ void handle_setoption(const char *command) {
   if (!command) {
     return;
   }
-  char name_buf[OPT_NAME_BUF_SZ];
-  char value_buf[OPT_VALUE_BUF_SZ];
+  char name_buf[NAME_BUF_SIZE];
+  char value_buf[VALUE_BUF_SIZE];
   parse_setoption_kv(command, name_buf, sizeof name_buf, value_buf,
                      sizeof value_buf);
   /* Normalize name/value (trim trailing whitespace in value) */
@@ -702,9 +695,33 @@ void handle_setoption(const char *command) {
   handled |=
       set_option_bool_named(name_buf, value_buf, "OwnBook", &option_use_book);
   if (!handled) {
+    int opt_bool = 0;
+    if (set_option_bool_named(name_buf, value_buf,
+                              "EnableDevelopmentHeuristics", &opt_bool)) {
+      search_set_enable_dev_heuristics(opt_bool);
+      handled = 1;
+    }
+  }
+  if (!handled) {
+    int opt_bool = 0;
+    if (set_option_bool_named(name_buf, value_buf,
+                              "EnableOpeningCaptureScaling", &opt_bool)) {
+      search_set_enable_opening_capture_scaling(opt_bool);
+      handled = 1;
+    }
+  }
+  if (!handled) {
+    int opt_bool = 0;
+    if (set_option_bool_named(name_buf, value_buf, "EnableMCTSOrdering",
+                              &opt_bool)) {
+      search_set_enable_mcts_ordering(opt_bool);
+      handled = 1;
+    }
+  }
+  if (!handled) {
     handled |= set_option_int_named(name_buf, value_buf, "DefaultDepth",
-                                    &option_default_depth, 1, MAX_DEFAULT_DEPTH,
-                                    DEFAULT_DEPTH);
+                                    &option_default_depth, 1,
+                                    UCI_MAX_DEFAULT_DEPTH, UCI_DEFAULT_DEPTH);
   }
   if (!handled) {
     if (strcasecmp(name_buf, "BookFile") == 0) {

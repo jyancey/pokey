@@ -14,18 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Named constants to avoid magic numbers and improve readability */
-#define FEN_PREFIX "fen "
-#define MOVES_PREFIX "moves"
-#define STARTPOS_TOKEN "startpos"
-#define TOKEN_DELIMS " \t\n"
-#define UCI_TOKEN_BUF_SIZE 64
-#define MIN_MOVE_LEN 4
-#define FILE_A 'a'
-#define FILE_H 'h'
-#define RANK_1 '1'
-#define RANK_8 '8'
-#define DIGIT_ZERO '0'
+/* UCI token constants are defined in constants.h */
 
 /**
  * @brief Parse a UCI 'position' command.

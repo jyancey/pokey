@@ -10,7 +10,7 @@
 
 int run_book_test(void) {
   int failures = 0;
-  const char *sample = "tests/data/simple.book";
+  const char *sample = "tests/data/pokey.book";
   /* Ensure starting clean */
   book_unload();
   TEST_ASSERT(book_load(sample) == 1);

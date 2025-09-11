@@ -16,6 +16,7 @@
  */
 
 #include "book.h"
+#include "constants.h"
 #include "move_list.h"
 #include "uci_move.h"
 #include <stdint.h>
@@ -276,7 +277,7 @@ int book_load(const char *path) {
   if (!filep) {
     return 0;
   }
-  char line[MAX_LINE];
+  char line[BOOK_LINE_MAX];
   while (fgets(line, (int)sizeof line, filep)) {
     book_process_line(line);
   }
