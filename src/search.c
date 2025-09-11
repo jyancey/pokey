@@ -49,6 +49,10 @@
 #define OPENING_BAD_CAPTURE_PCT 30
 /* MCTS blend weight (internal nodes) */
 #define SCORE_W_MCTS 0.4
+/* Material-balance scaling (in centipawn units) */
+#define MATERIAL_CP_PER_PAWN 100
+#define SCORE_BEHIND_PER_PAWN 50
+#define SCORE_AHEAD_PER_PAWN 20
 
 /* Move evaluation actions. */
 enum MoveEvalAction {
@@ -58,6 +62,10 @@ enum MoveEvalAction {
 };
 
 volatile long nodes_searched = 0;
+/* Instrumentation: count how many times hot-path stop/deadline checks occur.
+ * This is incremented in time_or_stop_exceeded() to help diagnose cases
+ * where searches may not be seeing stop requests promptly. */
+_Atomic unsigned long stop_check_counter = 0;
 
 /* Track selective depth for UCI info reporting */
 static int g_seldepth_target = 0;
@@ -201,6 +209,8 @@ static inline int killer_bonus_at_depth(const Move *move, int depth) {
 
 /* Helper: combined stop or deadline check used in hot paths. */
 static inline int time_or_stop_exceeded(void) {
+  /* Count check for diagnostics */
+  atomic_fetch_add(&stop_check_counter, 1);
   if (atomic_load(&stop_search) != 0) {
     return 1;
   }
@@ -225,6 +235,16 @@ static inline int history_bonus(const Move *move) {
 static int score_move(const Board *brd, const Move *move, int depth) {
   int score = 0;
   const enum GamePhase phase = get_game_phase(brd);
+
+  /* integrate signed material balance into ordering decisions: positive means
+   * white is ahead. We compute friendly advantage from the side-to-move
+   * perspective (positive => side-to-move is ahead). This produces a small
+   * bias: if side-to-move is behind, prefer tactical captures/promotions; if
+   * ahead, slightly prefer quiet/development moves to avoid unnecessary risk.
+   */
+  int mat_bal = material_balance(brd); /* centipawns: white - black */
+  int side_is_white = (brd->current_player == WHITE) ? 1 : 0;
+  int friendly_adv = side_is_white ? mat_bal : -mat_bal;
 
   /* Opening development incentives first to promote balanced play */
   const int is_cap = is_capture_move(move);
@@ -258,6 +278,16 @@ static int score_move(const Board *brd, const Move *move, int depth) {
       score += (base * pct) / PCT_BASE;
     } else {
       score += base;
+    }
+    /* material-based tweak for captures: if we're behind, increase capture
+     * score proportionally; if ahead, slightly reduce it to prefer safer
+     * development moves. Scale by 50 per pawn (100 cp). */
+    if (friendly_adv < 0) {
+      int behind_cp = -friendly_adv;
+      score += (behind_cp / MATERIAL_CP_PER_PAWN) * SCORE_BEHIND_PER_PAWN;
+    } else if (friendly_adv > 0) {
+      int ahead_cp = friendly_adv;
+      score -= (ahead_cp / MATERIAL_CP_PER_PAWN) * SCORE_AHEAD_PER_PAWN;
     }
   }
 

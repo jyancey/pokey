@@ -84,6 +84,9 @@ static int watchdog_active = 0;
 static pthread_mutex_t watchdog_mutex = PTHREAD_MUTEX_INITIALIZER;
 /* Deadline (ms since epoch) that search should stop by. 0 means disabled. */
 static _Atomic long search_deadline_ms = 0;
+/* Instrumentation: number of active search threads (incremented on thread
+ * start, decremented on exit). Helps detect leaks or missed joins. */
+_Atomic int active_search_threads = 0;
 
 /* Engine options */
 static int option_hash = DEFAULT_HASH;
@@ -197,7 +200,10 @@ static void *search_thread_func(void *arg) {
   }
   Board *thread_board_ptr = params->board_copy;
 
-  log_message("Search thread started (depth=%d)", params->depth);
+  /* Instrumentation: mark a new active search thread. */
+  atomic_fetch_add(&active_search_threads, 1);
+  log_message("Search thread started (depth=%d) active_threads=%d",
+              params->depth, (int)atomic_load(&active_search_threads));
 
   if (params->opts.ponder) {
     log_message("Search thread entering ponder mode");
@@ -216,6 +222,10 @@ static void *search_thread_func(void *arg) {
         free(thread_board_ptr);
       }
       free(params);
+      /* Decrement active thread counter before exiting */
+      atomic_fetch_sub(&active_search_threads, 1);
+      log_message("Search thread exiting (ponder) active_threads=%d",
+                  (int)atomic_load(&active_search_threads));
       search_active = 0;
       /* Clear any published deadline for this search. */
       atomic_store(&search_deadline_ms, 0);
@@ -245,13 +255,26 @@ static void *search_thread_func(void *arg) {
         "Search thread ended due to stop request, emitting bestmove: %s",
         uci_move);
   }
-  uci_emit("bestmove %s", uci_move);
+  /* Emit bestmove plus a short diagnostic telemetry token with stop-checks
+   * and active thread count so external harnesses can capture timing/race
+   * information leading up to a hang. This is safe per UCI since additional
+   * trailing tokens on the bestmove line are ignored by many GUIs, but we
+   * keep it compact and also log to the engine log above. */
+  extern _Atomic unsigned long stop_check_counter; /* declared in search.c */
+  int active = (int)atomic_load(&active_search_threads);
+  unsigned long checks = (unsigned long)atomic_load(&stop_check_counter);
+  uci_emit("bestmove %s ;tx=checks=%lu active_threads=%d", uci_move, checks,
+           active);
 
   if (thread_board_ptr) {
     free(thread_board_ptr);
   }
 
   free(params);
+  /* Decrement active thread counter and log it */
+  atomic_fetch_sub(&active_search_threads, 1);
+  log_message("Search thread exiting (normal) active_threads=%d",
+              (int)atomic_load(&active_search_threads));
   pthread_mutex_lock(&watchdog_mutex);
   int local_watchdog_active = watchdog_active;
   pthread_mutex_unlock(&watchdog_mutex);

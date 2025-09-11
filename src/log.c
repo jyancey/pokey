@@ -17,7 +17,13 @@
 #include <time.h>
 #include <unistd.h>
 
+/* Separate mutex for file logging vs UCI stdout emission. Using a single
+ * mutex for both previously allowed long-running file I/O to block UCI
+ * stdout emission which can cause the GUI to appear unresponsive. Split
+ * into two mutexes so stdout writes remain responsive even when log
+ * file I/O is busy. */
 static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t uci_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 /**
  * @brief Emit a UCI-formatted message to stdout (thread-safe).
@@ -26,14 +32,14 @@ static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
  * @param ... Additional arguments for the format string.
  */
 void uci_emit(const char *format, ...) {
-  pthread_mutex_lock(&log_mutex);
+  pthread_mutex_lock(&uci_mutex);
   va_list args;
   va_start(args, format);
   vfprintf(stdout, format, args);
   va_end(args);
   fputc('\n', stdout);
   fflush(stdout);
-  pthread_mutex_unlock(&log_mutex);
+  pthread_mutex_unlock(&uci_mutex);
 }
 
 /**
@@ -41,11 +47,6 @@ void uci_emit(const char *format, ...) {
  *
  * @param msg The log message to write.
  * @param len The length of the log message.
- */
-/**
- * @brief Write a formatted log message to persistent storage.
- *
- * Falls back to stderr if the log file cannot be opened.
  */
 static void write_log_file(const char *msg, size_t len) {
   FILE *logf = fopen("pokey_engine.log", "a");
@@ -63,9 +64,6 @@ static void write_log_file(const char *msg, size_t len) {
  *
  * @param buf The buffer to write the formatted timestamp to.
  * @param buflen The size of the buffer.
- */
-/**
- * @brief Produce a timestamp string suitable for log prefixes.
  */
 static void format_timestamp(char *buf, size_t buflen) {
   time_t now = time(NULL);
@@ -105,14 +103,14 @@ static int format_log_message(char *outbuf, size_t outbuf_size,
     return 0;
   }
   int msglen;
-#if defined(__clang__)
+#ifdef __clang__
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wformat-nonliteral"
 #pragma clang diagnostic ignored "-Wsign-conversion"
 #endif
   msglen =
       vsnprintf(outbuf + offset, outbuf_size - (size_t)offset, format, args);
-#if defined(__clang__)
+#ifdef __clang__
 #pragma clang diagnostic pop
 #endif
   if (msglen < 0) {
@@ -149,11 +147,11 @@ void log_message_impl(const char *format, va_list args) {
 }
 
 void uci_emit_impl(const char *format, va_list args) {
-  pthread_mutex_lock(&log_mutex);
+  pthread_mutex_lock(&uci_mutex);
   vfprintf(stdout, format, args);
   fputc('\n', stdout);
   fflush(stdout);
-  pthread_mutex_unlock(&log_mutex);
+  pthread_mutex_unlock(&uci_mutex);
 }
 
 /**
