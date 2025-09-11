@@ -52,6 +52,10 @@ void mcts_score_children(const Board *node, const MoveList *children,
 void *mcts_arena_alloc(size_t size);
 void mcts_arena_reset(void);
 
+/* Test helpers: allow runtime adjustment of budgets for regression tests */
+int mcts_get_root_budget(void);
+void mcts_set_root_budget(int budget);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

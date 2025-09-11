@@ -19,6 +19,7 @@
 #include "uci.h"
 #include <math.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,6 +63,11 @@
 static int g_root_budget = MCTS_DEFAULT_ROOT_BUDGET;
 static int g_node_budget = MCTS_DEFAULT_NODE_BUDGET;
 static int g_playout_depth = MCTS_DEFAULT_PLAYOUT_DEPTH;
+
+/* Test helpers to adjust runtime budgets; not expected to be used in main
+ * engine flow but useful for regression/unit tests. */
+int mcts_get_root_budget(void) { return g_root_budget; }
+void mcts_set_root_budget(int budget) { g_root_budget = budget; }
 static _Thread_local unsigned char mcts_arena_buf[MCTS_ARENA_SIZE];
 static _Thread_local size_t mcts_arena_off = 0;
 static _Thread_local void *mcts_arena_fallbacks[MCTS_ARENA_MAX_FALLBACKS];
@@ -72,6 +78,9 @@ static float rollout_value(Board *board_ptr, int plies, int parent_color,
                            int baseline_cp, unsigned *rng);
 static float eval_reward_for_board(const Board *brd_ptr, int parent_color,
                                    int baseline_cp);
+/* Forward declaration for allocation helper used by new helpers */
+static int mcts_alloc_init_stats(size_t child_count, int **out_visits,
+                                 float **out_totals);
 
 /**
  * @brief Allocate memory from the MCTS arena.
@@ -267,8 +276,15 @@ static void mcts_seed_initial_rollouts(const Board *node,
     Move mv_local = children->moves[i];
     board_make_move(&tmp, &mv_local);
     float prior = eval_reward_for_board(&tmp, parent_color, baseline_cp);
-    float rollout_reward =
-        rollout_value(&tmp, plies, parent_color, baseline_cp, rng);
+    /* If time is up or a global stop requested, avoid expensive rollouts
+     * and use the prior evaluation as a fallback rollout value. */
+    float rollout_reward = 0.0F;
+    if (atomic_load(&stop_search) != 0 || uci_time_exceeded()) {
+      rollout_reward = prior;
+    } else {
+      rollout_reward =
+          rollout_value(&tmp, plies, parent_color, baseline_cp, rng);
+    }
     const float w_prior = PRIOR_WEIGHT;
     const float w_roll = 1.0F - w_prior;
     float mixed = (w_roll * rollout_reward) + (w_prior * prior);
@@ -298,6 +314,49 @@ static void mcts_seed_initial_rollouts(const Board *node,
   }
 }
 
+/* Helper: try to seed book_weights for root MCTS node. Returns 1 if any
+ * seeding was performed, 0 otherwise. On success the book_weights array is
+ * initialized (zeros for missing entries). */
+static int mcts_try_seed_book_weights(const Board *node,
+                                      const MoveList *children,
+                                      int *book_weights, size_t child_count) {
+  if (!book_weights || child_count == 0) {
+    return 0;
+  }
+  /* Initialize to zero by default */
+  for (size_t i = 0; i < child_count; ++i) {
+    book_weights[i] = 0;
+  }
+  int seeded = 0;
+  const char *last_moves = uci_get_last_moves();
+  if (last_moves && last_moves[0] != '\0') {
+    char keybuf[MCTS_BOOK_KEY_BUF_SZ];
+    int bytes_written =
+        snprintf(keybuf, sizeof keybuf, "startpos moves %s", last_moves);
+    if (bytes_written > 0) {
+      if (book_get_weights_for_children(keybuf, children, book_weights)) {
+        log_message("MCTS root: seeded book weights via key '%s'", keybuf);
+        seeded = 1;
+      }
+    }
+  }
+  if (!seeded) {
+    char fenbuf[MCTS_FEN_BUF_SZ];
+    if (board_to_fen(node, fenbuf, sizeof fenbuf) == 0) {
+      if (book_get_weights_for_children(fenbuf, children, book_weights)) {
+        log_message("MCTS root: seeded book weights via FEN");
+        seeded = 1;
+      }
+    } else {
+      if (book_get_weights_for_children("startpos", children, book_weights)) {
+        log_message("MCTS root: seeded book weights via 'startpos'");
+        seeded = 1;
+      }
+    }
+  }
+  return seeded;
+}
+
 /**
  * @brief Write mean rewards to the output scores array.
  *
@@ -319,6 +378,71 @@ static void mcts_write_mean_rewards(float *out_scores, const float *totals,
     }
     out_scores[i] = mean;
   }
+}
+
+/* Helper: prepare MCTS transient structures and parameters for scoring.
+ * Allocates visits/totals (arena or fallback), computes baseline eval,
+ * sets RNG and plies, and optionally prepares book_weights for root.
+ * Returns 1 on success, 0 on failure. */
+static int mcts_prepare_for_score(const Board *node, const MoveList *children,
+                                  int is_root, int **out_visits,
+                                  float **out_totals, int **out_book_weights,
+                                  int *out_budget, int *out_plies,
+                                  int *out_parent_color, unsigned *out_rng,
+                                  int *out_baseline_cp) {
+  if (!node || !children || !out_visits || !out_totals || !out_budget ||
+      !out_plies || !out_parent_color || !out_rng || !out_baseline_cp) {
+    return 0;
+  }
+  size_t child_count = children->count;
+  if (child_count == 0) {
+    return 0;
+  }
+
+  /* Budget and plies */
+  *out_budget = is_root ? g_root_budget : g_node_budget;
+  /* Fallback plies constant to avoid magic numbers */
+  const int MCTS_FALLBACK_PLIES = 8;
+  *out_plies = g_playout_depth > 0 ? g_playout_depth : MCTS_FALLBACK_PLIES;
+  *out_parent_color = node->current_player;
+  *out_rng = make_seed(node, children, is_root);
+
+  /* Allocate transient stats */
+  if (!mcts_alloc_init_stats(child_count, out_visits, out_totals)) {
+    return 0;
+  }
+
+  /* Baseline evaluation from parent perspective */
+  *out_baseline_cp = evaluate_board(node);
+
+  /* Book weights only used for root to seed priors */
+  *out_book_weights = NULL;
+  if (is_root) {
+    int *book_w = mcts_arena_alloc(sizeof(int) * child_count);
+    if (book_w) {
+      if (!mcts_try_seed_book_weights(node, children, book_w, child_count)) {
+        /* keep zeros */
+      }
+      *out_book_weights = book_w;
+    } else {
+      *out_book_weights = NULL;
+    }
+  }
+  return 1;
+}
+
+/* Helper: finalize scores and clean up transient allocations/arena. */
+static void mcts_finish_and_cleanup(float *out_scores, size_t child_count,
+                                    int *visits, float *totals,
+                                    int *book_weights) {
+  if (!out_scores || child_count == 0) {
+    return;
+  }
+  mcts_write_mean_rewards(out_scores, totals, visits, child_count);
+  mcts_maybe_free_fallback(visits);
+  mcts_maybe_free_fallback(totals);
+  mcts_maybe_free_fallback(book_weights);
+  mcts_arena_reset();
 }
 
 /**
@@ -415,6 +539,11 @@ static void mcts_run_budget_loop(const Board *node, const MoveList *children,
                                  float exploration) {
   Board tmp;
   while (remaining-- > 0) {
+    /* Abort early if search stop requested or deadline passed. */
+    if (atomic_load(&stop_search) != 0 || uci_time_exceeded()) {
+      log_message("MCTS: budget loop aborted due to time/stop");
+      break;
+    }
     size_t child_count = children->count;
     /* Select child with highest UCT */
     size_t best_i =
@@ -424,8 +553,13 @@ static void mcts_run_budget_loop(const Board *node, const MoveList *children,
     board_copy(&tmp, node);
     Move best_move_local = children->moves[best_i];
     board_make_move(&tmp, &best_move_local);
-    float reward_val =
-        rollout_value(&tmp, plies, parent_color, baseline_cp, rng);
+    float reward_val = 0.0F;
+    if (atomic_load(&stop_search) != 0 || uci_time_exceeded()) {
+      /* Use quick heuristic fallback if we can't run rollouts. */
+      reward_val = eval_reward_for_board(&tmp, parent_color, baseline_cp);
+    } else {
+      reward_val = rollout_value(&tmp, plies, parent_color, baseline_cp, rng);
+    }
     totals[best_i] += reward_val;
     visits[best_i] += 1;
     *total_visits += 1;
@@ -559,6 +693,13 @@ static float rollout_value(Board *board_ptr, int plies, int parent_color,
       /* nothing to do; break while freeing storage once below */
       break;
     }
+    /* Periodically check for stop/deadline to avoid long rollouts. */
+    if ((depth_iter & 1) == 0) {
+      if (atomic_load(&stop_search) != 0 || uci_time_exceeded()) {
+        /* Abort rollout early and use current position as rollout result. */
+        break;
+      }
+    }
     int idx = select_rollout_move(&mlist, rng);
     board_make_move(&work, &mlist.moves[idx]);
   }
@@ -610,6 +751,7 @@ static float eval_reward_for_board(const Board *brd_ptr, int parent_color,
  */
 void mcts_score_children(const Board *node, const MoveList *children,
                          int is_root, float *out_scores) {
+  /* Basic validation */
   if (!children || !out_scores) {
     return;
   }
@@ -617,96 +759,43 @@ void mcts_score_children(const Board *node, const MoveList *children,
   if (child_count == 0) {
     return;
   }
-  /* No enabled switch: MCTS is always on for ordering. */
 
-  /* Determine simulation budget */
-  int budget = is_root ? g_root_budget : g_node_budget;
-  if (budget <= 0) {
-    memset(out_scores, 0, sizeof(float) * (size_t)child_count);
-    return;
-  }
-
-  const float exploration = UCT_EXPLORATION; /* UCT exploration constant */
-  const int plies = g_playout_depth > 0 ? g_playout_depth : 8;
-  const int parent_color = node->current_player;
-  unsigned rng = make_seed(node, children, is_root);
-
-  /* Stats: allocate and initialize transient arrays from the arena or
-   * malloc fallback. */
+  /* Prepare transient structures and parameters */
   int *visits = NULL;
   float *totals = NULL;
-  if (!mcts_alloc_init_stats(child_count, &visits, &totals)) {
-    /* Allocation failure; return zeros for scores. */
+  int *book_weights = NULL;
+  int budget = 0;
+  int plies = 0;
+  int parent_color = 0;
+  unsigned rng = 0;
+  int baseline_cp = 0;
+  if (!mcts_prepare_for_score(node, children, is_root, &visits, &totals,
+                              &book_weights, &budget, &plies, &parent_color,
+                              &rng, &baseline_cp)) {
+    /* On failure, return zeros */
     memset(out_scores, 0, sizeof(float) * (size_t)child_count);
     return;
   }
 
-  /* Baseline evaluation from parent perspective (to remove large constants) */
-  int baseline_cp =
-      evaluate_board(node); /* node->current_player == parent_color */
+  if (budget <= 0) {
+    memset(out_scores, 0, sizeof(float) * (size_t)child_count);
+    /* cleanup transient allocations */
+    mcts_finish_and_cleanup(out_scores, child_count, visits, totals,
+                            book_weights);
+    return;
+  }
 
   /* One initial rollout per child to seed estimates */
-  int *book_weights = NULL;
-  if (is_root) {
-    book_weights = mcts_arena_alloc(sizeof(int) * child_count);
-    if (book_weights) {
-      /* Initialize to zero in case book lookup fails */
-      for (size_t i = 0; i < child_count; ++i) {
-        book_weights[i] = 0;
-      }
-      /* Attempt to seed from opening book using (in order):
-       *  1) "startpos moves <...>" using the last UCI 'moves' string (if any)
-       *  2) full FEN for current node
-       *  3) fallback to "startpos"
-       */
-      int seeded = 0;
-      const char *last_moves = uci_get_last_moves();
-      if (last_moves && last_moves[0] != '\0') {
-        char keybuf[MCTS_BOOK_KEY_BUF_SZ];
-        int bytes_written =
-            snprintf(keybuf, sizeof keybuf, "startpos moves %s", last_moves);
-        if (bytes_written > 0) {
-          if (book_get_weights_for_children(keybuf, children, book_weights)) {
-            log_message("MCTS root: seeded book weights via key '%s'", keybuf);
-            seeded = 1;
-          }
-        }
-      }
-      if (!seeded) {
-        char fenbuf[MCTS_FEN_BUF_SZ];
-        if (board_to_fen(node, fenbuf, sizeof fenbuf) == 0) {
-          if (book_get_weights_for_children(fenbuf, children, book_weights)) {
-            log_message("MCTS root: seeded book weights via FEN");
-          }
-        } else {
-          if (book_get_weights_for_children("startpos", children,
-                                            book_weights)) {
-            log_message("MCTS root: seeded book weights via 'startpos'");
-          }
-        }
-      }
-    } else {
-      /* Allocation failed; leave as NULL to indicate no book seeding */
-      book_weights = NULL;
-    }
-  }
   mcts_seed_initial_rollouts(node, children, parent_color, baseline_cp, totals,
                              visits, &rng, plies, book_weights);
   int total_visits = (int)child_count;
 
-  /* Remaining budget: run in helper to reduce cognitive complexity */
+  /* Remaining budget: run UCT budget loop */
   int remaining = budget - (int)child_count;
   mcts_run_budget_loop(node, children, visits, totals, &total_visits, remaining,
-                       &rng, plies, parent_color, baseline_cp, exploration);
+                       &rng, plies, parent_color, baseline_cp, UCT_EXPLORATION);
 
-  /* Output mean rewards */
-  mcts_write_mean_rewards(out_scores, totals, visits, child_count);
-
-  /* Free any recorded malloc fallbacks for these pointers before reset. */
-  mcts_maybe_free_fallback(visits);
-  mcts_maybe_free_fallback(totals);
-  mcts_maybe_free_fallback(book_weights);
-
-  /* Reset arena so future calls reuse buffers. */
-  mcts_arena_reset();
+  /* Finalize and cleanup */
+  mcts_finish_and_cleanup(out_scores, child_count, visits, totals,
+                          book_weights);
 }

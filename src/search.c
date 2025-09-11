@@ -19,6 +19,7 @@
 #include "search_helpers.h"
 #include "search_ordering.h"
 #include "transposition.h"
+#include "uci.h"
 #include <limits.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -57,7 +58,7 @@ enum MoveEvalAction {
 };
 
 volatile long nodes_searched = 0;
-extern _Atomic int stop_search;
+
 /* Track selective depth for UCI info reporting */
 static int g_seldepth_target = 0;
 static int g_seldepth_max = 0;
@@ -194,6 +195,17 @@ static inline int killer_bonus_at_depth(const Move *move, int depth) {
   }
   if (is_same_move(move, &killers[depth][1])) {
     return SCORE_KILLER_SECONDARY;
+  }
+  return 0;
+}
+
+/* Helper: combined stop or deadline check used in hot paths. */
+static inline int time_or_stop_exceeded(void) {
+  if (atomic_load(&stop_search) != 0) {
+    return 1;
+  }
+  if (uci_time_exceeded()) {
+    return 1;
   }
   return 0;
 }
@@ -614,6 +626,12 @@ Move find_best_move(const Board *root_board, int depth,
   log_message("find_best_move: begin (depth=%d)", depth);
   for (int depth_iter = 1; depth_iter <= depth; depth_iter++) {
     nodes_searched = 0;
+    /* Check external deadline before starting this iteration. */
+    if (time_or_stop_exceeded()) {
+      log_message("find_best_move: deadline exceeded before depth %d",
+                  depth_iter);
+      break;
+    }
     mcts_reset_iteration();
     heuristics_reset();
     g_seldepth_target = depth_iter;
@@ -730,6 +748,11 @@ SearchResult negascout(Board *brd, int depth, int alpha, int beta) {
   int first = 1;
   for (size_t i = 0; i < move_list.count; ++i) {
     Move move = move_list.moves[i];
+    /* Periodically check for deadline expiration and stop if set. */
+    if (time_or_stop_exceeded()) {
+      log_message("negascout: deadline exceeded, aborting search loop");
+      break;
+    }
     board_make_move(brd, &move);
     SearchResult child = {0};
     int score;

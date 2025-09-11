@@ -82,6 +82,7 @@ int main(void) {
       {"phase_helpers", run_phase_helpers_test},
       {"phase_aware_scoring", run_phase_aware_scoring_test},
       {"mcts", run_mcts_test},
+      {"mcts_deadline", run_mcts_deadline_test},
       {"ponder", run_ponder_test},
       {"integration_ponder", run_integration_ponder_test},
       {"book", run_book_test},

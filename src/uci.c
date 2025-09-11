@@ -30,6 +30,15 @@
 #include <strings.h>
 #include <time.h>
 
+/* Helper: current time in milliseconds since epoch (monotonic-like) */
+static long current_time_ms(void) {
+  struct timespec tnow;
+  clock_gettime(CLOCK_MONOTONIC, &tnow);
+  const long MS_PER_SEC_LOCAL = 1000L;
+  const long NS_PER_MS_LOCAL = 1000000L;
+  return ((tnow.tv_sec * MS_PER_SEC_LOCAL) + (tnow.tv_nsec / NS_PER_MS_LOCAL));
+}
+
 /* Local constants to avoid magic numbers */
 #define DEFAULT_HASH 16
 #define DEFAULT_THREADS 1
@@ -45,21 +54,16 @@ static const long TB_MS_6400 = 6400L;
 static const long TB_MS_12800 = 12800L;
 enum {
   DEPTH_1 = 1,
-  DEPTH_2,
-  DEPTH_3,
-  DEPTH_4,
-  DEPTH_5,
-  DEPTH_6,
-  DEPTH_7,
-  DEPTH_8,
-  DEPTH_9,
-  DEPTH_10
+  DEPTH_2 = 2,
+  DEPTH_3 = 3,
+  DEPTH_4 = 4,
+  DEPTH_5 = 5,
+  DEPTH_6 = 6,
+  DEPTH_7 = 7,
+  DEPTH_8 = 8,
+  DEPTH_9 = 9,
+  DEPTH_10 = 10
 };
-/* Keyword lengths use constants.h tokens & existing lengths. */
-/* NAME_KEYWORD_LEN, VALUE_KEYWORD_LEN, DEPTH_KEYWORD_LEN are in constants.h */
-/* CMD_INFO_LEN, CMD_UCINEWGAME_LEN are in constants.h */
-/* FEN buffer size is FEN_BUF_SIZE in constants.h */
-/* Book defaults in constants.h */
 
 /**
  * @brief Structure to pass parameters into the search thread.
@@ -78,6 +82,8 @@ static pthread_t search_thread;
 static pthread_t watchdog_thread;
 static int watchdog_active = 0;
 static pthread_mutex_t watchdog_mutex = PTHREAD_MUTEX_INITIALIZER;
+/* Deadline (ms since epoch) that search should stop by. 0 means disabled. */
+static _Atomic long search_deadline_ms = 0;
 
 /* Engine options */
 static int option_hash = DEFAULT_HASH;
@@ -96,6 +102,7 @@ static int option_ucishowrefutations = 0;
 static int option_uci_limit_strength = 0;
 static int option_uci_elo = DEFAULT_UCI_ELO;
 static int option_uci_analyse_mode = 0;
+
 /* --- Opening detection (very small heuristic by move prefix) ------------- */
 static const char *detect_opening_from_moves(const char *moves_str) {
   if (!moves_str || moves_str[0] == '\0') {
@@ -210,6 +217,8 @@ static void *search_thread_func(void *arg) {
       }
       free(params);
       search_active = 0;
+      /* Clear any published deadline for this search. */
+      atomic_store(&search_deadline_ms, 0);
       atomic_store(&stop_search, 0);
       return NULL;
     }
@@ -254,6 +263,8 @@ static void *search_thread_func(void *arg) {
   }
 
   search_active = 0;
+  /* Clear any published deadline for this search. */
+  atomic_store(&search_deadline_ms, 0);
   atomic_store(&stop_search, 0);
   return NULL;
 }
@@ -290,11 +301,127 @@ static void *watchdog_thread_func(void *arg) {
   return NULL;
 }
 
-/* Minimal internal handler implementations. These were accidentally removed
- * during a prior edit; reintroduce them with behavior required by tests and
- * the public API. Keep logic small so unit tests that call the exposed
- * functions (handle_go, handle_ucinewgame, handle_setoption, etc.) continue
- * to work. */
+/* Stop any active search: request stop, join thread, clear flags. */
+static void stop_active_search_if_any(void) {
+  if (search_active) {
+    atomic_store(&stop_search, 1);
+    pthread_join(search_thread, NULL);
+    search_active = 0;
+    atomic_store(&stop_search, 0);
+  }
+}
+
+/* Forward declarations for helper functions used below. */
+static int map_budget_to_depth(long budget_ms);
+static int arm_watchdog_ms(long watchdog_ms);
+
+/* Parse time budget from a 'go' command and arm the watchdog if needed.
+ * Returns an absolute deadline timestamp (ms since epoch) or 0 if none.
+ * If a depth is inferred from time control, *depth_out is updated. */
+static long compute_and_arm_watchdog_for_go(const char *command,
+                                            int *depth_out) {
+  if (!command || !depth_out) {
+    return 0;
+  }
+  const char *depth_pos = strstr(command, "depth");
+  if (depth_pos) {
+    return 0; /* explicit depth provided; no budget handling here */
+  }
+  long deadline_ts = 0;
+  long budget_ms = uci_parse_time_for_move_ms(command, &engine_board);
+  if (budget_ms > 0) {
+    int depth = map_budget_to_depth(budget_ms);
+    *depth_out = depth;
+    log_message("Time-based depth selection: budget=%ld ms -> depth=%d",
+                budget_ms, depth);
+    const long SAFETY_MARGIN_MS = 100L;
+    long watchdog_ms = (budget_ms > SAFETY_MARGIN_MS)
+                           ? (budget_ms - SAFETY_MARGIN_MS)
+                           : budget_ms;
+    deadline_ts = current_time_ms() + watchdog_ms;
+    /* Arm watchdog using helper that handles previous instance joining. */
+    (void)arm_watchdog_ms(watchdog_ms);
+  }
+  return deadline_ts;
+}
+
+/* Map a millisecond budget to a reasonable search depth (small helper to
+ * reduce cognitive complexity in the caller). */
+static int map_budget_to_depth(long budget_ms) {
+  if (budget_ms < TB_MS_50) {
+    return DEPTH_1;
+  }
+  if (budget_ms < TB_MS_100) {
+    return DEPTH_2;
+  }
+  if (budget_ms < TB_MS_200) {
+    return DEPTH_3;
+  }
+  if (budget_ms < TB_MS_400) {
+    return DEPTH_4;
+  }
+  if (budget_ms < TB_MS_800) {
+    return DEPTH_5;
+  }
+  if (budget_ms < TB_MS_1600) {
+    return DEPTH_6;
+  }
+  if (budget_ms < TB_MS_3200) {
+    return DEPTH_7;
+  }
+  if (budget_ms < TB_MS_6400) {
+    return DEPTH_8;
+  }
+  if (budget_ms < TB_MS_12800) {
+    return DEPTH_9;
+  }
+  return DEPTH_10;
+}
+
+/* Arm a watchdog for the given watchdog_ms duration. Returns 1 on success,
+ * 0 on failure. This encapsulates thread creation and mutex handling. */
+static int arm_watchdog_ms(long watchdog_ms) {
+  if (watchdog_thread != 0) {
+    pthread_mutex_lock(&watchdog_mutex);
+    if (watchdog_active) {
+      pthread_mutex_unlock(&watchdog_mutex);
+      /* join previous before arming new */
+      pthread_join(watchdog_thread, NULL);
+      pthread_mutex_lock(&watchdog_mutex);
+      watchdog_active = 0;
+      pthread_mutex_unlock(&watchdog_mutex);
+      log_message("Watchdog: previous instance joined before arming new");
+    } else {
+      pthread_mutex_unlock(&watchdog_mutex);
+    }
+  }
+  long *budget_ptr = malloc(sizeof(long));
+  if (!budget_ptr) {
+    return 0;
+  }
+  *budget_ptr = watchdog_ms;
+  pthread_mutex_lock(&watchdog_mutex);
+  if (!watchdog_active) {
+    int rcode = pthread_create(&watchdog_thread, NULL, watchdog_thread_func,
+                               budget_ptr);
+    if (rcode == 0) {
+      watchdog_active = 1;
+      log_message("Watchdog: armed for %ld ms", watchdog_ms);
+      pthread_mutex_unlock(&watchdog_mutex);
+      return 1;
+    }
+    log_message("Watchdog: failed to arm (rcode=%d)", rcode);
+    pthread_mutex_unlock(&watchdog_mutex);
+    free(budget_ptr);
+    return 0;
+  }
+  /* Became active unexpectedly */
+  pthread_mutex_unlock(&watchdog_mutex);
+  free(budget_ptr);
+  return 0;
+}
+
+/* Minimal internal handler implementations. */
 static void handle_uci(void) {
   /* Announce engine identification and supported options. Keep output
    * deterministic for tests. */
@@ -346,6 +473,8 @@ static void handle_stop(void) {
   if (search_active) {
     pthread_join(search_thread, NULL);
     search_active = 0;
+    /* Clear deadline to avoid stale enforcement after stop. */
+    atomic_store(&search_deadline_ms, 0);
     atomic_store(&stop_search, 0);
   }
 }
@@ -384,6 +513,8 @@ void handle_go(const char *command) {
   /* Default options */
   SearchOptions opts = {0};
   opts.ponder = 0;
+  /* Absolute deadline (ms since epoch) for this search; 0 => disabled. */
+  long deadline_ts = 0;
 
   /* Parse depth and ponder flag in a very small parser. */
   const char *depth_pos = strstr(command, "depth");
@@ -402,82 +533,22 @@ void handle_go(const char *command) {
     opts.ponder = 1;
   }
 
-  /* If no explicit depth provided, try to infer from time control. */
+  /* If no explicit depth provided, try to infer from time control and arm
+   * a watchdog; helper will return a deadline timestamp (or 0). */
   if (!depth_pos) {
-    long budget_ms = uci_parse_time_for_move_ms(command, &engine_board);
-    if (budget_ms > 0) {
-      /* Map time budget to a reasonable depth cap. Keep conservative. */
-      if (budget_ms < TB_MS_50) {
-        depth = DEPTH_1;
-      } else if (budget_ms < TB_MS_100) {
-        depth = DEPTH_2;
-      } else if (budget_ms < TB_MS_200) {
-        depth = DEPTH_3;
-      } else if (budget_ms < TB_MS_400) {
-        depth = DEPTH_4;
-      } else if (budget_ms < TB_MS_800) {
-        depth = DEPTH_5;
-      } else if (budget_ms < TB_MS_1600) {
-        depth = DEPTH_6;
-      } else if (budget_ms < TB_MS_3200) {
-        depth = DEPTH_7;
-      } else if (budget_ms < TB_MS_6400) {
-        depth = DEPTH_8;
-      } else if (budget_ms < TB_MS_12800) {
-        depth = DEPTH_9;
-      } else {
-        depth = DEPTH_10;
-      }
-      log_message("Time-based depth selection: budget=%ld ms -> depth=%d",
-                  budget_ms, depth);
-      /* Start watchdog to enforce time budget with a small safety margin. */
-      const long SAFETY_MARGIN_MS = 100L;
-      long watchdog_ms = (budget_ms > SAFETY_MARGIN_MS)
-                             ? (budget_ms - SAFETY_MARGIN_MS)
-                             : budget_ms;
-      /* Ensure any previous watchdog is joined before arming a new one. */
-      int had_prev = 0;
-      pthread_mutex_lock(&watchdog_mutex);
-      if (watchdog_active) {
-        had_prev = 1;
-      }
-      pthread_mutex_unlock(&watchdog_mutex);
-      if (had_prev) {
-        pthread_join(watchdog_thread, NULL);
-        pthread_mutex_lock(&watchdog_mutex);
-        watchdog_active = 0;
-        pthread_mutex_unlock(&watchdog_mutex);
-        log_message("Watchdog: previous instance joined before arming new");
-      }
-      long *budget_ptr = malloc(sizeof(long));
-      if (budget_ptr) {
-        *budget_ptr = watchdog_ms;
-        pthread_mutex_lock(&watchdog_mutex);
-        if (!watchdog_active) {
-          int rc = pthread_create(&watchdog_thread, NULL, watchdog_thread_func,
-                                  budget_ptr);
-          if (rc == 0) {
-            watchdog_active = 1;
-            log_message("Watchdog: armed for %ld ms", watchdog_ms);
-          } else {
-            log_message("Watchdog: failed to arm (rc=%d)", rc);
-            free(budget_ptr);
-          }
-        } else {
-          /* Extremely unlikely: became active between check and lock. */
-          free(budget_ptr);
-        }
-        pthread_mutex_unlock(&watchdog_mutex);
-      }
-    }
+    deadline_ts = compute_and_arm_watchdog_for_go(command, &depth);
   }
 
-  /* If a search is already active, request stop and wait. */
-  if (search_active) {
-    atomic_store(&stop_search, 1);
-    pthread_join(search_thread, NULL);
-    search_active = 0;
-    atomic_store(&stop_search, 0);
+  /* Stop any currently active search before starting a new one. */
+  stop_active_search_if_any();
+
+  /* Publish the computed deadline (if any) before starting the search
+   * thread so the search can check it frequently without relying solely on
+   * the watchdog thread. */
+  if (deadline_ts > 0) {
+    atomic_store(&search_deadline_ms, deadline_ts);
+    log_message("Search deadline set in %ld ms",
+                deadline_ts - current_time_ms());
   }
 
   /* Prepare thread params */
@@ -525,6 +596,16 @@ void handle_go(const char *command) {
 }
 
 int uci_is_search_active(void) { return search_active; }
+
+/* Public helper: return non-zero if the current search deadline has passed. */
+int uci_time_exceeded(void) {
+  long deadline = atomic_load(&search_deadline_ms);
+  if (deadline == 0) {
+    return 0;
+  }
+  long now = current_time_ms();
+  return (now >= deadline) ? 1 : 0;
+}
 
 /* Return non-zero if input starts with kw and is either an exact match (end of
  * string) or is followed by a single space when allow_args is non-zero. This
@@ -659,49 +740,92 @@ static int set_option_bool_named(const char *name_buf, const char *value_buf,
   return 1;
 }
 
-/* Helper: parse "setoption name ... value ..." into name_buf and value_buf.
- */
-static void parse_setoption_kv(const char *command, char *name_buf,
-                               size_t name_bufsz, char *value_buf,
-                               size_t value_bufsz) __attribute__((unused));
-static void parse_setoption_kv(const char *command, char *name_buf,
-                               size_t name_bufsz, char *value_buf,
-                               size_t value_bufsz) {
+/* Small wrapper to apply a boolean option by name and run an optional
+ * side-effect callback. Returns 1 if handled. */
+static int apply_bool_option_with_cb(const char *name_buf,
+                                     const char *value_buf,
+                                     const char *opt_name, int *opt_var,
+                                     void (*callback)(int)) {
+  if (strcasecmp(name_buf, opt_name) != 0) {
+    return 0;
+  }
+  *opt_var = parse_bool_option(value_buf);
+  log_message("Set option %s=%d", opt_name, *opt_var);
+  if (callback) {
+    callback(*opt_var);
+  }
+  return 1;
+}
+
+/* Handler for DefaultDepth setoption with compile-time clamp. Returns 1
+ * if handled. */
+static int handle_setoption_default_depth(const char *name_buf,
+                                          const char *value_buf) {
+  if (strcasecmp(name_buf, "DefaultDepth") != 0) {
+    return 0;
+  }
+  if (value_buf[0] == '\0') {
+    option_default_depth = UCI_DEFAULT_DEPTH;
+  } else {
+    int parsed = atoi(value_buf);
+    option_default_depth = parsed;
+  }
+  if (option_default_depth > MAX_SEARCH_DEPTH) {
+    log_message("Setoption: DefaultDepth %d exceeds compile-time max %d; "
+                "clamping to %d",
+                option_default_depth, MAX_SEARCH_DEPTH, MAX_SEARCH_DEPTH);
+    option_default_depth = MAX_SEARCH_DEPTH;
+  }
+  log_message("Set option DefaultDepth=%d", option_default_depth);
+  return 1;
+}
+
+/* Helpers to extract 'name' and 'value' from a setoption command. These are
+ * split to keep small, testable functions and reduce cognitive complexity in
+ * the higher-level handler. */
+static void extract_setoption_name(const char *command, char *name_buf,
+                                   size_t name_bufsz) {
   const char *name_pos = strstr(command, "name");
-  const char *value_pos = strstr(command, "value");
   name_buf[0] = '\0';
-  value_buf[0] = '\0';
   if (!name_pos) {
     return;
   }
-
+  const char *value_pos = strstr(command, "value");
   if (value_pos) {
     ptrdiff_t ndiff = value_pos - (name_pos + NAME_KEYWORD_LEN);
     if (ndiff <= 0) {
-      name_buf[0] = '\0';
-    } else {
-      size_t name_len = (size_t)ndiff;
-      if (name_len >= name_bufsz) {
-        name_len = name_bufsz - 1;
-      }
-      if (name_len > 0) {
-        size_t copy_len =
-            (name_len < (name_bufsz - 1)) ? name_len : (name_bufsz - 1);
-        memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
-        name_buf[copy_len] = '\0';
-      }
+      return;
     }
-    const char *val_ptr = value_pos + VALUE_KEYWORD_LEN;
-    while (*val_ptr && isspace((unsigned char)*val_ptr)) {
-      val_ptr++;
+    size_t name_len = (size_t)ndiff;
+    if (name_len >= name_bufsz) {
+      name_len = name_bufsz - 1;
     }
-    if (snprintf(value_buf, value_bufsz, "%s", val_ptr) < 0) {
-      value_buf[0] = '\0';
+    if (name_len > 0) {
+      size_t copy_len =
+          (name_len < (name_bufsz - 1)) ? name_len : (name_bufsz - 1);
+      memcpy(name_buf, name_pos + NAME_KEYWORD_LEN, copy_len);
+      name_buf[copy_len] = '\0';
     }
   } else {
     if (snprintf(name_buf, name_bufsz, "%s", name_pos + NAME_KEYWORD_LEN) < 0) {
       name_buf[0] = '\0';
     }
+  }
+}
+
+static void extract_setoption_value(const char *command, char *value_buf,
+                                    size_t value_bufsz) {
+  const char *value_pos = strstr(command, "value");
+  value_buf[0] = '\0';
+  if (!value_pos) {
+    return;
+  }
+  const char *val_ptr = value_pos + VALUE_KEYWORD_LEN;
+  while (*val_ptr && isspace((unsigned char)*val_ptr)) {
+    val_ptr++;
+  }
+  if (snprintf(value_buf, value_bufsz, "%s", val_ptr) < 0) {
+    value_buf[0] = '\0';
   }
 }
 
@@ -712,53 +836,36 @@ void handle_setoption(const char *command) {
   }
   char name_buf[NAME_BUF_SIZE];
   char value_buf[VALUE_BUF_SIZE];
-  parse_setoption_kv(command, name_buf, sizeof name_buf, value_buf,
-                     sizeof value_buf);
+  extract_setoption_name(command, name_buf, sizeof name_buf);
+  extract_setoption_value(command, value_buf, sizeof value_buf);
   /* Normalize name/value (trim trailing whitespace in value) */
   size_t vlen = strlen(value_buf);
   while (vlen > 0 && isspace((unsigned char)value_buf[vlen - 1])) {
     value_buf[--vlen] = '\0';
   }
   int handled = 0;
+  /* OwnBook */
   handled |=
       set_option_bool_named(name_buf, value_buf, "OwnBook", &option_use_book);
+  /* A/B toggles with side-effect callbacks */
   if (!handled) {
-    int opt_bool = 0;
-    if (set_option_bool_named(name_buf, value_buf,
-                              "EnableDevelopmentHeuristics", &opt_bool)) {
-      search_set_enable_dev_heuristics(opt_bool);
-      handled = 1;
-    }
+    handled |= apply_bool_option_with_cb(
+        name_buf, value_buf, "EnableDevelopmentHeuristics",
+        &option_ucishowcurrline, search_set_enable_dev_heuristics);
   }
   if (!handled) {
-    int opt_bool = 0;
-    if (set_option_bool_named(name_buf, value_buf,
-                              "EnableOpeningCaptureScaling", &opt_bool)) {
-      search_set_enable_opening_capture_scaling(opt_bool);
-      handled = 1;
-    }
+    handled |= apply_bool_option_with_cb(
+        name_buf, value_buf, "EnableOpeningCaptureScaling",
+        &option_ucishowrefutations, search_set_enable_opening_capture_scaling);
   }
   if (!handled) {
-    int opt_bool = 0;
-    if (set_option_bool_named(name_buf, value_buf, "EnableMCTSOrdering",
-                              &opt_bool)) {
-      search_set_enable_mcts_ordering(opt_bool);
-      handled = 1;
-    }
+    handled |= apply_bool_option_with_cb(
+        name_buf, value_buf, "EnableMCTSOrdering", &option_uci_limit_strength,
+        search_set_enable_mcts_ordering);
   }
+  /* DefaultDepth */
   if (!handled) {
-    handled |= set_option_int_named(name_buf, value_buf, "DefaultDepth",
-                                    &option_default_depth, 1,
-                                    UCI_MAX_DEFAULT_DEPTH, UCI_DEFAULT_DEPTH);
-    /* Belt-and-suspenders: clamp to compile-time MAX_SEARCH_DEPTH and log */
-    if (strcasecmp(name_buf, "DefaultDepth") == 0) {
-      if (option_default_depth > MAX_SEARCH_DEPTH) {
-        log_message("Setoption: DefaultDepth %d exceeds compile-time max %d; "
-                    "clamping to %d",
-                    option_default_depth, MAX_SEARCH_DEPTH, MAX_SEARCH_DEPTH);
-        option_default_depth = MAX_SEARCH_DEPTH;
-      }
-    }
+    handled |= handle_setoption_default_depth(name_buf, value_buf);
   }
   if (!handled) {
     if (strcasecmp(name_buf, "BookFile") == 0) {

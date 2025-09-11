@@ -109,6 +109,7 @@ UNIT_TEST_SRCS := \
 	tests/extra_precise_test.c \
 	tests/extended_test.c \
 	tests/mcts_test.c \
+		tests/mcts_deadline_test.c \
 	tests/order_moves_test.c \
 	tests/phase_aware_scoring_test.c \
 	tests/phase_helpers_test.c \

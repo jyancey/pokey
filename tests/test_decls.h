@@ -19,6 +19,7 @@ int run_integration_ponder_test(void);
 int run_search_helpers_test(void);
 int run_uci_test(void);
 int run_mcts_test(void);
+int run_mcts_deadline_test(void);
 int run_move_list_allocator_test(void);
 int run_move_list_realloc_test(void);
 int run_move_list_dealloc_test(void);
