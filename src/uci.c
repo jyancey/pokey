@@ -287,10 +287,6 @@ static void *watchdog_thread_func(void *arg) {
     atomic_store(&stop_search, 1);
     log_message("Watchdog: time expired (%ld ms), requesting stop", millis);
   }
-
-  pthread_mutex_lock(&watchdog_mutex);
-  watchdog_active = 0;
-  pthread_mutex_unlock(&watchdog_mutex);
   return NULL;
 }
 
@@ -434,16 +430,41 @@ void handle_go(const char *command) {
       }
       log_message("Time-based depth selection: budget=%ld ms -> depth=%d",
                   budget_ms, depth);
-      /* Start watchdog to enforce time budget. */
+      /* Start watchdog to enforce time budget with a small safety margin. */
+      const long SAFETY_MARGIN_MS = 100L;
+      long watchdog_ms = (budget_ms > SAFETY_MARGIN_MS)
+                             ? (budget_ms - SAFETY_MARGIN_MS)
+                             : budget_ms;
+      /* Ensure any previous watchdog is joined before arming a new one. */
+      int had_prev = 0;
+      pthread_mutex_lock(&watchdog_mutex);
+      if (watchdog_active) {
+        had_prev = 1;
+      }
+      pthread_mutex_unlock(&watchdog_mutex);
+      if (had_prev) {
+        pthread_join(watchdog_thread, NULL);
+        pthread_mutex_lock(&watchdog_mutex);
+        watchdog_active = 0;
+        pthread_mutex_unlock(&watchdog_mutex);
+        log_message("Watchdog: previous instance joined before arming new");
+      }
       long *budget_ptr = malloc(sizeof(long));
       if (budget_ptr) {
-        *budget_ptr = budget_ms;
+        *budget_ptr = watchdog_ms;
         pthread_mutex_lock(&watchdog_mutex);
         if (!watchdog_active) {
-          watchdog_active = 1;
-          pthread_create(&watchdog_thread, NULL, watchdog_thread_func,
-                         budget_ptr);
+          int rc = pthread_create(&watchdog_thread, NULL, watchdog_thread_func,
+                                  budget_ptr);
+          if (rc == 0) {
+            watchdog_active = 1;
+            log_message("Watchdog: armed for %ld ms", watchdog_ms);
+          } else {
+            log_message("Watchdog: failed to arm (rc=%d)", rc);
+            free(budget_ptr);
+          }
         } else {
+          /* Extremely unlikely: became active between check and lock. */
           free(budget_ptr);
         }
         pthread_mutex_unlock(&watchdog_mutex);
