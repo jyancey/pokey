@@ -3,7 +3,8 @@
     "allow": [
       "Bash(make lint:*)",
       "Bash(make:*)",
-      "Bash(./unit_tests:*)"
+      "Bash(./unit_tests:*)",
+      "WebSearch"
     ],
     "deny": [],
     "ask": []

@@ -23,6 +23,7 @@
  * Copyright(C) 2025 John Yancey
  */
 #include "board_fen.h"
+#include "constants.h"
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -190,7 +191,7 @@ int board_fen_parse_en_passant(const char **ptrp, Board *brd) {
     }
     int ep_row = BOARD_SIZE - rank;
     int ep_col = file_idx;
-    brd->en_passant_sq = ep_row * BOARD_SIZE + ep_col;
+    brd->en_passant_sq = (ep_row * BOARD_SIZE) + ep_col;
     *ptrp = ptr;
     return 0;
   }
@@ -262,7 +263,6 @@ static int append_snprintf(char *out_buf, size_t out_bufsz, size_t *posp,
 }
 
 /* Maximum small buffer for castling string */
-#define CAST_BUF_SZ 8
 
 static int append_piece_placement_row(char *out_buf, size_t out_bufsz,
                                       size_t *posp, const Board *brd, int row) {
@@ -350,40 +350,40 @@ int board_to_fen(const Board *brd, char *out_buf, size_t out_bufsz) {
   }
 
   /* Castling rights */
-  char cast_buf[CAST_BUF_SZ];
+  char cast_buf[CASTLING_RIGHTS_BUF_SIZE];
   size_t cast_pos = 0;
   /* Defensive bounds checking: although maximum is 4 chars + '\0', guard */
   if (brd->castling_rights & CASTLE_WHITE_KING) {
-    if (cast_pos + 1 >= CAST_BUF_SZ) {
+    if (cast_pos + 1 >= CASTLING_RIGHTS_BUF_SIZE) {
       return 1; /* overflow guard */
     }
     cast_buf[cast_pos++] = 'K';
   }
   if (brd->castling_rights & CASTLE_WHITE_QUEEN) {
-    if (cast_pos + 1 >= CAST_BUF_SZ) {
+    if (cast_pos + 1 >= CASTLING_RIGHTS_BUF_SIZE) {
       return 1;
     }
     cast_buf[cast_pos++] = 'Q';
   }
   if (brd->castling_rights & CASTLE_BLACK_KING) {
-    if (cast_pos + 1 >= CAST_BUF_SZ) {
+    if (cast_pos + 1 >= CASTLING_RIGHTS_BUF_SIZE) {
       return 1;
     }
     cast_buf[cast_pos++] = 'k';
   }
   if (brd->castling_rights & CASTLE_BLACK_QUEEN) {
-    if (cast_pos + 1 >= CAST_BUF_SZ) {
+    if (cast_pos + 1 >= CASTLING_RIGHTS_BUF_SIZE) {
       return 1;
     }
     cast_buf[cast_pos++] = 'q';
   }
   if (cast_pos == 0) {
-    if (cast_pos + 1 >= CAST_BUF_SZ) {
+    if (cast_pos + 1 >= CASTLING_RIGHTS_BUF_SIZE) {
       return 1;
     }
     cast_buf[cast_pos++] = '-';
   }
-  if (cast_pos >= CAST_BUF_SZ) {
+  if (cast_pos >= CASTLING_RIGHTS_BUF_SIZE) {
     return 1; /* final terminator guard */
   }
   cast_buf[cast_pos] = '\0';

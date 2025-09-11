@@ -45,9 +45,9 @@ static int run_one_test_capture(int (*test_fn_ptr)(void)) {
   if (result != 0) {
     /* Dump captured output for diagnostics */
     rewind(capture);
-    int c;
-    while ((c = fgetc(capture)) != EOF) {
-      fputc(c, stdout);
+    int ch_value;
+    while ((ch_value = fgetc(capture)) != EOF) {
+      fputc(ch_value, stdout);
     }
   }
   fclose(capture);
@@ -79,6 +79,8 @@ int main(void) {
       {"extra_precise", run_extra_precise_test},
       {"extended", run_extended_test},
       {"order_moves", run_order_moves_test},
+      {"phase_helpers", run_phase_helpers_test},
+      {"phase_aware_scoring", run_phase_aware_scoring_test},
       {"mcts", run_mcts_test},
       {"ponder", run_ponder_test},
       {"integration_ponder", run_integration_ponder_test},

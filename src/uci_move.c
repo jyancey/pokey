@@ -5,12 +5,9 @@
 
 #include "uci_move.h"
 #include "board.h"
+#include "constants.h"
 #include <stdio.h>
 #include <string.h>
-
-#ifndef PROMO_MASK
-#define PROMO_MASK 0x07
-#endif
 
 /* Convert a Move into UCI move string placed into buf (NUL-terminated).
  * bufsize must be at least 5 to contain "a1a1\0" and 6 for promotions.

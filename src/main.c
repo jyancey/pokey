@@ -50,7 +50,7 @@ int main(void) {
   setvbuf(stdout, NULL, _IONBF, 0);
   /* Attempt to load a default opening book from the current directory. */
   {
-    const char *default_book = "simple.book";
+    const char *default_book = DEFAULT_BOOK_FILENAME;
     if (!book_load(default_book)) {
       log_message(
           "Opening book not found at default '%s'; continuing without book",

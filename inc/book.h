@@ -6,6 +6,7 @@
 #ifndef BOOK_H
 #define BOOK_H
 
+#include "constants.h"
 #include "move_list.h"
 #include <stddef.h>
 
@@ -13,9 +14,7 @@
 extern "C" {
 #endif
 
-/* Small fixed-size hash table for simplicity */
-#define BOOK_BUCKETS 4096U
-#define MAX_LINE 1024
+/* Small fixed-size hash table for simplicity (see constants.h) */
 
 /**
  * @brief Book entry storing a FEN and associated weighted moves.

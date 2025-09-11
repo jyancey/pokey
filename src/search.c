@@ -12,10 +12,12 @@
 
 #include "search.h"
 #include "board.h"
+#include "constants.h"
 #include "log.h"
 #include "mcts.h"
 #include "movegen.h"
 #include "search_helpers.h"
+#include "search_ordering.h"
 #include "transposition.h"
 #include <limits.h>
 #include <stdatomic.h>
@@ -25,16 +27,25 @@
 #include <time.h>
 
 /* Local constants to avoid magic numbers */
-#define PVBUF_SIZE 256
+#define PVBUF_SIZE PV_PRINT_BUF_SIZE
 #define TMPSTR_SIZE 32
 #define NODE_PROGRESS_REPORT_INTERVAL 10000
 #define POKEY_MAX_PLY MAX_SEARCH_DEPTH
 /* Move ordering score constants */
-#define SCORE_CAPTURE_BASE 1000000
+#define SCORE_CAPTURE_BASE 50000
 #define SCORE_VICTIM_MULT 10
-#define SCORE_PROMO_BASE 800000
-#define SCORE_KILLER_PRIMARY 700000
-#define SCORE_KILLER_SECONDARY 600000
+#define SCORE_PROMO_BASE 40000
+#define SCORE_KILLER_PRIMARY 10000
+#define SCORE_KILLER_SECONDARY 8000
+#define SCORE_DEVELOPMENT 25000
+#define SCORE_CASTLING 20000
+#define SCORE_CENTER_CONTROL 15000
+/* Opening capture threshold: how far above base to treat as "good" */
+#define OPENING_GOOD_CAPTURE_DELTA 4000
+/* Percent scaling (integer math) */
+#define PCT_BASE 100
+#define OPENING_GOOD_CAPTURE_PCT 60
+#define OPENING_BAD_CAPTURE_PCT 30
 /* MCTS blend weight (internal nodes) */
 #define SCORE_W_MCTS 0.4
 
@@ -184,10 +195,46 @@ static inline int history_bonus(const Move *move) {
   return (hist > 0 ? hist : 0);
 }
 
-static int score_move(const Move *move, int depth) {
+/* Move scoring function blending multiple heuristics. */
+static int score_move(const Board *brd, const Move *move, int depth) {
   int score = 0;
-  score += mvv_lva_score(move);
+  const enum GamePhase phase = get_game_phase(brd);
+
+  /* Opening development incentives first to promote balanced play */
+  const int is_cap = is_capture_move(move);
+  if (phase == OPENING_PHASE) {
+    if (is_development_move(move)) {
+      score += SCORE_DEVELOPMENT;
+    }
+    if (is_castling_move(move)) {
+      score += SCORE_CASTLING;
+    }
+    if (is_center_control_move(move)) {
+      score += SCORE_CENTER_CONTROL;
+    }
+    /* Penalize early queen quiet moves */
+    const int mover_type = get_piece_type(move->piece);
+    if (mover_type == QUEEN && !is_cap) {
+      score -= SCORE_DEVELOPMENT;
+    }
+  }
+
+  /* Promotions always strong */
   score += promotion_bonus(move);
+
+  /* Captures after development weighting */
+  if (is_cap) {
+    const int base = mvv_lva_score(move);
+    if (phase == OPENING_PHASE) {
+      const int threshold = SCORE_CAPTURE_BASE + OPENING_GOOD_CAPTURE_DELTA;
+      const int pct = (base > threshold) ? OPENING_GOOD_CAPTURE_PCT
+                                         : OPENING_BAD_CAPTURE_PCT;
+      score += (base * pct) / PCT_BASE;
+    } else {
+      score += base;
+    }
+  }
+
   score += killer_bonus_at_depth(move, depth);
   score += history_bonus(move);
   return score;
@@ -224,7 +271,7 @@ static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   int max_h = INT_MIN;
   int min_h = INT_MAX;
   for (size_t i = 0; i < move_list_ptr->count; ++i) {
-    int score_val = score_move(&move_list_ptr->moves[i], depth);
+    int score_val = score_move(brd, &move_list_ptr->moves[i], depth);
     heur_scores[i] = score_val;
     if (score_val > max_h) {
       max_h = score_val;
