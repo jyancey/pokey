@@ -1,118 +1,151 @@
 # Pokey — A Small Poorly Krafted Chess Engine
 
-Pokey is a small, single-binary chess engine implemented in C for learning and experimentation. It now uses the NegaScout (Principal Variation Search) algorithm for move selection, which is a more efficient variant of alpha-beta search.
+Pokey is a small, single-binary chess engine implemented in C for learning and experimentation. It uses the NegaScout (Principal Variation Search) algorithm for move selection, enhanced with innovative MCTS-based move ordering.
 
+## Quick Start
 
-This repository contains the engine sources (`src/`), public headers
-(`inc/`), unit tests (`tests/`), and an on-disk Doxygen build under
-`docs/doxygen/` (generated, not tracked).
+### Getting the Code
 
-## Features
+```bash
+git clone https://github.com/username/pokey.git
+cd pokey
+```
 
-- NegaScout (Principal Variation Search) algorithm for efficient move selection
-- Iterative deepening
-- UCI protocol support
-- Fast board evaluation
-- Simple, readable C codebase
-- MCTS-based move ordering prior (always on). See docs/How_It_Works.md for details on the prior and reward shaping.
+### Building from Source
 
-- Safety hardening and refactors (recent)
+Requirements:
 
-  - The MCTS ordering code received a focused refactor to extract small helpers for UCT selection and budget loops to improve clarity and reduce function complexity. See `docs/How_It_Works.md` → "Recent implementation notes" for details.
-  - Defensive hardening was applied across the codebase: pointer-difference computations now use `ptrdiff_t` before any unsigned casts, and snprintf/vsnprintf return values are checked to avoid casting negative returns into `size_t`. The per-thread arena alloc helper records malloc fallbacks and frees them on reset to avoid leaks under constrained memory.
-
-## Requirements
-
-- clang (or a C compiler compatible with C23)
+- C compiler compatible with C23 (clang recommended)
 - GNU Make
-- (optional) AddressSanitizer for debugging: supported via `unit_tests_asan`
-- (optional) Doxygen to generate API documentation
-
-## Useful Makefile targets
-
-- `make` — build the engine (`pokey`)
-- `make unit_tests` — build the combined unit test runner
-- `make unit_tests_asan` — build ASAN-enabled test runner
-- `make docs` — run Doxygen and write HTML to `docs/doxygen`
-- `make docs-clean` — remove generated docs
-- `make clean` / `make real-clean` — remove build artifacts
-
-## Quick build
+- (optional) AddressSanitizer for debug builds
+- (optional) Doxygen for API documentation
 
 Build the engine:
 
 ```bash
-make
+make -j
 ```
 
-## Tests
+The binary will be created as `./pokey` in the root directory.
 
-Unit tests live under `tests/`. The test runner (`tests/test_runner.c`) is
-used to execute suites. See the `Makefile` for the stable list of test
-sources that are included in the runner.
+### Running Tests
 
-Build and run the test runner (fast tests):
+Quick test suite:
 
 ```bash
-make unit_tests
+make unit_tests -j
 ./unit_tests
 ```
 
-Build and run ASAN-enabled tests (useful for debugging memory issues):
+Memory safety checks with AddressSanitizer:
 
 ```bash
-make unit_tests_asan
+make unit_tests_asan -j
 ./unit_tests_asan
 ```
 
-## Generate documentation (Doxygen)
+UCI protocol verification:
 
-The repository includes a `Doxyfile`. To generate HTML docs locally:
+```bash
+make test_uci
+```
+
+## Features
+
+- NegaScout (Principal Variation Search) algorithm
+- Iterative deepening search
+- UCI protocol support
+- Fast board evaluation
+- Simple, readable C codebase
+- MCTS-based move ordering prior (always on)
+
+Recent improvements:
+
+- Enhanced MCTS integration with better UCT selection
+- Defensive hardening across the codebase
+- Improved memory management and safety checks
+
+## Repository Structure
+
+- `src/` - Engine source files
+- `inc/` - Public header files
+- `tests/` - Unit tests and test infrastructure
+- `docs/` - Documentation and architecture details
+- `docs/doxygen/` - Generated API documentation (not tracked)
+
+## Development
+
+### Key Make Targets
+
+- `make` - Build the engine
+- `make test` - Build and run all tests
+- `make unit_tests` - Build test runner only
+- `make run_one TEST=<name>` - Run a single test
+- `make lint` - Run static analysis
+- `make docs` - Generate API documentation
+- `make clean` / `make realclean` - Clean build artifacts
+
+### Documentation
+
+Generate HTML API docs:
 
 ```bash
 make docs
 ```
 
-The generated HTML is written to `docs/doxygen/html/index.html`.
-If you need to remove the generated docs locally:
+Browse at `docs/doxygen/html/index.html`
+
+For architecture and implementation details, see:
+
+- `docs/Engine_Architecture_and_Implementation.md`
+- `docs/UCI_Interface.md`
+
+## Using with Chess GUIs
+
+Pokey implements the Universal Chess Interface (UCI) protocol and works with any UCI-compatible GUI.
+
+### GUI Setup Steps
+
+1. Add a new engine in your chess GUI
+2. Select UCI as the protocol
+3. Point to the `pokey` executable (use absolute path)
+4. Configure engine options:
+   - Hash: 32 (or higher if available)
+   - Threads: 1 (single-threaded)
+   - Ponder: off (unless you want background analysis)
+
+### Tested Chess GUIs
+
+- Pawn Appetit
+- Arena
+- Cutechess
+- BanksiaGUI
+
+### Command Line Usage
+
+Direct UCI interaction:
 
 ```bash
-make docs-clean
-```
-
-Note: `docs/doxygen/` is ignored by `.gitignore` to avoid committing
-generated files. If docs were previously committed, remove them with:
-
-```bash
-git rm -r --cached docs/doxygen || true
-git commit -m "Remove generated Doxygen output" || true
+./pokey
+uci
+setoption name Hash value 32
+isready
+position startpos
+go depth 10
+quit
 ```
 
 ## Contributing
 
-- Keep header files (`inc/*.h`) as the source of truth for public API
-  documentation (Doxygen picks these up).
-- Keep implementation comments short to avoid duplicated Doxygen tags
-  (headers should document parameters and return values).
+- Follow the header-first documentation approach
+- Keep implementation comments focused and non-redundant
+- Run tests before submitting changes
+- See CONTRIBUTING.md for details
 
 ## License
 
-See the top-level copyright headers in each source file.
+This project is licensed under the terms found in the copyright headers of each source file.
 
-## Using
+## Architecture Details
 
-Pawn Appetit (GUI) setup
-
-- In Pawn Appetit, add a new engine and select UCI as the protocol.
-- Point the engine path to the built `pokey` executable (absolute path is safest).
-- Set the engine command-line to the executable only (no extra args required).
-- After starting the engine in the GUI it will query options; recommended defaults:
-  - Hash: 32 (or larger if you add TT support)
-  - Threads: 1 (the engine currently uses a single search thread by default)
-  - Ponder: off unless you want background pondering
-
-If Pawn Appetit sends `ucinewgame`, the engine will now reset internal state.
-
-### MCTS-based move ordering (always on)
-
-Pokey blends a lightweight MCTS prior into move ordering by default (ordering only; evaluation is unchanged). Budgets are modest and internal to keep it fast and predictable. See `docs/How_It_Works.md` for details on the prior and reward shaping.
+For a deep dive into Pokey's implementation, including the board representation, search algorithm, evaluation function, and MCTS integration, see `docs/Engine_Architecture_and_Implementation.md`.
