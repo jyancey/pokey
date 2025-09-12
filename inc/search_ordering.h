@@ -9,6 +9,10 @@
 
 #include "board.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Game phase buckets */
 enum GamePhase { OPENING_PHASE = 0, MIDDLEGAME_PHASE = 1, ENDGAME_PHASE = 2 };
 
@@ -21,5 +25,9 @@ int is_development_move(const Move *move);
 
 /* Material helpers (signed white minus black, kings excluded) */
 int material_balance(const Board *brd);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
 
 #endif /* SEARCH_ORDERING_H */
