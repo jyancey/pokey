@@ -1,6 +1,68 @@
----
 applyTo: '**'
 description: 'Copilot instructions.'
+---
+
+## Pokey Project Quick Reference (Additive)
+
+Purpose: Enable an AI agent to become immediately productive in this chess engine. Keep edits surgical, retain public headers in `inc/` as the contract, validate with focused tests before full suite.
+
+### Core Architecture Map
+- UCI / Front Door: `src/uci.c` (parses commands, drives search). Entry for integration tests (`tests/uci_test.c`, shell scripts `tests/test_uci*.sh`).
+- Search: `src/search.c` (iterative deepening + NegaScout / PV). Main function: `find_best_move` -> calls internal `negascout`.
+- Move Gen: `src/movegen.c` (pseudo-legal, then legality filter). Any perf tweak: add single-test (`make run_one TEST=legal`) before full run.
+- Board & State: `src/board.c` (`Board` struct defined in `inc/board.h`; make/unmake, FEN load in `src/board_fen.c`). Global engine state `engine_board`—treat as singleton.
+- Evaluation: `src/board_eval.c` (material, piece-square tables, phase-aware blending). Incremental updates assumed by search; avoid adding per-node recomputation.
+- Ordering Helpers: `src/search_ordering.c`, `src/search_helpers.c` (killer/history heuristics, PV maintenance).
+- MCTS Prior: `src/mcts.c` (lightweight move ordering augmentation only; must remain optional in spirit—do not entangle with correctness logic).
+- Transposition: `src/transposition.c` (hash table). Any size/clear API changes require grep for `transposition_` usages.
+- Opening Book: `src/book.c` (simple lookup; used early in `find_best_move`).
+
+### Key Conventions
+- Headers in `inc/` expose public API—preserve signatures unless explicitly asked to change. Internal (static) helpers live in corresponding `src/*.c`.
+- Global board: `engine_board`; tests often load FEN then operate directly—avoid hidden side effects beyond documented fields.
+- Piece encoding bits: type (low 3), color bits `WHITE (0x08)`, `BLACK (0x10)`. Use existing inline helpers instead of duplicating bit math.
+- Evaluation returns centipawns from side-to-move perspective; search expects that sign. Do not flip twice.
+- Move ordering blend (heuristics vs MCTS) stays a weighted sum; if adjusting weights keep them constants near existing code and update a brief comment.
+- Tests named `<area>_test.c`; `make run_one TEST=<prefix>` maps to `tests/<prefix>_test.c`.
+
+### Primary Developer Workflows
+- Build engine: `make -j` → binary `./pokey`.
+- Full tests: `make test -j` (build + run). Use before committing user-facing feature changes.
+- Focused test loop: `make run_one TEST=make_unmake` then `./run_make_unmake` (fast iterate). Pick the closest semantic test:
+	- Move legality: `legal`
+	- FEN parsing: `fen_malformed`, `fen_extra`
+	- Search heuristics: `search_helpers`, `order_moves`
+	- MCTS: `mcts`
+- Sanitizers: `make test_asan -j` only when diagnosing memory/UB.
+- UCI protocol regression: `make test_uci` (runs three shell scripts; slower—gate larger interface edits).
+- Lint/static: `make lint` (falls back to syntax-only if `clang-tidy` missing). Single file: `make lint_file FILE=src/search.c`.
+- Docs (only if headers/comments changed materially): `make docs` (requires doxygen).
+
+### Safe Change Patterns
+- Add field to `Board`: update `board_copy`, `board_init`, FEN load/save paths (`board_fen.c`), and any tests relying on struct literal comparisons.
+- Modify evaluation term: ensure incremental update hooks (search for existing adjustment in make/unmake if present) or document why full recompute is acceptable.
+- Touch move struct: update make/unmake plus any test constructing moves manually (grep `struct Move` in tests).
+- MCTS tweak: keep interface from ordering side stable; avoid adding mandatory allocations per node—prefer arena reuse pattern already in file.
+- Transposition sizing: expose via option only if UCI threading unaffected (engine is single-threaded today).
+
+### Performance & Debug Tips
+- Suspect ordering regression: run `make run_one TEST=order_moves` then compare PV depth progression using a shallow `go depth N` via manual UCI session.
+- Micro-optimization: change single file, `make run_one TEST=make_unmake` (exercises make/unmake speed indirectly) before broader tests.
+- Instrumentation: prefer temporary `#ifdef DEBUG` blocks (already supported by `debug` / `unit_tests_asan` builds) and remove after verification.
+
+### DO / DON'T Quick Table
+- DO: Minimize allocations inside search loop; reuse buffers.
+- DO: Keep public enums/macros consistent with tests (many rely on literal values).
+- DO: Run at least one focused test before full suite after a change.
+- DON'T: Introduce threading (assumed single-threaded; time mgmt simplistic).
+- DON'T: Recompute evaluation from scratch per node unless justified.
+- DON'T: Intermix UCI parsing changes with search logic tweaks in one patch—split for test clarity.
+
+### When Unsure
+1. Read the matching header in `inc/` first.
+2. Grep symbol usages before renaming (many tests reflect internal details).
+3. Add or adjust a focused test rather than broad logging.
+
 ---
 
 ## Core Directives & Hierarchy

@@ -1,5 +1,5 @@
-# Doxyfile 1.9.1
-# Minimal Doxygen configuration for the Pokey project
+# @(#)Doxyfile 1.9.1 - Doxygen configuration for the Pokey project
+#
 
 PROJECT_NAME           = "Pokey Chess Engine"
 PROJECT_BRIEF          = "A small chess engine used for learning."
