@@ -26,19 +26,19 @@ jobs:
       - name: Show toolchain versions
         run: |
           /opt/macports/bin/clang --version || true
-          /opt/macports/bin/make --version || true
+          /opt/macports/bin/gmake --version || true
 
       - name: Lint (non-fatal fallback)
         run: |
           set +e
-          /opt/macports/bin/make CI_STRICT=1 lint
+          /opt/macports/bin/gmake CI_STRICT=1 lint
           echo "Lint completed (non-fatal)."
 
       - name: Build
-        run: /opt/macports/bin/make CI_STRICT=1 -j
+        run: /opt/macports/bin/gmake CI_STRICT=1 -j
 
       - name: Build unit tests
-        run: /opt/macports/bin/make CI_STRICT=1 unit_tests -j
+        run: /opt/macports/bin/gmake CI_STRICT=1 unit_tests -j
 
       - name: Run unit tests
         run: ./unit_tests
