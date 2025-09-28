@@ -17,36 +17,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Local helpers declarations for extracted attack helpers */
-static int pawn_attacks_at(const Board *brd, int row, int col,
-                           int attacker_color);
-static int knight_attacks_at(const Board *brd, int row, int col,
-                             int attacker_color);
-static int rook_queen_attacks_at(const Board *brd, int row, int col,
-                                 int attacker_color);
-static int bishop_queen_attacks_at(const Board *brd, int row, int col,
-                                   int attacker_color);
-static int king_attacks_at(const Board *brd, int row, int col,
-                           int attacker_color);
-
-/* Helper functions for piece operations */
-int is_valid_position(int row, int col) {
-  return (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE);
-}
-int is_empty(const Board *brd, int row, int col) {
-  if (!brd) {
-    return 0;
-  }
-  return (brd->squares[row][col] == EMPTY);
-}
-int get_piece_color(int piece) { return (piece & (WHITE | BLACK)); }
-
-int get_piece_type(int piece) { return (piece & PIECE_TYPE_MASK); }
-
-int is_white_piece(int piece) { return (piece & WHITE); }
-
-int is_black_piece(int piece) { return (piece & BLACK); }
-
 /* The central Board instance representing the current game state. */
 Board engine_board;
 
@@ -59,6 +29,226 @@ void board_init(Board *brd) {
       "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
   board_from_fen(brd, start_fen);
 }
+
+/**
+ * @brief Check if a pawn of the given color attacks the specified square.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking pawn.
+ * @return 1 if the pawn attacks the square, 0 otherwise.
+ */
+static int pawn_attacks_at(const Board *brd, int row, int col,
+                           int attacker_color) {
+  /* For attack testing we compute where a pawn would be located to attack
+   * the target square. White pawns attack from the rank below (higher row
+   * index), black pawns attack from the rank above (lower row index). */
+  int dir = (attacker_color == WHITE) ? 1 : -1;
+  int pawn_row = row + dir;
+  if (pawn_row >= 0 && pawn_row < BOARD_SIZE && col - 1 >= 0) {
+    int piece_at = brd->squares[pawn_row][col - 1];
+    if (piece_at == (attacker_color == WHITE ? WHITE_PAWN : BLACK_PAWN)) {
+      return 1;
+    }
+  }
+  if (pawn_row >= 0 && pawn_row < BOARD_SIZE && col + 1 < BOARD_SIZE) {
+    int piece_at = brd->squares[pawn_row][col + 1];
+    if (piece_at == (attacker_color == WHITE ? WHITE_PAWN : BLACK_PAWN)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/**
+ * @brief Check if a knight of the given color attacks the specified square.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking knight.
+ * @return 1 if the knight attacks the square, 0 otherwise.
+ */
+static int knight_attacks_at(const Board *brd, int row, int col,
+                             int attacker_color) {
+  int knight_moves[KNIGHT_DIRS][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2},
+                                      {1, -2},  {1, 2},  {2, -1},  {2, 1}};
+  for (int k_idx = 0; k_idx < KNIGHT_DIRS; k_idx++) {
+    int k_row = row + knight_moves[k_idx][0];
+    int k_col = col + knight_moves[k_idx][1];
+    if (k_row < 0 || k_row >= BOARD_SIZE || k_col < 0 || k_col >= BOARD_SIZE) {
+      continue;
+    }
+    int piece_at = brd->squares[k_row][k_col];
+    if (piece_at == (attacker_color == WHITE ? WHITE_KNIGHT : BLACK_KNIGHT)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/**
+ * @brief Check if a rook or queen of the given color attacks the specified
+ * square.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking piece.
+ * @return 1 if the piece attacks the square, 0 otherwise.
+ */
+static int rook_queen_attacks_at(const Board *brd, int row, int col,
+                                 int attacker_color) {
+  int rook_dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+  for (int dir_idx = 0; dir_idx < 4; dir_idx++) {
+    for (int dist = 1; dist < BOARD_SIZE; dist++) {
+      int scan_r = row + (rook_dirs[dir_idx][0] * dist);
+      int scan_c = col + (rook_dirs[dir_idx][1] * dist);
+      if (scan_r < 0 || scan_r >= BOARD_SIZE || scan_c < 0 ||
+          scan_c >= BOARD_SIZE) {
+        break;
+      }
+      int piece_at = brd->squares[scan_r][scan_c];
+      if (piece_at == EMPTY) {
+        continue;
+      }
+      if ((attacker_color == WHITE && is_white_piece(piece_at)) ||
+          (attacker_color == BLACK && is_black_piece(piece_at))) {
+        int piece_type = get_piece_type(piece_at);
+        if (piece_type == ROOK || piece_type == QUEEN) {
+          return 1;
+        }
+        break;
+      }
+      break;
+    }
+  }
+  return 0;
+}
+
+/**
+ * @brief Check if a bishop or queen of the given color attacks the specified
+ * square.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking piece.
+ * @return 1 if the piece attacks the square, 0 otherwise.
+ */
+static int bishop_queen_attacks_at(const Board *brd, int row, int col,
+                                   int attacker_color) {
+  int bishop_dirs[4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
+  for (int dir_idx = 0; dir_idx < 4; dir_idx++) {
+    for (int dist = 1; dist < BOARD_SIZE; dist++) {
+      int scan_r = row + (bishop_dirs[dir_idx][0] * dist);
+      int scan_c = col + (bishop_dirs[dir_idx][1] * dist);
+      if (scan_r < 0 || scan_r >= BOARD_SIZE || scan_c < 0 ||
+          scan_c >= BOARD_SIZE) {
+        break;
+      }
+      int piece_at = brd->squares[scan_r][scan_c];
+      if (piece_at == EMPTY) {
+        continue;
+      }
+      if ((attacker_color == WHITE && is_white_piece(piece_at)) ||
+          (attacker_color == BLACK && is_black_piece(piece_at))) {
+        int piece_type = get_piece_type(piece_at);
+        if (piece_type == BISHOP || piece_type == QUEEN) {
+          return 1;
+        }
+        break;
+      }
+      break;
+    }
+  }
+  return 0;
+}
+
+/**
+ * @brief Check if a king of the given color attacks the specified square.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking king.
+ * @return 1 if the king attacks the square, 0 otherwise.
+ */
+static int king_attacks_at(const Board *brd, int row, int col,
+                           int attacker_color) {
+  for (int dr = -1; dr <= 1; dr++) {
+    for (int dc = -1; dc <= 1; dc++) {
+      if (dr == 0 && dc == 0) {
+        continue;
+      }
+      int scan_r = row + dr;
+      int scan_c = col + dc;
+      if (scan_r < 0 || scan_r >= BOARD_SIZE || scan_c < 0 ||
+          scan_c >= BOARD_SIZE) {
+        continue;
+      }
+      int piece_at = brd->squares[scan_r][scan_c];
+      if (piece_at == (attacker_color == WHITE ? WHITE_KING : BLACK_KING)) {
+        return 1;
+      }
+    }
+  }
+  return 0;
+}
+
+/* Helper functions for piece operations */
+int is_valid_position(int row, int col) {
+  return (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE);
+}
+int is_empty(const Board *brd, int row, int col) {
+  if (!brd) {
+    return 0;
+  }
+  return (brd->squares[row][col] == EMPTY);
+}
+
+int is_white_piece(int piece) { return (piece & WHITE); }
+
+int is_black_piece(int piece) { return (piece & BLACK); }
+
+/**
+ * @brief Check if a square is attacked by any piece of the given color.
+ *
+ * This function checks if the specified square is under attack by any piece
+ * of the specified color.
+ *
+ * @param brd Pointer to the board.
+ * @param row The row of the square to check.
+ * @param col The column of the square to check.
+ * @param attacker_color The color of the attacking pieces.
+ * @return 1 if the square is attacked, 0 otherwise.
+ */
+int is_square_attacked_board(const Board *brd, int row, int col,
+                             int attacker_color) {
+  /* Delegate to smaller helpers for clarity and testability */
+  if (pawn_attacks_at(brd, row, col, attacker_color)) {
+    return 1;
+  }
+  if (knight_attacks_at(brd, row, col, attacker_color)) {
+    return 1;
+  }
+  if (rook_queen_attacks_at(brd, row, col, attacker_color)) {
+    return 1;
+  }
+  if (bishop_queen_attacks_at(brd, row, col, attacker_color)) {
+    return 1;
+  }
+  if (king_attacks_at(brd, row, col, attacker_color)) {
+    return 1;
+  }
+
+  return 0;
+}
+
+int get_piece_color(int piece) { return (piece & (WHITE | BLACK)); }
+
+int get_piece_type(int piece) { return (piece & PIECE_TYPE_MASK); }
 
 /* Copy one Board struct to another (deep copy). */
 void board_copy(Board *dst, const Board *src) {
@@ -253,8 +443,8 @@ static int piece_to_display_char(int piece) {
 /**
  * @brief Write a single cell (either ". " or "X ") to the output buffer.
  *
- * This function appends the appropriate representation of a chess piece
- * to the output buffer, taking care to format it correctly.
+ * @details This function appends the appropriate representation of a chess
+ * piece to the output buffer, taking care to format it correctly.
  *
  * @param ptr Pointer to the current position in the output buffer.
  * @param end Pointer to the end of the output buffer.
@@ -300,6 +490,59 @@ static int sprint_write_cell(char **ptr, const char *end, int piece) {
 }
 
 /**
+ * @brief Render a single board row into the buffer.
+ *
+ * @details This function appends a single row of the board to the output
+ * buffer, including the row number and piece representations.
+ * It ensures that the output does not exceed the buffer limits.
+ *
+ * @param brd Pointer to the board to render.
+ * @param row The row index to render.
+ * @param ptr Pointer to the current position in the output buffer.
+ * @param end Pointer to the end of the output buffer.
+ * @return Pointer to the updated position in the output buffer.
+ */
+static char *sprint_board_row(const Board *brd, int row, char *ptr,
+                              const char *end) {
+  ptrdiff_t left_diff = end - ptr;
+  if (left_diff <= 0) {
+    return ptr;
+  }
+  size_t left = (size_t)left_diff;
+  int written = snprintf(ptr, left, "%d ", BOARD_SIZE - row);
+  if (written < 0) {
+    return ptr;
+  }
+  if ((size_t)written >= left) {
+    written = (int)(left - 1);
+  }
+  ptr += written;
+  for (int j = 0; j < BOARD_SIZE; j++) {
+    if (ptr >= end) {
+      break;
+    }
+    sprint_write_cell(&ptr, end, brd->squares[row][j]);
+  }
+  if (ptr >= end) {
+    return ptr;
+  }
+  left_diff = end - ptr;
+  if (left_diff <= 0) {
+    return ptr;
+  }
+  left = (size_t)left_diff;
+  written = snprintf(ptr, left, "%d\n", BOARD_SIZE - row);
+  if (written < 0) {
+    return ptr;
+  }
+  if ((size_t)written >= left) {
+    written = (int)(left - 1);
+  }
+  ptr += written;
+  return ptr;
+}
+
+/**
  * @brief Create a string representation of the board.
  *
  * This function generates a visual representation of the current board
@@ -317,7 +560,6 @@ void sprint_board(const Board *brd, char *buffer, size_t buffer_size) {
   if (ptr >= end) {
     return;
   }
-  /* Compute remaining space safely via signed difference */
   ptrdiff_t left_diff = end - ptr;
   if (left_diff <= 0) {
     return;
@@ -335,41 +577,7 @@ void sprint_board(const Board *brd, char *buffer, size_t buffer_size) {
     if (ptr >= end) {
       break;
     }
-    left_diff = end - ptr;
-    if (left_diff <= 0) {
-      break;
-    }
-    left = (size_t)left_diff;
-    written = snprintf(ptr, left, "%d ", BOARD_SIZE - i);
-    if (written < 0) {
-      break;
-    }
-    if ((size_t)written >= left) {
-      written = (int)(left - 1);
-    }
-    ptr += written;
-    for (int j = 0; j < BOARD_SIZE; j++) {
-      if (ptr >= end) {
-        break;
-      }
-      sprint_write_cell(&ptr, end, brd->squares[i][j]);
-    }
-    if (ptr >= end) {
-      break;
-    }
-    left_diff = end - ptr;
-    if (left_diff <= 0) {
-      break;
-    }
-    left = (size_t)left_diff;
-    written = snprintf(ptr, left, "%d\n", BOARD_SIZE - i);
-    if (written < 0) {
-      break;
-    }
-    if ((size_t)written >= left) {
-      written = (int)(left - 1);
-    }
-    ptr += written;
+    ptr = sprint_board_row(brd, i, ptr, end);
   }
   if (ptr < end) {
     left_diff = end - ptr;
@@ -402,207 +610,6 @@ void load_fen(const char *fen) {
     return;
   }
   board_from_fen(&engine_board, fen);
-}
-
-/**
- * @brief Check if a square is attacked by any piece of the given color.
- *
- * This function checks if the specified square is under attack by any piece
- * of the specified color.
- *
- * @param brd Pointer to the board.
- * @param row The row of the square to check.
- * @param col The column of the square to check.
- * @param attacker_color The color of the attacking pieces.
- * @return 1 if the square is attacked, 0 otherwise.
- */
-int is_square_attacked_board(const Board *brd, int row, int col,
-                             int attacker_color) {
-  /* Delegate to smaller helpers for clarity and testability */
-  if (pawn_attacks_at(brd, row, col, attacker_color)) {
-    return 1;
-  }
-  if (knight_attacks_at(brd, row, col, attacker_color)) {
-    return 1;
-  }
-  if (rook_queen_attacks_at(brd, row, col, attacker_color)) {
-    return 1;
-  }
-  if (bishop_queen_attacks_at(brd, row, col, attacker_color)) {
-    return 1;
-  }
-  if (king_attacks_at(brd, row, col, attacker_color)) {
-    return 1;
-  }
-
-  return 0;
-}
-
-/**
- * @brief Check if a pawn of the given color attacks the specified square.
- *
- * @param brd Pointer to the board.
- * @param row The row of the square to check.
- * @param col The column of the square to check.
- * @param attacker_color The color of the attacking pawn.
- * @return 1 if the pawn attacks the square, 0 otherwise.
- */
-static int pawn_attacks_at(const Board *brd, int row, int col,
-                           int attacker_color) {
-  /* For attack testing we compute where a pawn would be located to attack
-   * the target square. White pawns attack from the rank below (higher row
-   * index), black pawns attack from the rank above (lower row index). */
-  int dir = (attacker_color == WHITE) ? 1 : -1;
-  int pawn_row = row + dir;
-  if (pawn_row >= 0 && pawn_row < BOARD_SIZE && col - 1 >= 0) {
-    int piece_at = brd->squares[pawn_row][col - 1];
-    if (piece_at == (attacker_color == WHITE ? WHITE_PAWN : BLACK_PAWN)) {
-      return 1;
-    }
-  }
-  if (pawn_row >= 0 && pawn_row < BOARD_SIZE && col + 1 < BOARD_SIZE) {
-    int piece_at = brd->squares[pawn_row][col + 1];
-    if (piece_at == (attacker_color == WHITE ? WHITE_PAWN : BLACK_PAWN)) {
-      return 1;
-    }
-  }
-  return 0;
-}
-
-/**
- * @brief Check if a knight of the given color attacks the specified square.
- *
- * @param brd Pointer to the board.
- * @param row The row of the square to check.
- * @param col The column of the square to check.
- * @param attacker_color The color of the attacking knight.
- * @return 1 if the knight attacks the square, 0 otherwise.
- */
-static int knight_attacks_at(const Board *brd, int row, int col,
-                             int attacker_color) {
-  int knight_moves[KNIGHT_DIRS][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2},
-                                      {1, -2},  {1, 2},  {2, -1},  {2, 1}};
-  for (int k_idx = 0; k_idx < KNIGHT_DIRS; k_idx++) {
-    int k_row = row + knight_moves[k_idx][0];
-    int k_col = col + knight_moves[k_idx][1];
-    if (k_row < 0 || k_row >= BOARD_SIZE || k_col < 0 || k_col >= BOARD_SIZE) {
-      continue;
-    }
-    int piece_at = brd->squares[k_row][k_col];
-    if (piece_at == (attacker_color == WHITE ? WHITE_KNIGHT : BLACK_KNIGHT)) {
-      return 1;
-    }
-  }
-  return 0;
-}
-
-/**
- * @brief Check if a rook or queen of the given color attacks the specified
- * square.
- *
- * @param brd Pointer to the board.
- * @param row The row of the square to check.
- * @param col The column of the square to check.
- * @param attacker_color The color of the attacking piece.
- * @return 1 if the piece attacks the square, 0 otherwise.
- */
-static int rook_queen_attacks_at(const Board *brd, int row, int col,
-                                 int attacker_color) {
-  int rook_dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-  for (int dir_idx = 0; dir_idx < 4; dir_idx++) {
-    for (int dist = 1; dist < BOARD_SIZE; dist++) {
-      int scan_r = row + (rook_dirs[dir_idx][0] * dist);
-      int scan_c = col + (rook_dirs[dir_idx][1] * dist);
-      if (scan_r < 0 || scan_r >= BOARD_SIZE || scan_c < 0 ||
-          scan_c >= BOARD_SIZE) {
-        break;
-      }
-      int piece_at = brd->squares[scan_r][scan_c];
-      if (piece_at == EMPTY) {
-        continue;
-      }
-      if ((attacker_color == WHITE && is_white_piece(piece_at)) ||
-          (attacker_color == BLACK && is_black_piece(piece_at))) {
-        int piece_type = get_piece_type(piece_at);
-        if (piece_type == ROOK || piece_type == QUEEN) {
-          return 1;
-        }
-        break;
-      }
-      break;
-    }
-  }
-  return 0;
-}
-
-/**
- * @brief Check if a bishop or queen of the given color attacks the specified
- * square.
- *
- * @param brd Pointer to the board.
- * @param row The row of the square to check.
- * @param col The column of the square to check.
- * @param attacker_color The color of the attacking piece.
- * @return 1 if the piece attacks the square, 0 otherwise.
- */
-static int bishop_queen_attacks_at(const Board *brd, int row, int col,
-                                   int attacker_color) {
-  int bishop_dirs[4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
-  for (int dir_idx = 0; dir_idx < 4; dir_idx++) {
-    for (int dist = 1; dist < BOARD_SIZE; dist++) {
-      int scan_r = row + (bishop_dirs[dir_idx][0] * dist);
-      int scan_c = col + (bishop_dirs[dir_idx][1] * dist);
-      if (scan_r < 0 || scan_r >= BOARD_SIZE || scan_c < 0 ||
-          scan_c >= BOARD_SIZE) {
-        break;
-      }
-      int piece_at = brd->squares[scan_r][scan_c];
-      if (piece_at == EMPTY) {
-        continue;
-      }
-      if ((attacker_color == WHITE && is_white_piece(piece_at)) ||
-          (attacker_color == BLACK && is_black_piece(piece_at))) {
-        int piece_type = get_piece_type(piece_at);
-        if (piece_type == BISHOP || piece_type == QUEEN) {
-          return 1;
-        }
-        break;
-      }
-      break;
-    }
-  }
-  return 0;
-}
-
-/**
- * @brief Check if a king of the given color attacks the specified square.
- *
- * @param brd Pointer to the board.
- * @param row The row of the square to check.
- * @param col The column of the square to check.
- * @param attacker_color The color of the attacking king.
- * @return 1 if the king attacks the square, 0 otherwise.
- */
-static int king_attacks_at(const Board *brd, int row, int col,
-                           int attacker_color) {
-  for (int dr = -1; dr <= 1; dr++) {
-    for (int dc = -1; dc <= 1; dc++) {
-      if (dr == 0 && dc == 0) {
-        continue;
-      }
-      int scan_r = row + dr;
-      int scan_c = col + dc;
-      if (scan_r < 0 || scan_r >= BOARD_SIZE || scan_c < 0 ||
-          scan_c >= BOARD_SIZE) {
-        continue;
-      }
-      int piece_at = brd->squares[scan_r][scan_c];
-      if (piece_at == (attacker_color == WHITE ? WHITE_KING : BLACK_KING)) {
-        return 1;
-      }
-    }
-  }
-  return 0;
 }
 
 /**

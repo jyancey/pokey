@@ -52,7 +52,7 @@ void tt_free(void) {
 /**
  * @brief Mixes a 64-bit integer using a series of bitwise operations.
  *
- * @param x The input integer to mix.
+ * @param value The input integer to mix.
  * @return uint64_t The mixed output integer.
  */
 static inline uint64_t mix_u64(uint64_t value) {
@@ -72,7 +72,7 @@ static inline uint64_t mix_u64(uint64_t value) {
  * with transposition table lookups.
  *
  * @param board The board to compute the key for.
- * @return uint64_t The computed Zobrist key.
+ * @return hash The computed uint64_t Zobrist key.
  */
 uint64_t board_zobrist_key(const Board *board) {
   /* Minimal but deterministic key: mix piece values and state bits */

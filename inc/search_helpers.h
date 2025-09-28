@@ -1,6 +1,4 @@
-/**
- * @file search_helpers.h
- * @brief Helper APIs extracted from search.c for move-list/string utilities
+/* @(#)search_helpers.h - Helper APIs for move-list/string utilities
  *
  * These functions are implementation helpers; expose them so they can be
  * tested independently. Keep signatures minimal and stable.
@@ -11,6 +9,10 @@
 #define SEARCH_HELPERS_H
 
 #include "search.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /**
  * @brief Check whether a UCI-style space-separated `searchmoves` string
@@ -49,5 +51,9 @@ void build_pv_string(const SearchResult *res, char *pvbuf, size_t pvbufsz);
  * @return Move representing the fallback or an invalid Move if none
  */
 Move fallback_select_move(Board *search_board);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
 
 #endif /* SEARCH_HELPERS_H */

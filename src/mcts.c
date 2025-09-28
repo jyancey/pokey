@@ -73,14 +73,227 @@ static _Thread_local size_t mcts_arena_off = 0;
 static _Thread_local void *mcts_arena_fallbacks[MCTS_ARENA_MAX_FALLBACKS];
 static _Thread_local int mcts_arena_fallback_count = 0;
 
-/* Forward declarations for functions defined later in this file */
+/**
+ * @brief Xorshift32 random number generator.
+ * @details A simple and fast PRNG suitable for lightweight use cases
+ *        in MCTS simulations.
+ *
+ * @param state_ptr Pointer to the internal state.
+ * @return unsigned Random number.
+ */
+static inline unsigned xorshift32(unsigned *state_ptr) {
+  unsigned state_val = *state_ptr;
+  state_val ^= state_val << XSFT_A;
+  state_val ^= state_val >> XSFT_B;
+  state_val ^= state_val << XSFT_C;
+  *state_ptr = state_val ? state_val : NONZERO_SEED; /* avoid zero state */
+  return *state_ptr;
+}
+
+/**
+ * @brief Get the material value of a piece type.
+ *
+ * @param type The piece type.
+ * @return int The material value of the piece.
+ */
+static inline int piece_type_value_local(int type) {
+  switch (type) {
+  case PAWN:
+    return PAWN_VALUE;
+  case KNIGHT:
+    return KNIGHT_VALUE;
+  case BISHOP:
+    return BISHOP_VALUE;
+  case ROOK:
+    return ROOK_VALUE;
+  case QUEEN:
+    return QUEEN_VALUE;
+  case KING:
+    return KING_VALUE;
+  default:
+    return 0;
+  }
+}
+
+/**
+ * @brief Check if a move is a capture.
+ *
+ * @param mv_ptr Pointer to the move to check.
+ * @return int Non-zero if the move is a capture, zero otherwise.
+ */
+static inline int is_capture_local(const Move *mv_ptr) {
+  return mv_ptr->captured_piece != EMPTY;
+}
+
+/**
+ * @brief Evaluate the quality of a move during rollout.
+ * @details This function assigns a score to a move based on whether it
+ * is a capture or a promotion. Captures are scored based on the value of
+ * the victim piece and the attacker piece, while promotions are scored
+ * based on the value of the promoted piece.
+ *
+ * @param mv_ptr Pointer to the move to evaluate.
+ * @return int A score representing the move's quality.
+ */
+static int rollout_move_score(const Move *mv_ptr) {
+  int score = 0;
+  if (is_capture_local(mv_ptr)) {
+    int victim = piece_type_value_local(get_piece_type(mv_ptr->captured_piece));
+    int attacker = piece_type_value_local(get_piece_type(mv_ptr->piece));
+    score += ROLL_CAPTURE_BASE + (victim * ROLL_VICTIM_MULT) - attacker;
+  }
+  if (mv_ptr->promotion) {
+    score += ROLL_PROMO_BASE + piece_type_value_local(mv_ptr->promotion);
+  }
+  return score;
+}
+
+/**
+ * @brief Select a rollout move from the given move list using a random
+ *        selection strategy.
+ * @details This function selects a move from the provided move list based
+ * on a simple scoring heuristic that prioritizes captures and promotions.
+ * In the case of ties, it randomly selects among the best-scoring moves.
+ *
+ * @param mlist_ptr Pointer to the move list.
+ * @param rng Pointer to the random number generator state.
+ * @return int Index of the selected move.
+ */
+static int select_rollout_move(const MoveList *mlist_ptr, unsigned *rng) {
+  ptrdiff_t best_idx = -1;
+
+  int best_score = INT_MIN_PLUS_ONE;
+  size_t tie_count = 0;
+
+  size_t tie_indices[MAX_TIE_INDICES]; /* shallow rollouts typically small
+                                         branching */
+  for (size_t i = 0; i < mlist_ptr->count; ++i) {
+    int move_score = rollout_move_score(&mlist_ptr->moves[i]);
+    if (move_score > best_score) {
+      best_score = move_score;
+      best_idx = (ptrdiff_t)i;
+      tie_count = 1;
+      tie_indices[0] = i;
+    } else if (move_score == best_score) {
+      if (tie_count < (sizeof tie_indices / sizeof tie_indices[0])) {
+        tie_indices[tie_count++] = i;
+      }
+    }
+  }
+  if (tie_count > 1) {
+    unsigned rnd_val = xorshift32(rng);
+    size_t pick = (size_t)(rnd_val % tie_count);
+    return (int)tie_indices[pick];
+  }
+  return best_idx != -1 ? (int)best_idx : 0;
+}
+
+/**
+ * @brief Rollout value from the given board for up to plies.
+ * @details This function performs a rollout simulation from the given board
+ * position for a specified number of plies. It uses a simple move selection
+ * strategy that prioritizes captures and promotions. The final board position
+ * is evaluated, and the result is converted into a reward value in the range
+ * [0,1] based on the evaluation difference from a baseline.
+ *
+ * @param board_ptr Pointer to the board state.
+ * @param plies Maximum number of plies to simulate.
+ * @param parent_color Color of the parent node.
+ * @param baseline_cp Baseline centipawn evaluation.
+ * @param rng Pointer to the random number generator state.
+ * @return float Reward value in [0,1].
+ */
 static float rollout_value(Board *board_ptr, int plies, int parent_color,
-                           int baseline_cp, unsigned *rng);
+                           int baseline_cp, unsigned *rng) {
+  Board work;
+  board_copy(&work, board_ptr);
+  MoveListAllocator mlist_alloc = {
+      .alloc = mcts_arena_alloc, .realloc = NULL, .dealloc = NULL};
+  MoveList mlist;
+  move_list_init_with_allocator(&mlist, &mlist_alloc);
+  for (int depth_iter = 0; depth_iter < plies; ++depth_iter) {
+    move_list_reset(&mlist);
+    if (!moves(&work, &mlist) || mlist.count == 0) {
+      /* nothing to do; break while freeing storage once below */
+      break;
+    }
+    /* Periodically check for stop/deadline to avoid long rollouts. */
+    if ((depth_iter & 1) == 0) {
+      if (atomic_load(&stop_search) != 0 || uci_time_exceeded()) {
+        /* Abort rollout early and use current position as rollout result. */
+        break;
+      }
+    }
+    int idx = select_rollout_move(&mlist, rng);
+    board_make_move(&work, &mlist.moves[idx]);
+  }
+  move_list_free(&mlist);
+  /* Evaluate and remap to parent perspective */
+  int eval = evaluate_board(&work); /* from side-to-move's perspective */
+  int reward_cp = (work.current_player == parent_color) ? eval : -eval;
+  int delta_cp = reward_cp - baseline_cp;
+  /* Smooth scaling with tanh to avoid saturation at extremes */
+  float scaled = (float)delta_cp / DELTA_SCALE;
+  float smooth = tanhf(scaled);  /* [-1,1] */
+  return HALF * (smooth + 1.0F); /* [0,1] */
+}
+
+/**
+ * @brief Convert a board's static evaluation delta.
+ * @details This function evaluates the given board position and computes
+ * the reward value based on the difference from a baseline centipawn
+ * evaluation. The reward is scaled using a hyperbolic tangent function to
+ * map the evaluation difference into the range [0,1].
+ *
+ * @param brd_ptr Pointer to the board state.
+ * @param parent_color Color of the parent node.
+ * @param baseline_cp Baseline centipawn evaluation.
+ * @return float Reward value in [0,1].
+ */
 static float eval_reward_for_board(const Board *brd_ptr, int parent_color,
-                                   int baseline_cp);
-/* Forward declaration for allocation helper used by new helpers */
+                                   int baseline_cp) {
+  int eval = evaluate_board(brd_ptr); /* from side-to-move's perspective */
+  int reward_cp = (brd_ptr->current_player == parent_color) ? eval : -eval;
+  int delta_cp = reward_cp - baseline_cp;
+  float scaled = (float)delta_cp / DELTA_SCALE;
+  float smooth = tanhf(scaled);
+  return HALF * (smooth + 1.0F);
+}
+
+/**
+ * @brief Allocate and initialize transient stats arrays (visits, totals) for
+ * MCTS.
+ * @details This function allocates and initializes the visits and totals
+ * arrays used in MCTS simulations. The arrays are allocated from the MCTS
+ * arena and initialized to zero.
+ *
+ * @param child_count Number of child moves.
+ * @param out_visits Pointer to the output visits array.
+ * @param out_totals Pointer to the output totals array.
+ * @return int 1 on success, 0 on failure.
+ */
 static int mcts_alloc_init_stats(size_t child_count, int **out_visits,
-                                 float **out_totals);
+                                 float **out_totals) {
+  if (child_count == 0 || !out_visits || !out_totals) {
+    return 0;
+  }
+  int *vis = mcts_arena_alloc(sizeof(int) * child_count);
+  float *tot = mcts_arena_alloc(sizeof(float) * child_count);
+  if (!vis || !tot) {
+    if (vis) {
+      free(vis);
+    }
+    if (tot) {
+      free(tot);
+    }
+    return 0;
+  }
+  memset(vis, 0, sizeof(int) * child_count);
+  memset(tot, 0, sizeof(float) * child_count);
+  *out_visits = vis;
+  *out_totals = tot;
+  return 1;
+}
 
 /**
  * @brief Allocate memory from the MCTS arena.
@@ -140,21 +353,6 @@ void mcts_arena_reset(void) {
  */
 void mcts_reset_iteration(void) {
   /* For now no persistent per-iteration cache; placeholder for future. */
-}
-
-/**
- * @brief Xorshift32 random number generator.
- *
- * @param state_ptr Pointer to the internal state.
- * @return unsigned Random number.
- */
-static inline unsigned xorshift32(unsigned *state_ptr) {
-  unsigned state_val = *state_ptr;
-  state_val ^= state_val << XSFT_A;
-  state_val ^= state_val >> XSFT_B;
-  state_val ^= state_val << XSFT_C;
-  *state_ptr = state_val ? state_val : NONZERO_SEED; /* avoid zero state */
-  return *state_ptr;
 }
 
 /**
@@ -446,41 +644,6 @@ static void mcts_finish_and_cleanup(float *out_scores, size_t child_count,
 }
 
 /**
- * @brief Allocate and initialize transient stats arrays (visits, totals) for
- * MCTS.
- * @details This function allocates and initializes the visits and totals
- * arrays used in MCTS simulations. The arrays are allocated from the MCTS
- * arena and initialized to zero.
- *
- * @param child_count Number of child moves.
- * @param out_visits Pointer to the output visits array.
- * @param out_totals Pointer to the output totals array.
- * @return int 1 on success, 0 on failure.
- */
-static int mcts_alloc_init_stats(size_t child_count, int **out_visits,
-                                 float **out_totals) {
-  if (child_count == 0 || !out_visits || !out_totals) {
-    return 0;
-  }
-  int *vis = mcts_arena_alloc(sizeof(int) * child_count);
-  float *tot = mcts_arena_alloc(sizeof(float) * child_count);
-  if (!vis || !tot) {
-    if (vis) {
-      free(vis);
-    }
-    if (tot) {
-      free(tot);
-    }
-    return 0;
-  }
-  memset(vis, 0, sizeof(int) * child_count);
-  memset(tot, 0, sizeof(float) * child_count);
-  *out_visits = vis;
-  *out_totals = tot;
-  return 1;
-}
-
-/**
  * @brief Select the best child index by UCT given totals/visits and total
  * visits.
  * @details This function computes the UCT value for each child based on
@@ -564,176 +727,6 @@ static void mcts_run_budget_loop(const Board *node, const MoveList *children,
     visits[best_i] += 1;
     *total_visits += 1;
   }
-}
-
-/**
- * @brief Get the material value of a piece type.
- *
- * @param type The piece type.
- * @return int The material value of the piece.
- */
-static inline int piece_type_value_local(int type) {
-  switch (type) {
-  case PAWN:
-    return PAWN_VALUE;
-  case KNIGHT:
-    return KNIGHT_VALUE;
-  case BISHOP:
-    return BISHOP_VALUE;
-  case ROOK:
-    return ROOK_VALUE;
-  case QUEEN:
-    return QUEEN_VALUE;
-  case KING:
-    return KING_VALUE;
-  default:
-    return 0;
-  }
-}
-
-/**
- * @brief Check if a move is a capture.
- *
- * @param mv_ptr Pointer to the move to check.
- * @return int Non-zero if the move is a capture, zero otherwise.
- */
-static inline int is_capture_local(const Move *mv_ptr) {
-  return mv_ptr->captured_piece != EMPTY;
-}
-
-/**
- * @brief Evaluate the quality of a move during rollout.
- * @details This function assigns a score to a move based on whether it
- * is a capture or a promotion. Captures are scored based on the value of
- * the victim piece and the attacker piece, while promotions are scored
- * based on the value of the promoted piece.
- *
- * @param mv_ptr Pointer to the move to evaluate.
- * @return int A score representing the move's quality.
- */
-static int rollout_move_score(const Move *mv_ptr) {
-  int score = 0;
-  if (is_capture_local(mv_ptr)) {
-    int victim = piece_type_value_local(get_piece_type(mv_ptr->captured_piece));
-    int attacker = piece_type_value_local(get_piece_type(mv_ptr->piece));
-    score += ROLL_CAPTURE_BASE + (victim * ROLL_VICTIM_MULT) - attacker;
-  }
-  if (mv_ptr->promotion) {
-    score += ROLL_PROMO_BASE + piece_type_value_local(mv_ptr->promotion);
-  }
-  return score;
-}
-
-/**
- * @brief Select a rollout move from the given move list using a random
- *        selection strategy.
- * @details This function selects a move from the provided move list based
- * on a simple scoring heuristic that prioritizes captures and promotions.
- * In the case of ties, it randomly selects among the best-scoring moves.
- *
- * @param mlist_ptr Pointer to the move list.
- * @param rng Pointer to the random number generator state.
- * @return int Index of the selected move.
- */
-static int select_rollout_move(const MoveList *mlist_ptr, unsigned *rng) {
-  ptrdiff_t best_idx = -1;
-
-  int best_score = INT_MIN_PLUS_ONE;
-  size_t tie_count = 0;
-
-  size_t tie_indices[MAX_TIE_INDICES]; /* shallow rollouts typically small
-                                         branching */
-  for (size_t i = 0; i < mlist_ptr->count; ++i) {
-    int move_score = rollout_move_score(&mlist_ptr->moves[i]);
-    if (move_score > best_score) {
-      best_score = move_score;
-      best_idx = (ptrdiff_t)i;
-      tie_count = 1;
-      tie_indices[0] = i;
-    } else if (move_score == best_score) {
-      if (tie_count < (sizeof tie_indices / sizeof tie_indices[0])) {
-        tie_indices[tie_count++] = i;
-      }
-    }
-  }
-  if (tie_count > 1) {
-    unsigned rnd_val = xorshift32(rng);
-    size_t pick = (size_t)(rnd_val % tie_count);
-    return (int)tie_indices[pick];
-  }
-  return best_idx != -1 ? (int)best_idx : 0;
-}
-
-/**
- * @brief Rollout value from the given board for up to plies.
- * @details This function performs a rollout simulation from the given board
- * position for a specified number of plies. It uses a simple move selection
- * strategy that prioritizes captures and promotions. The final board position
- * is evaluated, and the result is converted into a reward value in the range
- * [0,1] based on the evaluation difference from a baseline.
- *
- * @param board_ptr Pointer to the board state.
- * @param plies Maximum number of plies to simulate.
- * @param parent_color Color of the parent node.
- * @param baseline_cp Baseline centipawn evaluation.
- * @param rng Pointer to the random number generator state.
- * @return float Reward value in [0,1].
- */
-static float rollout_value(Board *board_ptr, int plies, int parent_color,
-                           int baseline_cp, unsigned *rng) {
-  Board work;
-  board_copy(&work, board_ptr);
-  MoveListAllocator mlist_alloc = {
-      .alloc = mcts_arena_alloc, .realloc = NULL, .dealloc = NULL};
-  MoveList mlist;
-  move_list_init_with_allocator(&mlist, &mlist_alloc);
-  for (int depth_iter = 0; depth_iter < plies; ++depth_iter) {
-    move_list_reset(&mlist);
-    if (!moves(&work, &mlist) || mlist.count == 0) {
-      /* nothing to do; break while freeing storage once below */
-      break;
-    }
-    /* Periodically check for stop/deadline to avoid long rollouts. */
-    if ((depth_iter & 1) == 0) {
-      if (atomic_load(&stop_search) != 0 || uci_time_exceeded()) {
-        /* Abort rollout early and use current position as rollout result. */
-        break;
-      }
-    }
-    int idx = select_rollout_move(&mlist, rng);
-    board_make_move(&work, &mlist.moves[idx]);
-  }
-  move_list_free(&mlist);
-  /* Evaluate and remap to parent perspective */
-  int eval = evaluate_board(&work); /* from side-to-move's perspective */
-  int reward_cp = (work.current_player == parent_color) ? eval : -eval;
-  int delta_cp = reward_cp - baseline_cp;
-  /* Smooth scaling with tanh to avoid saturation at extremes */
-  float scaled = (float)delta_cp / DELTA_SCALE;
-  float smooth = tanhf(scaled);  /* [-1,1] */
-  return HALF * (smooth + 1.0F); /* [0,1] */
-}
-
-/**
- * @brief Convert a board's static evaluation delta.
- * @details This function evaluates the given board position and computes
- * the reward value based on the difference from a baseline centipawn
- * evaluation. The reward is scaled using a hyperbolic tangent function to
- * map the evaluation difference into the range [0,1].
- *
- * @param brd_ptr Pointer to the board state.
- * @param parent_color Color of the parent node.
- * @param baseline_cp Baseline centipawn evaluation.
- * @return float Reward value in [0,1].
- */
-static float eval_reward_for_board(const Board *brd_ptr, int parent_color,
-                                   int baseline_cp) {
-  int eval = evaluate_board(brd_ptr); /* from side-to-move's perspective */
-  int reward_cp = (brd_ptr->current_player == parent_color) ? eval : -eval;
-  int delta_cp = reward_cp - baseline_cp;
-  float scaled = (float)delta_cp / DELTA_SCALE;
-  float smooth = tanhf(scaled);
-  return HALF * (smooth + 1.0F);
 }
 
 /**

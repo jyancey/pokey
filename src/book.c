@@ -185,11 +185,12 @@ static int split_line_into_fen_move_weight(char *line_buf, char **fen_out,
   return 1;
 }
 
-/* helper: process a single non-empty line (returns 1 on inserted, 0 otherwise)
+/**
+ * @brief Process a single line from the book file.
+ *
+ * @param line The line to process.
+ * @return 1 on success, 0 on failure.
  */
-/* NOTE: Cognitive complexity is above desired threshold; kept as-is for now
- * to prioritize functional repair after previous file corruption. Future
- * refactor can split weight update vs entry creation paths. */
 static int book_process_line(char *line) {
   char *fen = NULL;
   char *move = NULL;
