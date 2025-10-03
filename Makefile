@@ -37,7 +37,9 @@ WARN_FLAGS := \
 	-Wredundant-decls \
 	-Wshadow \
 	-Wcast-align \
-	-Wstrict-prototypes
+	-Wstrict-prototypes \
+  -Wduplicated-cond \
+  -Wduplicated-branches
 
 # Extra strict warnings that are useful in CI but can be noisy locally.
 # Enable by calling `make CI_STRICT=1 unit_tests` (or set CI_STRICT=1 in CI).
@@ -60,6 +62,7 @@ endif
 DEBUG_CFLAGS := $(WARN_FLAGS) \
 	-std=c23 -g -O0 -DDEBUG \
 	-fsanitize=address,undefined \
+	-fsanitize=thread \
 	-fno-omit-frame-pointer
 
 # Enable verbose UCI echoing when building with VERBOSE_UCI=1
@@ -131,7 +134,7 @@ tests/vendor/theft_upstream/src/%.o: tests/vendor/theft_upstream/src/%.c
 	$(CC) $(CFLAGS) -w -Itests/vendor/theft_upstream/inc \
 	-Itests/vendor/theft_upstream/src -c $< -o $@
 
-.PHONY: all clean real-clean test unit_tests unit_tests_asan lint lint_file uci_smoke docs docs-clean debug
+.PHONY: all clean real-clean test unit_tests unit_tests_asan lint lint_file uci_smoke docs docs-clean debug clang-format
 
 all: $(TARGET)
 
@@ -229,3 +232,8 @@ lint_file:
 	( test -n "$(FILE)" || { echo "FILE is not set. Example: make lint_file FILE=src/search.c"; exit 1; } ; \
 	  clang-tidy --header-filter='.*' $(FILE) -- -Iinc || true ) || \
 		( echo "clang-tidy not found; cannot lint single file" ; exit 1 )
+
+clang-format:
+	@echo "Running clang-format on all source files..."
+	@clang-format -i -style=file $(ENGINE_SRCS) $(UNIT_TEST_SRCS) $(THEFT_UPSTREAM_SRCS)
+	@echo "Formatting complete."
