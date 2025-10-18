@@ -257,11 +257,11 @@ PKGOUT       := $(DIST_DIR)/$(PKG_NAME).pkg
 pkg: $(TARGET)
 	@command -v pkgbuild >/dev/null 2>&1 || { echo "pkgbuild not found (install Xcode Command Line Tools)" ; exit 1; }
 	@echo "==> Staging payload under $(PKGROOT)"
-	rm -rf $(PKGROOT) $(DIST_DIR)
+	@if [ -d "$(PKGROOT)" ]; then rm -rf $(PKGROOT) || true; fi
+	@if [ -d "$(DIST_DIR)" ]; then rm -rf $(DIST_DIR) || true; fi
 	mkdir -p $(PKGROOT)/usr/local/pokey $(DIST_DIR)
 	install -m 755 ./$(TARGET) $(PKGROOT)/usr/local/pokey/$(TARGET)
 	install -m 755 ./$(TARGET).book $(PKGROOT)/usr/local/pokey/$(TARGET).book
-	@# Ensure scripts are executable if they exist
 	@if [ -d "$(SCRIPTS_DIR)" ]; then chmod +x $(SCRIPTS_DIR)/* 2>/dev/null || true; fi
 	@echo "==> Building package $(PKGOUT) (id=$(PKG_ID) version=$(PKG_VERSION))"
 	pkgbuild \

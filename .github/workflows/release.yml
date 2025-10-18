@@ -25,7 +25,7 @@ jobs:
           echo "version=$ver" >> "$GITHUB_OUTPUT"
 
       - name: Build engine
-        run: make -j
+        run: /opt/macports/bin/gmake -j
 
       - name: Build macOS package (.pkg)
         shell: bash
@@ -35,7 +35,7 @@ jobs:
           if [[ -z "$PKG_ID_VAL" ]]; then
             PKG_ID_VAL="com.example.pokey"
           fi
-          make pkg PKG_ID="$PKG_ID_VAL" PKG_VERSION="${{ steps.version.outputs.version }}"
+          /opt/macports/bin/gmake pkg PKG_ID="$PKG_ID_VAL" PKG_VERSION="${{ steps.version.outputs.version }}"
 
       - name: Generate checksums
         shell: bash
