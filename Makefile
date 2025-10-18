@@ -257,14 +257,14 @@ PKGOUT       := $(DIST_DIR)/$(PKG_NAME).pkg
 pkg: $(TARGET)
 	@command -v pkgbuild >/dev/null 2>&1 || { echo "pkgbuild not found (install Xcode Command Line Tools)" ; exit 1; }
 	@echo "==> Staging payload under $(PKGROOT)"
-	@if [ -d "$(PKGROOT)" ]; then rm -rf $(PKGROOT) || true; fi
-	@if [ -d "$(DIST_DIR)" ]; then rm -rf $(DIST_DIR) || true; fi
-	mkdir -p $(PKGROOT)/usr/local/pokey $(DIST_DIR)
-	install -m 755 ./$(TARGET) $(PKGROOT)/usr/local/pokey/$(TARGET)
-	install -m 755 ./$(TARGET).book $(PKGROOT)/usr/local/pokey/$(TARGET).book
+	@if [ -d "$(PKGROOT)" ]; then /bin/rm -rf $(PKGROOT) || true; fi
+	@if [ -d "$(DIST_DIR)" ]; then /bin/rm -rf $(DIST_DIR) || true; fi
+	/bin/mkdir -p $(PKGROOT)/usr/local/pokey $(DIST_DIR)
+	/usr/bin/install -m 755 ./$(TARGET) $(PKGROOT)/usr/local/pokey/$(TARGET)
+	/usr/bin/install -m 755 ./$(TARGET).book $(PKGROOT)/usr/local/pokey/$(TARGET).book
 	@if [ -d "$(SCRIPTS_DIR)" ]; then chmod +x $(SCRIPTS_DIR)/* 2>/dev/null || true; fi
 	@echo "==> Building package $(PKGOUT) (id=$(PKG_ID) version=$(PKG_VERSION))"
-	pkgbuild \
+	/usr/bin/pkgbuild \
 		--root $(PKGROOT) \
 		--identifier $(PKG_ID) \
 		--version $(PKG_VERSION) \
