@@ -1,0 +1,63 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos-pkg:
+    runs-on: macos-arm64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Derive version from tag
+        id: version
+        shell: bash
+        run: |
+          ref="${GITHUB_REF_NAME}"
+          ver="${ref#v}"
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: Build engine
+        run: make -j
+
+      - name: Build macOS package (.pkg)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG_ID_VAL="${PKG_ID:-}"
+          if [[ -z "$PKG_ID_VAL" ]]; then
+            PKG_ID_VAL="com.example.pokey"
+          fi
+          make pkg PKG_ID="$PKG_ID_VAL" PKG_VERSION="${{ steps.version.outputs.version }}"
+
+      - name: Generate checksums
+        shell: bash
+        run: |
+          cd dist
+          shasum -a 256 *.pkg > SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokey-macos-pkg-${{ steps.version.outputs.version }}
+          path: |
+            dist/*.pkg
+            dist/SHA256SUMS.txt
+
+      - name: Create GitHub Release and attach assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "Pokey ${{ steps.version.outputs.version }}"
+          draft: false
+          prerelease: false
+          files: |
+            dist/*.pkg
+            dist/SHA256SUMS.txt

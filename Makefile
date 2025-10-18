@@ -132,7 +132,7 @@ tests/vendor/theft_upstream/src/%.o: tests/vendor/theft_upstream/src/%.c
 	$(CC) $(CFLAGS) -w -Itests/vendor/theft_upstream/inc \
 	-Itests/vendor/theft_upstream/src -c $< -o $@
 
-.PHONY: all clean real-clean test unit_tests unit_tests_asan lint lint_file uci_smoke docs docs-clean debug clang-format
+.PHONY: all clean real-clean test unit_tests unit_tests_asan lint lint_file uci_smoke docs docs-clean debug clang-format pkg pkg-clean pkg-sign
 
 all: $(TARGET)
 
@@ -214,10 +214,12 @@ docs-clean:
 theft-clean:
 	rm -fr $(THEFT_UPSTREAM_OBJS)
 
-clobber: clean docs-clean theft-clean
+clobber: clean docs-clean theft-clean pkg-clean
+	@echo "==> Cleanning all project files from the workspace..."
 	rm -rf $(TARGET) pokey_engine.log
 
 lint:
+	@echo "==> Running lintting on all source files..."
 	@command -v clang-tidy >/dev/null 2>&1 && \
 	(clang-tidy --header-filter='.*' $(ENGINE_SRCS) -- -Iinc || true) || \
 	(echo "clang-tidy not found; running clang -fsyntax-only" && \
@@ -226,12 +228,63 @@ lint:
 # Lint a single file with clang-tidy for focused diagnostics.
 # Usage: make lint_file FILE=src/search.c
 lint_file:
+	@echo "==> Running lintting on $(FILE) source file..."
 	@command -v clang-tidy >/dev/null 2>&1 && \
 	( test -n "$(FILE)" || { echo "FILE is not set. Example: make lint_file FILE=src/search.c"; exit 1; } ; \
 	  clang-tidy --header-filter='.*' $(FILE) -- -Iinc || true ) || \
 		( echo "clang-tidy not found; cannot lint single file" ; exit 1 )
 
 clang-format:
-	@echo "Running clang-format on all source files..."
+	@echo "==> Running clang-format on all source files..."
 	@clang-format -i -style=file $(ENGINE_SRCS) $(UNIT_TEST_SRCS) $(THEFT_UPSTREAM_SRCS)
 	@echo "Formatting complete."
+
+# -----------------------------
+# macOS package build targets
+# -----------------------------
+
+# Package metadata (override on the command line if desired):
+#   make pkg PKG_ID=com.yourorg.pokey PKG_VERSION=1.2.3
+PKG_ID       ?= org.merrypranksters.pokey
+PKG_VERSION  ?= 0.1.0
+PKG_NAME     := $(TARGET)-$(PKG_VERSION)
+PKGROOT      := packaging/macos/pkgroot
+SCRIPTS_DIR  := packaging/macos/Scripts
+DIST_DIR     := dist
+PKGOUT       := $(DIST_DIR)/$(PKG_NAME).pkg
+
+# Build a distributable macOS .pkg using pkgbuild.
+pkg: $(TARGET)
+	@command -v pkgbuild >/dev/null 2>&1 || { echo "pkgbuild not found (install Xcode Command Line Tools)" ; exit 1; }
+	@echo "==> Staging payload under $(PKGROOT)"
+	rm -rf $(PKGROOT) $(DIST_DIR)
+	mkdir -p $(PKGROOT)/usr/local/pokey $(DIST_DIR)
+	install -m 755 ./$(TARGET) $(PKGROOT)/usr/local/pokey/$(TARGET)
+	install -m 755 ./$(TARGET).book $(PKGROOT)/usr/local/pokey/$(TARGET).book
+	@# Ensure scripts are executable if they exist
+	@if [ -d "$(SCRIPTS_DIR)" ]; then chmod +x $(SCRIPTS_DIR)/* 2>/dev/null || true; fi
+	@echo "==> Building package $(PKGOUT) (id=$(PKG_ID) version=$(PKG_VERSION))"
+	pkgbuild \
+		--root $(PKGROOT) \
+		--identifier $(PKG_ID) \
+		--version $(PKG_VERSION) \
+		--install-location / \
+		--ownership recommended \
+		--scripts $(SCRIPTS_DIR) \
+		$(PKGOUT)
+	@echo "==> Package created: $(PKGOUT)"
+
+# Optionally sign the package. Usage:
+#   make pkg-sign SIGN_ID="Developer ID Installer: Your Name (TEAMID)"
+pkg-sign: pkg
+	@test -n "$(SIGN_ID)" || { echo "SIGN_ID is not set. Example: make pkg-sign SIGN_ID=\"Developer ID Installer: Your Name (TEAMID)\"" ; exit 1; }
+	@command -v productsign >/dev/null 2>&1 || { echo "productsign not found (install Xcode Command Line Tools)" ; exit 1; }
+	@echo "==> Signing $(PKGOUT) with '$(SIGN_ID)'"
+	productsign --sign "$(SIGN_ID)" $(PKGOUT) $(PKGOUT:.pkg=-signed.pkg)
+	@echo "==> Signed package: $(PKGOUT:.pkg=-signed.pkg)"
+	@pkgutil --check-signature $(PKGOUT:.pkg=-signed.pkg) || true
+
+# Clean packaging artifacts
+pkg-clean:
+	rm -rf $(PKGROOT) $(DIST_DIR)
+	@echo "Packaging artifacts removed."

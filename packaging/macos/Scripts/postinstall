@@ -1,0 +1,16 @@
+#!/bin/sh
+# Postinstall script for Pokey package
+# Optionally ensure executable bit and refresh shell hash.
+set -e
+if [ -f /usr/local/pokey/pokey ]; then
+  /bin/chmod 755 /usr/local/pokey/pokey || true
+fi
+if [ -f /usr/local/pokey/pokey.book ]; then
+  /bin/chmod 644 /usr/local/pokey/pokey.book || true
+fi
+# On some shells, a new binary path may need rehash; not all shells support it.
+# This is a no-op for most systems.
+if command -v hash >/dev/null 2>&1; then
+  hash -r || true
+fi
+exit 0

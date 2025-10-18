@@ -1,0 +1,6 @@
+#!/bin/sh
+# Preinstall script for Pokey package
+# Ensures target directories exist before files are laid down by the installer.
+set -e
+/bin/mkdir -p /usr/local/pokey
+exit 0
