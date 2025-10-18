@@ -43,14 +43,6 @@ jobs:
           cd dist
           shasum -a 256 *.pkg > SHA256SUMS.txt
 
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: pokey-macos-pkg-${{ steps.version.outputs.version }}
-          path: |
-            dist/*.pkg
-            dist/SHA256SUMS.txt
-
       - name: Create GitHub Release and attach assets
         uses: softprops/action-gh-release@v2
         with:
