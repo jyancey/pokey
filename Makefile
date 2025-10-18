@@ -37,9 +37,7 @@ WARN_FLAGS := \
 	-Wredundant-decls \
 	-Wshadow \
 	-Wcast-align \
-	-Wstrict-prototypes \
-  -Wduplicated-cond \
-  -Wduplicated-branches
+	-Wstrict-prototypes
 
 # Extra strict warnings that are useful in CI but can be noisy locally.
 # Enable by calling `make CI_STRICT=1 unit_tests` (or set CI_STRICT=1 in CI).

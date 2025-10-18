@@ -67,22 +67,22 @@ volatile long nodes_searched = 0;
  * where searches may not be seeing stop requests promptly. */
 _Atomic unsigned long stop_check_counter = 0;
 
+static SearchResult negascout(Board *brd, int depth, int alpha, int beta);
+static Move killers[POKEY_MAX_PLY][2];
+static int history_table[SQUARE_COUNT][SQUARE_COUNT];
+
 /* Track selective depth for UCI info reporting */
 static int g_seldepth_target = 0;
 static int g_seldepth_max = 0;
 
-/* Ensure TT is initialized for search usage. Callers that initialize the
- * engine should call tt_init() during startup; guard here to be safe. */
-__attribute__((constructor)) static void search_tt_init(void) { tt_init(); }
-
-/* NegaScout search function forward declaration */
-static SearchResult negascout(Board *brd, int depth, int alpha, int beta);
-static Move killers[POKEY_MAX_PLY][2];
-static int history_table[SQUARE_COUNT][SQUARE_COUNT];
 /* Runtime-tunable knobs (default enabled) */
 static int g_enable_dev_heuristics = 1;
 static int g_enable_opening_capture_scaling = 1;
 static int g_enable_mcts_ordering = 1;
+
+/* Ensure TT is initialized for search usage. Callers that initialize the
+ * engine should call tt_init() during startup; guard here to be safe. */
+__attribute__((constructor)) static void search_tt_init(void) { tt_init(); }
 
 void search_set_enable_dev_heuristics(int enable) {
   g_enable_dev_heuristics = (enable != 0);
@@ -94,30 +94,30 @@ void search_set_enable_mcts_ordering(int enable) {
   g_enable_mcts_ordering = (enable != 0);
 }
 
-/** Reset move heuristics. */
+/* Reset move heuristics. */
 static inline void heuristics_reset(void) {
   memset(killers, 0, sizeof(killers));
   memset(history_table, 0, sizeof(history_table));
 }
 
-/** Get the square index from row and column. */
+/* Get the square index from row and column. */
 static inline int sq_index(int row, int col) {
   return (row * BOARD_SIZE) + col;
 }
 
-/** Check if a move is a capture. */
+/* Check if a move is a capture. */
 static inline int is_capture_move(const Move *move) {
   return move->captured_piece != EMPTY;
 }
 
-/** Compare two moves for exact equality (including promotion). */
+/* Compare two moves for exact equality (including promotion). */
 static inline int is_same_move(const Move *lhs, const Move *rhs) {
   return lhs->from_row == rhs->from_row && lhs->from_col == rhs->from_col &&
          lhs->to_row == rhs->to_row && lhs->to_col == rhs->to_col &&
          lhs->promotion == rhs->promotion;
 }
 
-/** Get the piece type value for a given piece. */
+/* Get the piece type value for a given piece. */
 static inline int piece_type_value(int type) {
   switch (type) {
   case PAWN:
@@ -188,6 +188,17 @@ static inline int promotion_bonus(const Move *move) {
   return SCORE_PROMO_BASE + val; /* below captures, above killers */
 }
 
+/**
+ * @brief Compute the bonus for a killer move at a given search depth.
+ * @details This function checks if the provided move matches one of the killer
+ * moves at the specified depth and returns the corresponding bonus. Killer
+ * moves are moves that have been previously identified as strong candidates for
+ * the current position.
+ *
+ * @param move Pointer to the move to score (must be non-null)
+ * @param depth The search depth at which to evaluate the move
+ * @return int The killer bonus for the move at the given depth.
+ */
 static inline int killer_bonus_at_depth(const Move *move, int depth) {
   if (is_capture_move(move) || move->promotion) {
     return 0;
@@ -303,9 +314,9 @@ static int score_move(const Board *brd, const Move *move, int depth) {
  * blended with lightweight MCTS scores. The moves are sorted in descending
  * order of their combined scores to improve search efficiency.
  *
- * @param brd
- * @param move_list_ptr
- * @param depth
+ * @param brd Pointer to the current board state.
+ * @param move_list_ptr Pointer to the move list to be ordered.
+ * @param depth The current search depth.
  */
 static void order_moves(Board *brd, MoveList *move_list_ptr, int depth) {
   if (!move_list_ptr || move_list_ptr->count <= 1) {
@@ -598,7 +609,6 @@ static void evaluate_root_moves(Board *working, const MoveList *out_ml,
 
   /* Finalize search result */
   res->score = best_eval;
-
   res->best_move = best_move;
 }
 
