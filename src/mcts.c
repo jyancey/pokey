@@ -66,12 +66,12 @@ static int g_playout_depth = MCTS_DEFAULT_PLAYOUT_DEPTH;
 
 /* Test helpers to adjust runtime budgets; not expected to be used in main
  * engine flow but useful for regression/unit tests. */
-int mcts_get_root_budget(void) { return g_root_budget; }
-void mcts_set_root_budget(int budget) { g_root_budget = budget; }
 static _Thread_local unsigned char mcts_arena_buf[MCTS_ARENA_SIZE];
 static _Thread_local size_t mcts_arena_off = 0;
 static _Thread_local void *mcts_arena_fallbacks[MCTS_ARENA_MAX_FALLBACKS];
 static _Thread_local int mcts_arena_fallback_count = 0;
+int mcts_get_root_budget(void) { return g_root_budget; }
+void mcts_set_root_budget(int budget) { g_root_budget = budget; }
 
 /**
  * @brief Xorshift32 random number generator.

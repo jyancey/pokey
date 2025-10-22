@@ -20,6 +20,7 @@
 #include "uci_move.h"
 #include "uci_position.h"
 #include "uci_time.h"
+#include "transposition.h"
 #include <ctype.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -496,10 +497,11 @@ static void handle_stop(void) {
   if (search_active) {
     pthread_join(search_thread, NULL);
     search_active = 0;
-    /* Clear deadline to avoid stale enforcement after stop. */
-    atomic_store(&search_deadline_ms, 0);
-    atomic_store(&stop_search, 0);
   }
+  /* Clear deadline to avoid stale enforcement after stop, even if no thread */
+  atomic_store(&search_deadline_ms, 0);
+  /* Reset stop flag so subsequent operations aren't suppressed */
+  atomic_store(&stop_search, 0);
 }
 
 static void handle_quit(void) {
@@ -694,14 +696,18 @@ void handle_ponderhit(void) {
 /* Handle 'ucinewgame' command: reset per-game engine state. */
 void handle_ucinewgame(void) {
   log_message("Handling ucinewgame: resetting game state");
-  if (search_active) {
-    atomic_store(&stop_search, 0);
-    pthread_join(search_thread, NULL);
-    search_active = 0;
-    stop_search = 0;
-  }
+  /* Stop any active search cleanly and clear deadline/flags */
+  handle_stop();
 
+  /* Reset the game board to the initial position */
   board_init(&engine_board);
+
+  /* Clear per-game UCI state */
+  last_moves_buf[0] = '\0';
+
+  /* Clear transposition table to avoid cross-game bias */
+  tt_free();
+  tt_init();
   if (option_use_book) {
     book_unload();
     if (option_book_path[0] != '\0') {
